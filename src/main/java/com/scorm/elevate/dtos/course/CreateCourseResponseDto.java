@@ -1,0 +1,28 @@
+package com.scorm.elevate.dtos.course;
+import com.scorm.elevate.enums.CategoryType;
+import com.scorm.elevate.enums.CompletionRuleType;
+import com.scorm.elevate.enums.LanguageType;
+import java.time.Instant;
+import java.util.UUID;
+
+public record CreateCourseResponseDto(
+		
+		UUID id,
+		String title,
+		String description,
+		CategoryType category,
+		LanguageType language,
+		Long estimatedDuration,
+		String thumbnail,
+		Long timeRequirement,
+		String requiredLessons,
+		Instant dueDate,
+		CompletionRuleType completionRule,
+		String uploadVideo,
+		String uploadQuiz,
+		UUID teacherId,
+		String teacherName,
+		Instant createdAt,
+		Instant updatedAt
+
+) { }

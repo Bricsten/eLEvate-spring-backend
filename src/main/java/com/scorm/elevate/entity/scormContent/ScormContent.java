@@ -1,0 +1,88 @@
+package com.scorm.elevate.entity.scormContent;
+
+import com.scorm.elevate.enums.CategoryType;
+import com.scorm.elevate.enums.DifficultyType;
+import com.scorm.elevate.enums.LanguageType;
+import com.scorm.elevate.enums.ScormStatus;
+import jakarta.persistence.*;
+import lombok.*;
+
+import java.time.Instant;
+import java.util.UUID;
+@Getter
+@Setter
+@Builder
+@AllArgsConstructor
+@NoArgsConstructor
+@Entity(name = "scorm_content")
+public class ScormContent {
+   @Id
+   @GeneratedValue(strategy = GenerationType.UUID)
+   private UUID id;
+   
+   @Column (nullable = false)
+   private String title;
+   
+   @Column(nullable = false)
+   private String description;
+   
+   @Column(nullable = false, columnDefinition = "TEXT")
+   private Integer packageVersion;
+   
+   @Column(nullable = false)
+   private String scormVersion;
+   
+   @Enumerated(EnumType.STRING)
+   @Column(name = "category")
+   private CategoryType category;
+   
+   @Enumerated(EnumType.STRING)
+   private DifficultyType difficulty;
+
+   @Column(nullable = false)
+   private Long estimatedDuration;
+   
+   @Column(nullable = false)
+   private String tags;
+   
+   @Column(nullable = false)
+   private String uploadPackages; // Documents in PDF, EXCEL Format
+
+   @Column(nullable = false)
+   private String authorName;
+   
+   @Column(nullable = false)
+   private String organization;
+   
+   @Enumerated(EnumType.STRING)
+   private LanguageType language;
+   
+   @Column(nullable = false)
+   private String keywords;
+   
+   @Column(nullable = false)
+   private String thumbnail; // upload thumbnail image
+
+   @Enumerated(EnumType.STRING)
+   private ScormStatus status;
+   
+   @Column(nullable = false)
+   private Instant createdAt;
+   
+   @Column(nullable = false)
+   private Instant updatedAt;
+   
+   @PrePersist
+   protected  void onCreate() {
+	   Instant  now = Instant.now();
+	   this.createdAt = now;
+	   this.updatedAt = now;
+   }
+   
+   @PreUpdate
+   protected  void onUpdate() {
+	   Instant  now = Instant.now();
+	   this.updatedAt = now;
+   }
+   
+}

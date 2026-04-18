@@ -1,0 +1,81 @@
+package com.scorm.elevate.entity.course;
+import com.scorm.elevate.entity.user.User;
+import com.scorm.elevate.enums.CategoryType;
+import com.scorm.elevate.enums.CompletionRuleType;
+import com.scorm.elevate.enums.LanguageType;
+import jakarta.persistence.*;
+import lombok.*;
+import java.time.Instant;
+import java.util.UUID;
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+@Entity
+@Table(name = "courses")
+public class Course {
+
+		@Id
+		@GeneratedValue(strategy = GenerationType.UUID)
+		@Column(updatable = false, nullable = false)
+		private UUID id;
+		
+		@Column(nullable = false)
+		private String title;
+		
+		@Column(nullable = false)
+		private String description;
+		
+		@Enumerated(EnumType.STRING)
+		private CategoryType category;
+		
+		@Enumerated(EnumType.STRING)
+		private LanguageType language;
+		
+		@Column(name = "estimated_duration", nullable = false)
+		private Long estimatedDuration;
+		
+		@Column(nullable = false)
+		private String thumbnail; // An image to be uploaded
+
+        @Column(name = "time_requirement", nullable = false)
+        private Long timeRequirement;
+		
+		@Column(name = "required_lessons", nullable = false)
+		private String requiredLessons;
+
+		@Column(name = "due_date", nullable = false)
+		private Instant dueDate;
+		
+		@Enumerated(EnumType.STRING)
+		private CompletionRuleType completionRule;
+		
+		@Column(nullable = false)
+		private String uploadVideo; // Document format via PDF, EXCEL etc
+		
+		@Column(nullable = false)
+		private String uploadQuiz; // Document format via PDF, EXCEL etc
+		
+		@ManyToOne(fetch = FetchType.LAZY)
+		@JoinColumn(name = "teacher_id", nullable = false)
+		private User teacher;
+		
+		@Column(updatable = false, nullable = false)
+		private Instant createdAt;
+		
+		@Column(nullable = false)
+		private Instant updatedAt;
+		
+		@PrePersist
+		protected void onCreate() {
+			Instant now = Instant.now();
+			this.createdAt = now;
+			this.updatedAt = now;
+		}
+		
+		@PreUpdate
+		protected void onUpdate() {
+			this.updatedAt = Instant.now();
+		}
+}

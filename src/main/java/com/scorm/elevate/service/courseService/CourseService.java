@@ -1,0 +1,347 @@
+package com.scorm.elevate.service.courseService;
+import com.scorm.elevate.config.cloudinaryConfig.CloudinaryConfig;
+import com.scorm.elevate.dtos.course.*;
+import com.scorm.elevate.entity.course.Course;
+import com.scorm.elevate.entity.user.User;
+import com.scorm.elevate.enums.UserRole;
+import com.scorm.elevate.exception.badRequestException.BadRequestException;
+import com.scorm.elevate.exception.notFoundException.NotFoundException;
+import com.scorm.elevate.mappers.courseMapper.CourseMapper;
+import com.scorm.elevate.repository.courseRepository.CourseRepository;
+import com.scorm.elevate.repository.userRepository.UserRepository;
+import com.scorm.elevate.utils.LocalStorageService;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.data.domain.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+
+@Slf4j
+@Service
+public class CourseService {
+		
+		private final CourseRepository    courseRepository;
+		private final UserRepository      userRepository;
+		private final CourseMapper        courseMapper;
+		private final CloudinaryConfig    cloudinaryConfig;
+		private final LocalStorageService localStorageService;
+		private final Executor            fileUploadExecutor;
+		
+		public CourseService(
+				CourseRepository courseRepository,
+				UserRepository userRepository,
+				CourseMapper courseMapper,
+				CloudinaryConfig cloudinaryConfig,
+				LocalStorageService localStorageService,
+				@Qualifier("fileUploadExecutor") Executor fileUploadExecutor
+		) {
+			this.courseRepository    = courseRepository;
+			this.userRepository      = userRepository;
+			this.courseMapper        = courseMapper;
+			this.cloudinaryConfig    = cloudinaryConfig;
+			this.localStorageService = localStorageService;
+			this.fileUploadExecutor  = fileUploadExecutor;
+		}
+		
+		@Transactional
+		public CreateCourseResponseDto createCourse(CreateCourseRequestDto dto) {
+			log.info("Creating course: {}", dto.title());
+			
+			User teacher = resolveTeacher(dto.teacherId());
+			
+			CompletableFuture<String> cloudinaryVideoFuture = CompletableFuture.supplyAsync(
+					() -> cloudinaryConfig.uploadVideo(
+							dto.uploadVideo(), "courses/videos", "video_" + UUID.randomUUID()
+					), fileUploadExecutor
+			);
+			
+			CompletableFuture<String> cloudinaryQuizFuture = CompletableFuture.supplyAsync(
+					() -> cloudinaryConfig.uploadDocument(
+							dto.uploadQuiz(), "courses/quizzes", "quiz_" + UUID.randomUUID()
+					), fileUploadExecutor
+			);
+			
+			CompletableFuture<String> localVideoFuture = CompletableFuture.supplyAsync(
+					() -> localStorageService.saveVideoOrAudio(dto.uploadVideo(), "courses/videos"),
+					fileUploadExecutor
+			);
+			
+			CompletableFuture<String> localQuizFuture = CompletableFuture.supplyAsync(
+					() -> localStorageService.saveDocument(dto.uploadQuiz(), "courses/quizzes"),
+					fileUploadExecutor
+			);
+			
+			CompletableFuture.allOf(
+					cloudinaryVideoFuture,
+					cloudinaryQuizFuture,
+					localVideoFuture,
+					localQuizFuture
+			).join();
+			
+			Course course = courseMapper.toEntity(dto);
+			course.setTeacher(teacher);
+			course.setThumbnail(dto.thumbnail());
+			course.setUploadVideo(cloudinaryVideoFuture.join());
+			course.setUploadQuiz(cloudinaryQuizFuture.join());
+			
+			Course saved = courseRepository.save(course);
+			log.info("Course created — id: {}, teacher: {}", saved.getId(), teacher.getEmail());
+			
+			return courseMapper.toResponseDto(saved);
+		}
+		
+		@Transactional
+		public List<CreateCourseResponseDto> bulkCreateCourses(List<CreateCourseRequestDto> dtos) {
+			if (dtos == null || dtos.isEmpty())
+				throw new BadRequestException("Course list must not be empty");
+			if (dtos.size() > 50)
+				throw new BadRequestException("Cannot upload more than 50 courses at once");
+			
+			log.info("Bulk creating {} courses", dtos.size());
+			
+			List<CompletableFuture<CreateCourseResponseDto>> futures = dtos.stream()
+					                                                           .map(dto -> CompletableFuture.supplyAsync(
+							                                                           () -> {
+								                                                           try {
+									                                                           return createCourse(dto);
+								                                                           } catch (Exception ex) {
+									                                                           log.error("Failed to create course '{}': {}", dto.title(), ex.getMessage());
+									                                                           throw new BadRequestException(
+											                                                           "Failed to create course '" + dto.title() + "': " + ex.getMessage()
+									                                                           );
+								                                                           }
+							                                                           }, fileUploadExecutor
+					                                                           ))
+					                                                           .toList();
+			
+			List<CreateCourseResponseDto> results = futures.stream()
+					                                        .map(future -> {
+						                                        try {
+							                                        return future.join();
+						                                        } catch (Exception e) {
+							                                        Throwable cause = e.getCause() != null ? e.getCause() : e;
+							                                        throw new BadRequestException("Bulk course creation failed: " + cause.getMessage());
+						                                        }
+					                                        })
+					                                        .toList();
+			
+			log.info("Bulk course creation completed. {} courses created", results.size());
+			return results;
+		}
+		
+		@Transactional(readOnly = true)
+		public List<CreateCourseResponseDto> fetchAllCourses() {
+			log.info("Fetching all courses");
+			return courseRepository.findAll()
+					       .stream()
+					       .map(courseMapper::toResponseDto)
+					       .toList();
+		}
+		
+
+		@Transactional(readOnly = true)
+		public CreateCourseResponseDto fetchCourseById(UUID id) {
+			log.info("Fetching course with id: {}", id);
+			return courseMapper.toResponseDto(findOrThrow(id));
+		}
+		
+		@Transactional
+		public CreateCourseResponseDto updateCourse(UUID id, UpdateCourseRequestDto dto) {
+			log.info("Updating course with id: {}", id);
+			Course course = findOrThrow(id);
+			
+			if (dto.title()             != null) course.setTitle(dto.title());
+			if (dto.description()       != null) course.setDescription(dto.description());
+			if (dto.category()          != null) course.setCategory(dto.category());
+			if (dto.language()          != null) course.setLanguage(dto.language());
+			if (dto.estimatedDuration() != null) course.setEstimatedDuration(dto.estimatedDuration());
+			if (dto.thumbnail()         != null) course.setThumbnail(dto.thumbnail());
+			if (dto.timeRequirement()   != null) course.setTimeRequirement(dto.timeRequirement());
+			if (dto.requiredLessons()   != null) course.setRequiredLessons(dto.requiredLessons());
+			if (dto.dueDate()           != null) course.setDueDate(dto.dueDate());
+			if (dto.completionRule()    != null) course.setCompletionRule(dto.completionRule());
+			
+			boolean hasVideo = dto.uploadVideo() != null && !dto.uploadVideo().isEmpty();
+			boolean hasQuiz  = dto.uploadQuiz()  != null && !dto.uploadQuiz().isEmpty();
+			
+			if (hasVideo && hasQuiz) {
+				// Both files being replaced — delete old + upload new in parallel
+				String oldVideoUrl = course.getUploadVideo();
+				String oldQuizUrl  = course.getUploadQuiz();
+				
+				CompletableFuture<String> videoFuture = CompletableFuture.supplyAsync(
+						() -> {
+							cloudinaryConfig.deleteByUrl(oldVideoUrl);
+							localStorageService.delete(oldVideoUrl);
+							localStorageService.saveVideoOrAudio(dto.uploadVideo(), "courses/videos");
+							return cloudinaryConfig.uploadVideo(
+									dto.uploadVideo(), "courses/videos", "video_" + id
+							);
+						}, fileUploadExecutor
+				);
+				
+				CompletableFuture<String> quizFuture = CompletableFuture.supplyAsync(
+						() -> {
+							cloudinaryConfig.deleteByUrl(oldQuizUrl);
+							localStorageService.delete(oldQuizUrl);
+							localStorageService.saveDocument(dto.uploadQuiz(), "courses/quizzes");
+							return cloudinaryConfig.uploadDocument(
+									dto.uploadQuiz(), "courses/quizzes", "quiz_" + id
+							);
+						}, fileUploadExecutor
+				);
+				
+				CompletableFuture.allOf(videoFuture, quizFuture).join();
+				course.setUploadVideo(videoFuture.join());
+				course.setUploadQuiz(quizFuture.join());
+				
+			} else {
+				// Handle individually if only one file is being replaced
+				if (hasVideo) {
+					cloudinaryConfig.deleteByUrl(course.getUploadVideo());
+					localStorageService.delete(course.getUploadVideo());
+					localStorageService.saveVideoOrAudio(dto.uploadVideo(), "courses/videos");
+					course.setUploadVideo(cloudinaryConfig.uploadVideo(
+							dto.uploadVideo(), "courses/videos", "video_" + id
+					));
+				}
+				if (hasQuiz) {
+					cloudinaryConfig.deleteByUrl(course.getUploadQuiz());
+					localStorageService.delete(course.getUploadQuiz());
+					localStorageService.saveDocument(dto.uploadQuiz(), "courses/quizzes");
+					course.setUploadQuiz(cloudinaryConfig.uploadDocument(
+							dto.uploadQuiz(), "courses/quizzes", "quiz_" + id
+					));
+				}
+			}
+			
+			Course updated = courseRepository.save(course);
+			log.info("Course updated — id: {}", updated.getId());
+			
+			return courseMapper.toResponseDto(updated);
+		}
+		
+		// ─────────────────────────────────────────────
+		// 6. DELETE
+		// ─────────────────────────────────────────────
+		@Transactional
+		public void deleteCourse(UUID id) {
+			log.info("Deleting course with id: {}", id);
+			Course course = findOrThrow(id);
+			
+			String videoUrl = course.getUploadVideo();
+			String quizUrl  = course.getUploadQuiz();
+			
+			// Delete Cloudinary and local assets in parallel before removing DB record
+			CompletableFuture<Void> deleteVideo = CompletableFuture.runAsync(
+					() -> {
+						cloudinaryConfig.deleteByUrl(videoUrl);
+						localStorageService.delete(videoUrl);
+					}, fileUploadExecutor
+			);
+			
+			CompletableFuture<Void> deleteQuiz = CompletableFuture.runAsync(
+					() -> {
+						cloudinaryConfig.deleteByUrl(quizUrl);
+						localStorageService.delete(quizUrl);
+					}, fileUploadExecutor
+			);
+			
+			CompletableFuture.allOf(deleteVideo, deleteQuiz).join();
+			
+			courseRepository.delete(course);
+			log.info("Course deleted — id: {}", id);
+		}
+		
+		@Transactional
+		public CreateCourseResponseDto deleteUploadPackage(UUID id, String packageType) {
+			log.info("Deleting {} package for course id: {}", packageType, id);
+			Course course = findOrThrow(id);
+			
+			switch (packageType.toLowerCase()) {
+				case "video" -> {
+					if (course.getUploadVideo() == null)
+						throw new BadRequestException("No video package found for this course");
+					
+					String videoUrl = course.getUploadVideo();
+					CompletableFuture.allOf(
+							CompletableFuture.runAsync(
+									() -> cloudinaryConfig.deleteByUrl(videoUrl), fileUploadExecutor),
+							CompletableFuture.runAsync(
+									() -> localStorageService.delete(videoUrl), fileUploadExecutor)
+					).join();
+					
+					course.setUploadVideo(null);
+				}
+				case "quiz" -> {
+					if (course.getUploadQuiz() == null)
+						throw new BadRequestException("No quiz package found for this course");
+					
+					String quizUrl = course.getUploadQuiz();
+					CompletableFuture.allOf(
+							CompletableFuture.runAsync(
+									() -> cloudinaryConfig.deleteByUrl(quizUrl), fileUploadExecutor),
+							CompletableFuture.runAsync(
+									() -> localStorageService.delete(quizUrl), fileUploadExecutor)
+					).join();
+					
+					course.setUploadQuiz(null);
+				}
+				default -> throw new BadRequestException("Invalid package type. Use 'video' or 'quiz'");
+			}
+			
+			return courseMapper.toResponseDto(courseRepository.save(course));
+		}
+		
+		@Transactional(readOnly = true)
+		public CoursePageResponseDto searchCourses(CourseSearchRequestDto req) {
+			log.info("Searching courses with keyword: {}", req.keyword());
+			
+			Sort sort = req.sortDir().equalsIgnoreCase("asc")
+					            ? Sort.by(req.sortBy()).ascending()
+					            : Sort.by(req.sortBy()).descending();
+			
+			Pageable pageable = PageRequest.of(req.page(), req.size(), sort);
+			
+			Page<Course> page = courseRepository.search(
+					req.keyword(), req.category(), req.language(), pageable
+			);
+			
+			return new CoursePageResponseDto(
+					page.getContent().stream().map(courseMapper::toResponseDto).toList(),
+					page.getNumber(),
+					page.getTotalPages(),
+					page.getTotalElements(),
+					page.getSize()
+			);
+		}
+		
+
+		@Transactional(readOnly = true)
+		public long countCourses() {
+			log.info("Counting courses");
+			return courseRepository.count();
+		}
+		
+		
+		private Course findOrThrow(UUID id) {
+			return courseRepository.findById(id)
+					       .orElseThrow(() -> new NotFoundException(
+							       "Course not found with id: " + id
+					       ));
+		}
+		
+		private User resolveTeacher(UUID teacherId) {
+			User teacher = userRepository.findById(teacherId)
+					               .orElseThrow(() -> new NotFoundException(
+							               "Teacher not found with id: " + teacherId
+					               ));
+			if (teacher.getRole() != UserRole.TEACHER)
+				throw new BadRequestException("User is not a teacher");
+			return teacher;
+		}
+}

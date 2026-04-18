@@ -1,0 +1,198 @@
+package com.scorm.elevate.config.securityConfig;
+import com.scorm.elevate.config.corsConfig.CorsConfiguration;
+import com.scorm.elevate.config.firebaseAuthenticationConfig.FirebaseAuthenticationFilter;
+import com.scorm.elevate.config.jwtConfig.JWTAuthenticationFilter;
+import com.scorm.elevate.exception.globalExceptionResponseHandler.GlobalExceptionResponseHandler;
+import lombok.RequiredArgsConstructor;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+@Slf4j
+@Configuration
+@EnableWebSecurity
+@RequiredArgsConstructor
+public class SecurityConfig {
+
+		private final CorsConfiguration corsConfig;
+		private final ObjectMapper objectMapper;
+		private final JWTAuthenticationFilter jwtAuthenticationFilter;
+		private final FirebaseAuthenticationFilter firebaseAuthenticationFilter;
+		@Value ( "${api.version}" )
+		private String apiVersion;
+		
+		private String[] publicEndpoints ( ) {
+			String base = "/api/" + apiVersion + "/auth";
+			return new String[] {
+					base + "/register" ,
+					base + "/login" ,
+					base + "/logout" ,
+					base + "/google-login" ,
+					base + "/magic-link/send" ,
+					base + "/magic-link/verify" ,
+					base + "/magic-link/resend" ,
+					base + "/forgot-password" ,
+					base + "/reset-password" ,
+					base + "/create-password",
+					"/v3/api-docs/**" ,
+					"/swagger-ui/**" ,
+					"/swagger-ui.html",
+					"/error"
+			};
+		}
+		
+		@Bean
+		public BCryptPasswordEncoder passwordEncoder ( ) {
+			return new BCryptPasswordEncoder ( );
+		}
+		
+		@Bean
+		public AuthenticationManager authenticationManager (
+				AuthenticationConfiguration authenticationConfiguration
+		) throws Exception {
+			return authenticationConfiguration.getAuthenticationManager ( );
+		}
+		
+		@Bean
+		public AccessDeniedHandler accessDeniedHandler ( ) {
+			return ( request , response , accessDeniedException ) -> {
+				log.warn ( "Access denied for [{}] {}: {}" ,
+						request.getMethod ( ) ,
+						request.getRequestURI ( ) ,
+						accessDeniedException.getMessage ( )
+				);
+				
+				response.setStatus ( HttpStatus.FORBIDDEN.value ( ) );
+				response.setContentType ( MediaType.APPLICATION_JSON_VALUE );
+				response.setCharacterEncoding ( StandardCharsets.UTF_8.name ( ) );
+				
+				GlobalExceptionResponseHandler error = new GlobalExceptionResponseHandler (
+						Instant.now ( ) ,
+						"Access denied" ,
+						"You do not have permission to access this resource" ,
+						HttpStatus.FORBIDDEN.value ( ) ,
+						"FORBIDDEN" ,
+						request.getRequestURI ( ) ,
+						request.getMethod ( )
+				);
+				
+				response.getWriter ( ).write ( objectMapper.writeValueAsString ( error ) );
+			};
+		}
+		
+		@Bean
+		public AuthenticationEntryPoint authenticationEntryPoint ( ) {
+			return ( request , response , authException ) -> {
+				log.warn ( "Unauthorized access for [{}] {}: {}" ,
+						request.getMethod ( ) ,
+						request.getRequestURI ( ) ,
+						authException.getMessage ( )
+				);
+				
+				response.setStatus ( HttpStatus.UNAUTHORIZED.value ( ) );
+				response.setContentType ( MediaType.APPLICATION_JSON_VALUE );
+				response.setCharacterEncoding ( StandardCharsets.UTF_8.name ( ) );
+				
+				GlobalExceptionResponseHandler error = new GlobalExceptionResponseHandler (
+						Instant.now ( ) ,
+						"Unauthorized" ,
+						"Authentication is required to access this resource" ,
+						HttpStatus.UNAUTHORIZED.value ( ) ,
+						"UNAUTHORIZED" ,
+						request.getRequestURI ( ) ,
+						request.getMethod ( )
+				);
+				
+				response.getWriter ( ).write ( objectMapper.writeValueAsString ( error ) );
+			};
+		}
+		
+		@Bean
+		public SecurityFilterChain securityFilterChain ( HttpSecurity http ) throws Exception {
+			http
+					.cors ( cors -> cors
+							                .configurationSource ( corsConfig.corsConfigurationSource ( ) )
+					)
+					.csrf ( AbstractHttpConfigurer::disable )
+					.sessionManagement ( session -> session
+							                                .sessionCreationPolicy ( SessionCreationPolicy.STATELESS )
+					)
+					.authorizeHttpRequests ( auth -> auth
+							                                 .requestMatchers ( publicEndpoints ( ) ).permitAll ( )
+							                                 
+							                                 // ─── Authentication and Authorization Management endpoints ─────────────────────────────────────────────────────
+							                                 
+							                                 .requestMatchers ( HttpMethod.GET , "/api/" + apiVersion + "/auth/students" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
+							                                 .requestMatchers ( HttpMethod.GET , "/api/" + apiVersion + "/auth/students/count" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
+							                                 .requestMatchers ( HttpMethod.DELETE , "/api/" + apiVersion + "/auth/students/**" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
+							                                 .requestMatchers ( HttpMethod.PATCH , "/api/" + apiVersion + "/auth/students/*/block" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" , "PRINCIPAL" )
+							                                 .requestMatchers ( HttpMethod.PATCH , "/api/" + apiVersion + "/auth/students/*/unblock" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" , "PRINCIPAL" )
+							                                 .requestMatchers ( HttpMethod.POST , "/api/" + apiVersion + "/auth/bulk-invite" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
+							                                 
+							                                 
+							                                 // ─── Course Management endpoints ──────────────────────────────────────────
+							                                 
+							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/courses").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/courses/bulk").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses").permitAll()
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/**").permitAll()
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/search").permitAll()
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/count").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.PATCH,  "/api/" + apiVersion + "/courses/**").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/courses/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 
+							                                 // ─── SCORM Content Management Endpoints ──────────────────────────────────────────
+															 
+							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content")
+							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/bulk")
+							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 
+							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/count")
+							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+
+							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content")
+							                                 .permitAll()
+
+							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*")
+							                                 .permitAll()
+
+							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/search")
+							                                 .permitAll()
+
+							                                 .requestMatchers(HttpMethod.PUT, "/api/" + apiVersion + "/scorm-content/*")
+							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+
+							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/scorm-content/*")
+							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN")
+															 
+							                                 // ─── All endpoints beneath must be authenticated  ─────────────────────────────────────────────────────
+							                                 .anyRequest ().authenticated ()
+					)
+					.exceptionHandling ( exception -> exception
+							                                  .accessDeniedHandler ( accessDeniedHandler ( ) )
+							                                  .authenticationEntryPoint ( authenticationEntryPoint ( ) )
+					)
+					.addFilterBefore ( firebaseAuthenticationFilter , UsernamePasswordAuthenticationFilter.class )
+					.addFilterBefore ( jwtAuthenticationFilter , FirebaseAuthenticationFilter.class );
+			
+			return http.build ( );
+		}
+}
