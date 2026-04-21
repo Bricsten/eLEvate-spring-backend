@@ -147,14 +147,24 @@ public class GlobalExceptionHandler {
 					request
 			);
 		}
-		
-		@ExceptionHandler( HttpMessageNotReadableException.class)
+
+		@ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
 		public ResponseEntity<GlobalExceptionResponseHandler> handleMessageNotReadable(
-				HttpMessageNotReadableException ex,
+				org.springframework.http.converter.HttpMessageNotReadableException ex,
 				HttpServletRequest request
 		) {
+			String message = "Malformed or missing request body";
+			
+			if (ex.getCause() instanceof com.fasterxml.jackson.databind.exc.InvalidFormatException ife
+					    && ife.getTargetType() != null
+					    && ife.getTargetType().isEnum()) {
+				message = "Invalid value '" + ife.getValue() + "' for field '"
+						          + ife.getPath().get(0).getFieldName() + "'. "
+						          + "Accepted values: " + java.util.Arrays.toString(ife.getTargetType().getEnumConstants());
+			}
+			
 			return buildResponse(
-					"Malformed or missing request body",
+					message,
 					"Please provide a valid request payload",
 					HttpStatus.BAD_REQUEST.getReasonPhrase(),
 					HttpStatus.BAD_REQUEST,

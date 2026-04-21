@@ -57,12 +57,6 @@ public record RegistrationResponseDto(
 				description = "Timestamp when the account was created",
 				example = "2026-03-10T22:25:07.130Z"
 		)
-		Instant createdAt,
+		Instant createdAt
 		
-		@Schema(
-				description = "Human-readable message describing the result of the registration",
-				example = "Registration successful. Please check your email to verify your account."
-		)
-		String message
-
 ) {}

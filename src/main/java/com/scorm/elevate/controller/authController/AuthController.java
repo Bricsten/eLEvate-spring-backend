@@ -87,17 +87,25 @@ public class AuthController {
 				@ApiResponse(responseCode = "400", description = "Invalid email list or request body")
 		})
 		@PostMapping("/bulk-invite")
-		public ResponseEntity<CustomSuccessResponseMessage<Void>> bulkInvite(
+		public ResponseEntity<CustomSuccessResponseMessage<BulkInviteResultDto>> bulkInvite(
 				@Valid @RequestBody InviteUsersViaEmailAddressDto request
 		) {
-			userService.bulkInvite(request);
+			BulkInviteResultDto result = userService.bulkInvite(request);
+			
+			String message;
+			if (result.failedCount() == 0 && result.skippedCount() == 0) {
+				message = "All invitations sent successfully.";
+			} else if (result.successCount() == 0) {
+				message = "No invitations could be sent. Check the failed list for details.";
+			} else {
+				message = String.format(
+						"Bulk invite complete: %d sent, %d skipped, %d failed.",
+						result.successCount(), result.skippedCount(), result.failedCount()
+				);
+			}
 			
 			return ResponseEntity.ok(
-					new CustomSuccessResponseMessage<>(
-							"Invitations sent successfully to all valid email addresses.",
-							HttpStatus.OK.value(),
-							null
-					)
+					new CustomSuccessResponseMessage<>(message, HttpStatus.OK.value(), result)
 			);
 		}
 		
@@ -243,6 +251,30 @@ public class AuthController {
 			) );
 		}
 		
+		@Operation(
+				summary = "Fetch student by ID",
+				description = "Returns a single student by their ID. Accessible by ADMIN only"
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "Student fetched successfully"),
+				@ApiResponse(responseCode = "401", description = "Unauthorized"),
+				@ApiResponse(responseCode = "403", description = "Forbidden - Admin access required"),
+				@ApiResponse(responseCode = "404", description = "Student not found")
+		})
+		@GetMapping("/students/{id}")
+		public ResponseEntity<CustomSuccessResponseMessage<StudentResponseDto>> fetchStudentById(
+				@PathVariable UUID id
+		) {
+			StudentResponseDto student = userService.fetchStudentById(id);
+			
+			return ResponseEntity.ok()
+					       .cacheControl(CacheControl.maxAge(5, TimeUnit.MINUTES).cachePublic())
+					       .body(new CustomSuccessResponseMessage<>(
+							       "Student retrieved successfully.",
+							       HttpStatus.OK.value(),
+							       student
+					       ));
+		}
 		
 		@Operation(
 				summary = "Delete a student",
@@ -304,9 +336,10 @@ public class AuthController {
 				HttpServletResponse response
 		) {
 			LoginResponseDto data = userService.loginWithGoogle(request.idToken(), response);
+			String message = "Login via Google is successful";
 			return ResponseEntity.ok(
 					new CustomSuccessResponseMessage<>(
-							data.message(),
+							message,
 							HttpStatus.OK.value(),
 							data
 					)
@@ -362,26 +395,23 @@ public class AuthController {
 		}
 		
 		@PostMapping("/forgot-password")
-		public ResponseEntity< Map <String, Object> > forgotPassword(
+		public ResponseEntity<Map<String, Object>> forgotPassword(
 				@Valid @RequestBody ForgotPasswordRequestDto request) {
 			
 			userService.forgotPassword(request);
 			
 			return ResponseEntity.ok(Map.of(
-					"message", "Password reset OTP sent. Please check your email.",
+					"message", "Password reset link sent. Please check your email.",
 					"statusCode", 200
 			));
 		}
 		
-		
 		@PostMapping("/reset-password")
 		public ResponseEntity<Map<String, Object>> resetPassword(
-				@RequestHeader("Authorization") String token,
+				@RequestParam String token,
 				@Valid @RequestBody ResetPasswordRequestDto request
 		) {
-			
-			userService.resetPassword(token.replace("Bearer ", ""), request);
-			
+			userService.resetPassword(token, request);
 			return ResponseEntity.ok(Map.of(
 					"message", "Password reset successfully. You can now login with your new password.",
 					"statusCode", 200

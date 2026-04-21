@@ -141,6 +141,7 @@ public class SecurityConfig {
 							                                 
 							                                 .requestMatchers ( HttpMethod.GET , "/api/" + apiVersion + "/auth/students" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
 							                                 .requestMatchers ( HttpMethod.GET , "/api/" + apiVersion + "/auth/students/count" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
+							                                 .requestMatchers ( HttpMethod.GET , "/api/" + apiVersion + "/auth/students/*" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
 							                                 .requestMatchers ( HttpMethod.DELETE , "/api/" + apiVersion + "/auth/students/**" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
 							                                 .requestMatchers ( HttpMethod.PATCH , "/api/" + apiVersion + "/auth/students/*/block" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" , "PRINCIPAL" )
 							                                 .requestMatchers ( HttpMethod.PATCH , "/api/" + apiVersion + "/auth/students/*/unblock" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" , "PRINCIPAL" )

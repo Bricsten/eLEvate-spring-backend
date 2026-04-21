@@ -1,6 +1,8 @@
 package com.scorm.elevate.dtos.auth;
+import com.scorm.elevate.enums.UserRole;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 public record RegistrationRequestDto(
 		
@@ -14,5 +16,8 @@ public record RegistrationRequestDto(
 		
 		@NotBlank(message = "Email is required")
 		@Email(message = "Email must be valid")
-		String email
+		String email,
+		
+		@NotNull (message = "User role must be provided")
+		UserRole role
 ) {}

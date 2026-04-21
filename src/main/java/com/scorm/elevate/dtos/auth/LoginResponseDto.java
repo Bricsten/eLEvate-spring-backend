@@ -12,6 +12,5 @@ public  record LoginResponseDto(
 		String email,
 		UserRole role,
 		boolean accountVerified,
-		boolean accountActive,
-		String message
+		boolean accountActive
 ) {}

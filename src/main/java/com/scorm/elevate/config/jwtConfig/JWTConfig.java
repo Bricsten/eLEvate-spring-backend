@@ -37,8 +37,10 @@ public class JWTConfig {
 			}
 			return Keys.hmacShaKeyFor(keyBytes);
 		}
-		
-		
+
+		public long getPasswordResetExpirationMs() {
+			return PASSWORD_RESET_EXPIRATION;
+		}
 		
 		public String generateAccessToken(String email, String role) {
 			Instant now = Instant.now();
@@ -139,6 +141,18 @@ public class JWTConfig {
 					       .compact();
 		}
 		
+		public String extractEmailFromToken(String token) {
+			try {
+				return Jwts.parser()
+						       .verifyWith(getSigningKey())
+						       .build()
+						       .parseSignedClaims(token)
+						       .getPayload()
+						       .getSubject();
+			} catch (JwtException e) {
+				throw new BadRequestException("Invalid or expired token");
+			}
+		}
 		public String generatePasswordResetToken(String email) {
 			return Jwts.builder()
 					       .subject(email)

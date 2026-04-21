@@ -29,11 +29,8 @@ public interface UserMapper {
 			@Mapping(target = "updatedAt", ignore = true)
 			User toEntity( RegistrationRequestDto request);
 			
-			
-			@Mapping(target = "message", constant = "Registration successful. Please check your email to verify your account.")
 			RegistrationResponseDto toRegistrationResponseDto( User user);
 			
-			@Mapping(target = "message", ignore = true)
 			LoginResponseDto toLoginResponseDto( User user);
 			
 			StudentResponseDto toStudentResponseDto( User user);

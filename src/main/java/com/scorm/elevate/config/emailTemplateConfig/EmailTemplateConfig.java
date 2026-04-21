@@ -7,7 +7,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
-import java.security.SecureRandom;
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -20,11 +19,6 @@ public class EmailTemplateConfig {
 		
 		@Value("${mailtrap.from-name}")
 		private String fromName;
-		
-		public String generateOtp() {
-			SecureRandom random = new SecureRandom();
-			return String.valueOf(100000 + random.nextInt(900000));
-		}
 
 		public String buildInvitationHtml(String inviteUrl) {
 			return """
@@ -343,10 +337,10 @@ public class EmailTemplateConfig {
 		    """.formatted(studentName, setupUrl, setupUrl, setupUrl);
 		}
 		
-	public void sendSetPasswordEmail(String toEmail, String studentName, String token) {
+	   public void sendSetPasswordEmail(String toEmail, String studentName, String token) {
 		try {
 			
-			String setupUrl = "https://localhost:/api/v1/auth/create-password?token=" + token;
+			String setupUrl = "https://localhost:3000/api/v1/auth/create-password?token=" + token;
 			
 			MimeMessage message = mailSender.createMimeMessage();
 			MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
@@ -366,7 +360,7 @@ public class EmailTemplateConfig {
 		}
 	}
 		
-	private String buildMagicLinkEmailBody(String studentName, String magicLinkUrl) {
+	   private String buildMagicLinkEmailBody(String studentName, String magicLinkUrl) {
 			return """
 					                <!DOCTYPE html>
 					                <html lang="en">
@@ -475,125 +469,272 @@ public class EmailTemplateConfig {
 					                </html>
 					                """.formatted(studentName, magicLinkUrl, magicLinkUrl, magicLinkUrl);
 		}
-		
-		public void sendPasswordResetOtpEmail(String toEmail, String studentName, String otpCode) {
+
+		public void sendPasswordResetEmail(String toEmail, String studentName, String token) {
 			try {
+				String resetUrl = "https://localhost:3000/reset-password?token=" + token;
+				
 				MimeMessage message = mailSender.createMimeMessage();
 				MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 				
 				helper.setFrom(fromEmail, fromName);
 				helper.setTo(toEmail);
-				helper.setSubject("🔑 Password Reset OTP – Elevate");
-				helper.setText(buildPasswordResetEmailBody(studentName, otpCode), true);
-				
+				helper.setSubject("🔐 Reset Your Password – Elevate");
+				helper.setText(buildPasswordResetLinkEmailBody(studentName, resetUrl), true);
 				mailSender.send(message);
-				log.info("Password reset OTP email sent to {}", toEmail);
+				log.info("Password reset email sent to {}", toEmail);
 				
 			} catch (Exception e) {
 				log.error("Failed to send password reset email to {}: {}", toEmail, e.getMessage());
 				throw new BadRequestException("Failed to send password reset email", e);
 			}
 		}
-		
-		private String buildPasswordResetEmailBody(String studentName, String otpCode) {
+
+		private String buildPasswordResetLinkEmailBody(String studentName, String resetUrl) {
 			return """
-					            <!DOCTYPE html>
-					            <html lang="en">
-					            <head>
-					                <meta charset="UTF-8" />
-					                <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-					                <title>Password Reset – Elevate</title>
-					                <style>
-					                    * { margin: 0; padding: 0; box-sizing: border-box; }
-					                    body {
-					                        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-					                        background-color: #f0f4f8;
-					                        padding: 40px 20px;
-					                        color: #333333;
-					                    }
-					                    .wrapper { max-width: 620px; margin: 0 auto; }
-					                    .card {
-					                        background-color: #ffffff;
-					                        border-radius: 16px;
-					                        overflow: hidden;
-					                        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
-					                    }
-					                    .header {
-					                        background: linear-gradient(135deg, #e53935 0%%, #b71c1c 100%%);
-					                        padding: 40px 40px 32px;
-					                        text-align: center;
-					                    }
-					                    .header .logo { font-size: 28px; font-weight: 800; color: #ffffff; letter-spacing: 1px; }
-					                    .header .logo span { color: #ef9a9a; }
-					                    .header .tagline { color: #ffcdd2; font-size: 13px; margin-top: 6px; }
-					                    .header .icon { font-size: 52px; margin-top: 20px; }
-					                    .body { padding: 40px; }
-					                    .greeting { font-size: 22px; font-weight: 700; color: #1a1a2e; margin-bottom: 12px; }
-					                    .message { font-size: 15px; color: #555555; line-height: 1.7; margin-bottom: 32px; }
-					                    .otp-section {
-					                        background: linear-gradient(135deg, #ffebee 0%%, #fce4ec 100%%);
-					                        border: 2px dashed #e53935;
-					                        border-radius: 12px;
-					                        padding: 28px;
-					                        text-align: center;
-					                        margin-bottom: 32px;
-					                    }
-					                    .otp-label { font-size: 12px; font-weight: 600; color: #e53935; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 12px; }
-					                    .otp-code { font-size: 48px; font-weight: 900; color: #b71c1c; letter-spacing: 12px; font-family: 'Courier New', monospace; }
-					                    .otp-timer { margin-top: 12px; font-size: 13px; color: #e53935; font-weight: 600; }
-					                    .divider { height: 1px; background: linear-gradient(to right, transparent, #e0e0e0, transparent); margin: 28px 0; }
-					                    .info-box { background-color: #fff8e1; border-left: 4px solid #f9a825; border-radius: 6px; padding: 14px 18px; margin-bottom: 28px; }
-					                    .info-box p { font-size: 13px; color: #795548; line-height: 1.6; }
-					                    .footer { background-color: #f8f9fa; padding: 24px 40px; text-align: center; border-top: 1px solid #eeeeee; }
-					                    .footer p { font-size: 12px; color: #9e9e9e; line-height: 1.8; }
-					                    .footer .brand { font-weight: 700; color: #e53935; }
-					                    .footer .links { margin-top: 10px; }
-					                    .footer .links a { color: #e53935; text-decoration: none; font-size: 12px; margin: 0 8px; }
-					                </style>
-					            </head>
-					            <body>
-					                <div class="wrapper">
-					                    <div class="card">
-					                        <div class="header">
-					                            <div class="logo">Elevate<span>Tech</span></div>
-					                            <div class="tagline">Elevate Management Platform</div>
-					                            <div class="icon">🔑</div>
-					                        </div>
-					                        <div class="body">
-					                            <p class="greeting">Hello, %s 👋</p>
-					                            <p class="message">
-					                                We received a request to <strong>reset your password</strong> on the
-					                                Elevate Student Management Platform. Use the OTP below to proceed.
-					                                This code is valid for <strong>5 minutes</strong>.
-					                            </p>
-					                            <div class="otp-section">
-					                                <div class="otp-label">🔑 Password Reset Code</div>
-					                                <div class="otp-code">%s</div>
-					                                <div class="otp-timer">⏱ Expires in 5 minutes</div>
-					                            </div>
-					                            <div class="info-box">
-					                                <p>⚠️ <strong>Security Notice:</strong> If you did not request a password
-					                                reset, please ignore this email and secure your account immediately.
-					                                Never share this code with anyone — including Elevate staff.</p>
-					                            </div>
-					                            <div class="divider"></div>
-					                            <p style="font-size: 13px; color: #9e9e9e; text-align: center;">
-					                                Didn't request this? You can safely ignore this email. Your account remains secure.
-					                            </p>
-					                        </div>
-					                        <div class="footer">
-					                            <p>© 2026 <span class="brand">Elevate</span> —Management Platform<br/>
-					                            This is an automated message. Please do not reply to this email.</p>
-					                            <div class="links">
-					                                <a href="#">Privacy Policy</a>
-					                                <a href="#">Terms of Service</a>
-					                                <a href="#">Support</a>
-					                            </div>
-					                        </div>
-					                    </div>
-					                </div>
-					            </body>
-					            </html>
-					            """.formatted(studentName, otpCode);
+		        <!DOCTYPE html>
+		        <html lang="en">
+		        <head>
+		            <meta charset="UTF-8"/>
+		            <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+		            <title>Reset Your Password – Elevate</title>
+		        </head>
+		        <body style="margin:0;padding:0;background-color:#eef2f7;font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;">
+		
+		            <!-- OUTER WRAPPER -->
+		            <table width="100%%" cellpadding="0" cellspacing="0" border="0"
+		                   style="background-color:#eef2f7;padding:48px 20px;">
+		                <tr>
+		                    <td align="center">
+		
+		                        <!-- CARD -->
+		                        <table width="620" cellpadding="0" cellspacing="0" border="0"
+		                               style="background-color:#ffffff;border-radius:20px;
+		                                      box-shadow:0 12px 40px rgba(0,0,0,0.10);overflow:hidden;">
+		
+		                            <!-- ── HEADER ── -->
+		                            <tr>
+		                                <td align="center"
+		                                    style="background:linear-gradient(135deg,#1565c0 0%%,#0d47a1 100%%);
+		                                           padding:44px 40px 36px;">
+		                                    <p style="margin:0;font-size:30px;font-weight:900;color:#ffffff;
+		                                              letter-spacing:1.5px;text-transform:uppercase;">
+		                                        Elevate<span style="color:#90caf9;">LMS</span>
+		                                    </p>
+		                                    <p style="margin:8px 0 0;font-size:13px;color:#bbdefb;letter-spacing:0.5px;">
+		                                        Secure Password Recovery
+		                                    </p>
+		                                    <p style="margin:20px 0 0;font-size:52px;">🛡️</p>
+		                                </td>
+		                            </tr>
+		
+		                            <!-- ── BODY ── -->
+		                            <tr>
+		                                <td style="padding:44px 40px;">
+		
+		                                    <!-- Greeting -->
+		                                    <p style="margin:0 0 14px;font-size:23px;font-weight:700;color:#0d1b2a;">
+		                                        Hello, %s 👋
+		                                    </p>
+		
+		                                    <!-- Intro -->
+		                                    <p style="margin:0 0 32px;font-size:15px;color:#555555;line-height:1.75;">
+		                                        We received a request to <strong>reset the password</strong> for your
+		                                        Elevate account. Click the button below to set a new password.
+		                                        This link is valid for <strong>5 minutes</strong> and
+		                                        can only be used <strong>once</strong>.
+		                                    </p>
+		
+		                                    <!-- ── RESET BUTTON CARD ── -->
+		                                    <table width="100%%" cellpadding="0" cellspacing="0" border="0"
+		                                           style="background:linear-gradient(135deg,#e3f2fd 0%%,#e8eaf6 100%%);
+		                                                  border:1.5px solid #90caf9;border-radius:14px;
+		                                                  margin-bottom:36px;">
+		                                        <tr>
+		                                            <td align="center" style="padding:32px 28px;">
+		
+		                                                <p style="margin:0 0 20px;font-size:11px;font-weight:700;
+		                                                          color:#1565c0;text-transform:uppercase;letter-spacing:2.5px;">
+		                                                    🔐 &nbsp; Password Reset
+		                                                </p>
+		
+		                                                <!-- CTA Button -->
+		                                                <table cellpadding="0" cellspacing="0" border="0">
+		                                                    <tr>
+		                                                        <td align="center"
+		                                                            style="background:linear-gradient(135deg,#1a73e8 0%%,#0d47a1 100%%);
+		                                                                   border-radius:50px;
+		                                                                   box-shadow:0 6px 20px rgba(26,115,232,0.38);">
+		                                                            <a href="%s"
+		                                                               style="display:inline-block;padding:16px 48px;
+		                                                                      color:#ffffff;font-size:16px;font-weight:700;
+		                                                                      text-decoration:none;letter-spacing:0.4px;
+		                                                                      border-radius:50px;">
+		                                                                Reset My Password
+		                                                            </a>
+		                                                        </td>
+		                                                    </tr>
+		                                                </table>
+		
+		                                                <!-- Expiry badge -->
+		                                                <p style="margin:18px 0 0;">
+		                                                    <span style="display:inline-block;
+		                                                                 background-color:#fff3e0;color:#e65100;
+		                                                                 font-size:12px;font-weight:600;
+		                                                                 padding:5px 16px;border-radius:50px;
+		                                                                 border:1px solid #ffcc80;">
+		                                                        ⏱ &nbsp; Link expires in 5 minutes
+		                                                    </span>
+		                                                </p>
+		
+		                                            </td>
+		                                        </tr>
+		                                    </table>
+		
+		                                    <!-- ── HOW IT WORKS ── -->
+		                                    <p style="margin:0 0 14px;font-size:14px;font-weight:700;color:#0d1b2a;">
+		                                        How to reset your password:
+		                                    </p>
+		
+		                                    <!-- Step 1 -->
+		                                    <table width="100%%" cellpadding="0" cellspacing="0" border="0"
+		                                           style="margin-bottom:12px;">
+		                                        <tr>
+		                                            <td width="36" valign="top">
+		                                                <div style="width:28px;height:28px;
+		                                                            background:linear-gradient(135deg,#1a73e8,#0d47a1);
+		                                                            border-radius:50%%;text-align:center;
+		                                                            line-height:28px;font-size:13px;
+		                                                            font-weight:700;color:#ffffff;">
+		                                                    1
+		                                                </div>
+		                                            </td>
+		                                            <td style="font-size:14px;color:#555555;line-height:1.6;padding-top:4px;">
+		                                                Click the <strong>Reset My Password</strong> button above.
+		                                            </td>
+		                                        </tr>
+		                                    </table>
+		
+		                                    <!-- Step 2 -->
+		                                    <table width="100%%" cellpadding="0" cellspacing="0" border="0"
+		                                           style="margin-bottom:12px;">
+		                                        <tr>
+		                                            <td width="36" valign="top">
+		                                                <div style="width:28px;height:28px;
+		                                                            background:linear-gradient(135deg,#1a73e8,#0d47a1);
+		                                                            border-radius:50%%;text-align:center;
+		                                                            line-height:28px;font-size:13px;
+		                                                            font-weight:700;color:#ffffff;">
+		                                                    2
+		                                                </div>
+		                                            </td>
+		                                            <td style="font-size:14px;color:#555555;line-height:1.6;padding-top:4px;">
+		                                                Enter and confirm your new password on the reset page.
+		                                            </td>
+		                                        </tr>
+		                                    </table>
+		
+		                                    <!-- Step 3 -->
+		                                    <table width="100%%" cellpadding="0" cellspacing="0" border="0"
+		                                           style="margin-bottom:36px;">
+		                                        <tr>
+		                                            <td width="36" valign="top">
+		                                                <div style="width:28px;height:28px;
+		                                                            background:linear-gradient(135deg,#1a73e8,#0d47a1);
+		                                                            border-radius:50%%;text-align:center;
+		                                                            line-height:28px;font-size:13px;
+		                                                            font-weight:700;color:#ffffff;">
+		                                                    3
+		                                                </div>
+		                                            </td>
+		                                            <td style="font-size:14px;color:#555555;line-height:1.6;padding-top:4px;">
+		                                                Log in to Elevate with your new credentials.
+		                                            </td>
+		                                        </tr>
+		                                    </table>
+		
+		                                    <!-- ── FALLBACK URL ── -->
+		                                    <table width="100%%" cellpadding="0" cellspacing="0" border="0"
+		                                           style="background-color:#f8f9fa;border:1px solid #e0e0e0;
+		                                                  border-radius:10px;margin-bottom:32px;">
+		                                        <tr>
+		                                            <td style="padding:16px 20px;">
+		                                                <p style="margin:0 0 8px;font-size:11px;font-weight:700;
+		                                                          color:#9e9e9e;text-transform:uppercase;letter-spacing:1.5px;">
+		                                                    Button not working? Copy and paste this link into your browser
+		                                                </p>
+		                                                <a href="%s"
+		                                                   style="font-size:12px;color:#1a73e8;
+		                                                          text-decoration:none;word-break:break-all;line-height:1.6;">
+		                                                    %s
+		                                                </a>
+		                                            </td>
+		                                        </tr>
+		                                    </table>
+		
+		                                    <!-- ── DIVIDER ── -->
+		                                    <table width="100%%" cellpadding="0" cellspacing="0" border="0"
+		                                           style="margin:28px 0;">
+		                                        <tr>
+		                                            <td style="height:1px;background-color:#dee2e6;font-size:0;line-height:0;">
+		                                                &nbsp;
+		                                            </td>
+		                                        </tr>
+		                                    </table>
+		
+		                                    <!-- ── SECURITY NOTICE ── -->
+		                                    <table width="100%%" cellpadding="0" cellspacing="0" border="0"
+		                                           style="background-color:#fff8e1;border-left:4px solid #f59e0b;
+		                                                  border-radius:8px;margin-bottom:28px;">
+		                                        <tr>
+		                                            <td style="padding:16px 20px;font-size:13px;
+		                                                       color:#6d4c41;line-height:1.7;">
+		                                                ⚠️ <strong>Security Notice:</strong> If you did not request a
+		                                                password reset, you can safely ignore this email — your account
+		                                                remains completely secure. Never share this link with anyone,
+		                                                including Elevate support staff. It expires automatically
+		                                                after 5 minutes.
+		                                            </td>
+		                                        </tr>
+		                                    </table>
+		
+		                                    <p style="margin:0;font-size:13px;color:#9e9e9e;text-align:center;">
+		                                        Didn't request this? No action is needed — your account is safe.
+		                                    </p>
+		
+		                                </td>
+		                            </tr>
+		
+		                            <!-- ── FOOTER ── -->
+		                            <tr>
+		                                <td align="center"
+		                                    style="background-color:#f8f9fa;padding:26px 40px;
+		                                           border-top:1px solid #eeeeee;">
+		                                    <p style="margin:0;font-size:12px;color:#9e9e9e;line-height:1.9;">
+		                                        © 2026 <strong style="color:#1a73e8;">Elevate</strong>
+		                                        — Learning Management Platform<br/>
+		                                        This is an automated message. Please do not reply to this email.
+		                                    </p>
+		                                    <p style="margin:10px 0 0;">
+		                                        <a href="#" style="color:#1a73e8;text-decoration:none;
+		                                                           font-size:12px;margin:0 8px;">Privacy Policy</a>
+		                                        <a href="#" style="color:#1a73e8;text-decoration:none;
+		                                                           font-size:12px;margin:0 8px;">Terms of Service</a>
+		                                        <a href="#" style="color:#1a73e8;text-decoration:none;
+		                                                           font-size:12px;margin:0 8px;">Support</a>
+		                                    </p>
+		                                </td>
+		                            </tr>
+		
+		                        </table>
+		                        <!-- END CARD -->
+		
+		                    </td>
+		                </tr>
+		            </table>
+		
+		        </body>
+		        </html>
+		    """.formatted(studentName, resetUrl, resetUrl, resetUrl);
 		}
 }

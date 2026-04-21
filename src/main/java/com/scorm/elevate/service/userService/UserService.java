@@ -11,6 +11,7 @@ import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.mappers.userMapper.UserMapper;
 import com.scorm.elevate.repository.userRepository.UserRepository;
+import com.scorm.elevate.utils.InvitationService;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -22,10 +23,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriComponentsBuilder;
-
 import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -43,8 +42,10 @@ public class UserService {
 		private final RedisTemplate<String, String> redisTemplate;
 		private final FirebaseAuth                firebaseAuth;
 		private final Executor                    fileUploadExecutor;
-		
-		public UserService(
+        private final InvitationService invitationService;
+
+
+public UserService(
 				UserRepository userRepository,
 				BCryptPasswordEncoder passwordEncoder,
 				UserMapper userMapper,
@@ -52,6 +53,7 @@ public class UserService {
 				EmailTemplateConfig emailConfigTemplate,
 				RedisTemplate<String, String> redisTemplate,
 				FirebaseAuth firebaseAuth,
+				InvitationService invitationService,
 				@Qualifier("fileUploadExecutor") Executor fileUploadExecutor
 		) {
 			this.userRepository      = userRepository;
@@ -61,6 +63,7 @@ public class UserService {
 			this.emailConfigTemplate = emailConfigTemplate;
 			this.redisTemplate       = redisTemplate;
 			this.firebaseAuth        = firebaseAuth;
+			this.invitationService =  invitationService;
 			this.fileUploadExecutor  = fileUploadExecutor;
 		}
 		
@@ -107,9 +110,7 @@ public class UserService {
 			log.info("User registered successfully: {}", email);
 			return userMapper.toRegistrationResponseDto(user);
 		}
-		
 
-		@Transactional
 		public BulkInviteResultDto bulkInvite(InviteUsersViaEmailAddressDto dto) {
 			List<String> emails = dto.emails().stream()
 					                      .map(String::trim)
@@ -117,38 +118,34 @@ public class UserService {
 					                      .distinct()
 					                      .toList();
 			
-			Set<String> existingEmails = userRepository.findEmailsByEmailIn(emails);
+			Set<String> existingEmails = userRepository.findActiveOrPendingEmails(emails, Instant.now());
 			
 			List<String> skipped = new ArrayList<>();
-			List<String> failed  = Collections.synchronizedList(new ArrayList<>());
+			List<String> failed  = new ArrayList<>();
+			int          success = 0;
 			
-			List<String> toProcess = new ArrayList<>();
 			for (String email : emails) {
 				if (existingEmails.contains(email)) {
-					log.debug("Skipping already-registered email: {}", email);
+					log.debug("Skipping already-registered/pending email: {}", email);
 					skipped.add(email);
-				} else {
-					toProcess.add(email);
+					continue;
+				}
+				
+				try {
+					invitationService.processInvitation(email);
+					log.info("Invitation dispatched → {}", email);
+					success++;
+					
+					Thread.sleep(3000);  // TODO: remove Thread.sleep before production — Mailtrap free tier only, real SMTP has no limit
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+					log.warn("Bulk invite interrupted after {} successes", success);
+					break;
+				} catch (Exception ex) {
+					log.error("Failed to invite {}: {}", email, ex.getMessage(), ex);
+					failed.add(email);
 				}
 			}
-			
-			List<CompletableFuture<Void>> futures = toProcess.stream()
-					                                        .map(email -> CompletableFuture.runAsync(
-							                                        () -> {
-								                                        try {
-									                                        processInvitation(email);
-									                                        log.info("Invitation dispatched → {}", email);
-								                                        } catch (Exception ex) {
-									                                        log.error("Failed to invite {}: {}", email, ex.getMessage());
-									                                        failed.add(email);
-								                                        }
-							                                        }, fileUploadExecutor
-					                                        ))
-					                                        .toList();
-			
-			CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
-			
-			int success = toProcess.size() - failed.size();
 			
 			log.info("Bulk invite complete — requested: {}, sent: {}, skipped: {}, failed: {}",
 					emails.size(), success, skipped.size(), failed.size());
@@ -157,7 +154,7 @@ public class UserService {
 					emails.size(), success, skipped.size(), failed.size(), skipped, failed
 			);
 		}
-		
+
 		@Transactional
 		public void createPassword(
 				String token,
@@ -167,11 +164,12 @@ public class UserService {
 			if (isTokenInvalidated(token)) {
 				throw new BadRequestException("Token has already been used");
 			}
-			if (!jwtConfig.isPasswordResetToken(token)) {
-				throw new BadRequestException("Invalid or expired password reset token");
+			
+			if (!jwtConfig.isAccountSetupToken(token)) {
+				throw new BadRequestException("Invalid or expired account setup token");
 			}
 			
-			String email = jwtConfig.extractEmailFromPasswordResetToken(token);
+			String email = jwtConfig.extractEmailFromToken(token);
 			User   user  = findByEmail(email);
 			
 			if (!dto.password().equals(dto.confirmPassword())) {
@@ -184,7 +182,7 @@ public class UserService {
 			user.setFailedLoginAttempts(0);
 			userRepository.save(user);
 			
-			invalidateToken(token);
+			invalidateToken( token, jwtConfig.getPasswordResetExpirationMs() / 1000);
 			
 			String accessToken  = jwtConfig.generateAccessToken(user.getEmail(), user.getRole().name());
 			String refreshToken = jwtConfig.generateRefreshToken(user.getEmail());
@@ -216,15 +214,26 @@ public class UserService {
 			user.setLastLoginAt(Instant.now());
 			userRepository.save(user);
 			
-			String accessToken  = jwtConfig.generateAccessToken(user.getEmail(), user.getRole().name());
+			String accessToken  = jwtConfig.generateAccessToken(
+					user.getEmail(),
+					user.getRole().name()
+			);
 			String refreshToken = jwtConfig.generateRefreshToken(user.getEmail());
-			setTokenCookies(response, accessToken, refreshToken);
+			setTokenCookies(
+					response,
+					accessToken,
+					refreshToken
+			);
 			
 			log.info("User logged in: {}", user.getEmail());
 			return new LoginResponseDto(
-					user.getId(), user.getFirstName(), user.getLastName(),
-					user.getEmail(), user.getRole(), user.isAccountVerified(),
-					user.isAccountActive(), "Login successful"
+					user.getId(),
+					user.getFirstName(),
+					user.getLastName(),
+					user.getEmail(),
+					user.getRole(),
+					user.isAccountVerified(),
+					user.isAccountActive()
 			);
 		}
 		
@@ -309,19 +318,22 @@ public class UserService {
 			
 			log.info("Magic link login successful for: {}", user.getEmail());
 			return new LoginResponseDto(
-					user.getId(), user.getFirstName(), user.getLastName(),
-					user.getEmail(), user.getRole(), user.isAccountVerified(),
-					user.isAccountActive(), "Login successful via magic link"
+					user.getId(),
+					user.getFirstName(),
+					user.getLastName(),
+					user.getEmail(),
+					user.getRole(),
+					user.isAccountVerified(),
+					user.isAccountActive()
 			);
 		}
 		
-
 		@Transactional
 		public void resendMagicLink(MagicLinkRequestDto request) {
 			sendMagicLink(request);
 			log.info("Magic link resent to: {}", request.email());
 		}
-		
+
 		@Transactional
 		public void forgotPassword(ForgotPasswordRequestDto request) {
 			User user = userRepository.findByEmail(request.email())
@@ -331,12 +343,7 @@ public class UserService {
 				throw new BadRequestException("Account is not verified. Please verify your account first");
 			}
 			
-			String rawOtp    = emailConfigTemplate.generateOtp();
-			String hashedOtp = passwordEncoder.encode(rawOtp);
-			
-			user.setOtpCode(hashedOtp);
-			user.setOtpExpirationDate(Instant.now().plus(5, ChronoUnit.MINUTES));
-			userRepository.save(user);
+			String resetToken = jwtConfig.generatePasswordResetToken(user.getEmail());
 			
 			String email     = user.getEmail();
 			String firstName = user.getFirstName();
@@ -344,33 +351,48 @@ public class UserService {
 			CompletableFuture.runAsync(
 					() -> {
 						try {
-							emailConfigTemplate.sendPasswordResetOtpEmail(email, firstName, rawOtp);
-							log.info("OTP email sent to: {}", email);
+							emailConfigTemplate.sendPasswordResetEmail(email, firstName, resetToken);
+							log.info("Password reset email sent to: {}", email);
 						} catch (Exception e) {
-							log.error("Failed to send OTP email to {}: {}", email, e.getMessage());
+							log.error("Failed to send password reset email to {}: {}", email, e.getMessage());
 						}
 					}, fileUploadExecutor
 			);
 			
-			log.info("Password reset OTP generated for: {}", email);
+			log.info("Password reset token generated for: {}", email);
 		}
-		
+
 		@Transactional
 		public void resetPassword(String token, ResetPasswordRequestDto request) {
-			if (!jwtConfig.isPasswordResetToken(token)) {
-				throw new BadRequestException("Invalid reset token");
+			
+			if (isTokenInvalidated(token)) {
+				throw new BadRequestException("Token has already been used");
 			}
 			
-			String email = jwtConfig.extractEmailFromPasswordResetToken(token);
+			if (!jwtConfig.isPasswordResetToken(token)) {
+				throw new BadRequestException("Invalid or expired password reset token");
+			}
+			
+			String email = jwtConfig.extractEmailFromToken(token);
 			User   user  = userRepository.findByEmail(email)
 					               .orElseThrow(() -> new NotFoundException("User not found"));
 			
-			if (passwordEncoder.matches(request.newPassword(), user.getPassword())) {
+			if (user.getPassword() != null &&
+					    passwordEncoder.matches(request.newPassword(), user.getPassword())) {
 				throw new BadRequestException("New password must be different from the old password");
+			}
+			
+			if (!request.newPassword().equals(request.confirmPassword())) {
+				throw new BadRequestException("Passwords do not match");
 			}
 			
 			user.setPassword(passwordEncoder.encode(request.newPassword()));
 			userRepository.save(user);
+			
+			invalidateToken(
+					token,
+					jwtConfig.getPasswordResetExpirationMs() / 1000
+			);
 			
 			log.info("Password reset successfully for: {}", email);
 		}
@@ -396,9 +418,13 @@ public class UserService {
 				
 				log.info("Google login successful for: {}", email);
 				return new LoginResponseDto(
-						user.getId(), user.getFirstName(), user.getLastName(),
-						user.getEmail(), user.getRole(), user.isAccountVerified(),
-						user.isAccountActive(), "Google login successful. Welcome, " + firstName + "!"
+						user.getId(),
+						user.getFirstName(),
+						user.getLastName(),
+						user.getEmail(),
+						user.getRole(),
+						user.isAccountVerified(),
+						user.isAccountActive()
 				);
 			} catch (Exception e) {
 				log.error("Google login failed: {}", e.getMessage());
@@ -412,6 +438,14 @@ public class UserService {
 					       .stream()
 					       .map(userMapper::toStudentResponseDto)
 					       .toList();
+		}
+
+		@Transactional(readOnly = true)
+		public StudentResponseDto fetchStudentById(UUID id) {
+			return userRepository.findById(id)
+					       .filter(user -> user.getRole() == UserRole.STUDENT)
+					       .map(userMapper::toStudentResponseDto)
+					       .orElseThrow(() -> new NotFoundException("Student not found with id: " + id));
 		}
 		
 		@Transactional
@@ -464,7 +498,6 @@ public class UserService {
 			log.info("Student unblocked: {}", student.getEmail());
 		}
 		
-		
 		private User findByEmail(String email) {
 			return userRepository.findByEmail(email)
 					       .orElseThrow(() -> new NotFoundException("User not found with email: " + email));
@@ -485,9 +518,13 @@ public class UserService {
 			String  inviteUrl = buildInviteUrl(token);
 			Instant expiry    = Instant.now().plus(Duration.ofMinutes(invitationExpiryMinutes));
 			
-			User user = buildPendingUser(email, token, expiry);
-			userRepository.save(user);
+			User user = User.builder()
+					            .email(email)
+					            .invitationToken(token)
+					            .invitationExpirationDate(expiry)
+					            .build();
 			
+			userRepository.save(user);
 			emailConfigTemplate.sendInvitationEmail(email, inviteUrl);
 		}
 		
@@ -554,6 +591,8 @@ public class UserService {
 			return null;
 		}
 		
+		
+		
 		private String extractFirstName(String fullName) {
 			if (fullName == null || fullName.isBlank()) return "Google";
 			return fullName.trim().split(" ")[0];
@@ -579,12 +618,12 @@ public class UserService {
 			log.info("New Google user created: {}", email);
 			return userRepository.save(user);
 		}
-		
-		private void invalidateToken(String token) {
+
+		private void invalidateToken(String token, long expirationSeconds) {
 			redisTemplate.opsForValue().set(
 					"BLACKLIST:" + token,
 					"USED",
-					jwtConfig.getAccessTokenExpirationSeconds(),
+					expirationSeconds,
 					TimeUnit.SECONDS
 			);
 		}
@@ -592,4 +631,6 @@ public class UserService {
 		private boolean isTokenInvalidated(String token) {
 			return Boolean.TRUE.equals(redisTemplate.hasKey("BLACKLIST:" + token));
 		}
+		
+		
 }
