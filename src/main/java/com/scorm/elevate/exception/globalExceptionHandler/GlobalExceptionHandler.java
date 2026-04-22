@@ -1,7 +1,8 @@
 package com.scorm.elevate.exception.globalExceptionHandler;
+import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.globalExceptionResponseHandler.GlobalExceptionResponseHandler;
-import com.scorm.elevate.exception.httpMessageNotReadableException.HttpMessageNotReadableException;
 import com.scorm.elevate.exception.internalServerErrorException.InternalServerErrorException;
+import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.exception.unAuthorizedException.UnAuthorizedException;
 import com.scorm.elevate.exception.conflictRequestException.ConflictRequestException;
 import com.scorm.elevate.exception.forbiddenException.ForbiddenException;
@@ -11,6 +12,7 @@ import org.apache.tomcat.util.http.fileupload.impl.FileSizeLimitExceededExceptio
 import org.apache.tomcat.util.http.fileupload.impl.SizeLimitExceededException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -208,7 +210,34 @@ public class GlobalExceptionHandler {
 					request
 			);
 		}
-		
+
+		@ExceptionHandler(BadRequestException.class)
+		public ResponseEntity<GlobalExceptionResponseHandler> handleBadRequest(
+				BadRequestException ex,
+				HttpServletRequest request
+		) {
+			return buildResponse(
+					ex.getMessage(),
+					"Bad request",
+					HttpStatus.BAD_REQUEST.getReasonPhrase(),
+					HttpStatus.BAD_REQUEST,
+					request
+			);
+		}
+
+		@ExceptionHandler( NotFoundException.class)
+		public ResponseEntity<GlobalExceptionResponseHandler> handleNotFoundException(
+				NotFoundException ex,
+				HttpServletRequest request
+		) {
+			return buildResponse(
+					ex.getMessage(),
+					"Resource not found",
+					HttpStatus.NOT_FOUND.getReasonPhrase(),
+					HttpStatus.NOT_FOUND,
+					request
+			);
+		}
 		@ExceptionHandler(RuntimeException.class)
 		public ResponseEntity< Map <String, Object> > handleRuntimeException(
 				RuntimeException ex, HttpServletRequest request) {

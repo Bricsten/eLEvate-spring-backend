@@ -60,6 +60,12 @@ public class Course {
 		@ManyToOne(fetch = FetchType.LAZY)
 		@JoinColumn(name = "teacher_id", nullable = false)
 		private User teacher;
+
+		@Column(name = "upload_video_local")
+		private String uploadVideoLocal;
+		
+		@Column(name = "upload_quiz_local")
+		private String uploadQuizLocal;
 		
 		@Column(updatable = false, nullable = false)
 		private Instant createdAt;

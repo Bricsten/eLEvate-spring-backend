@@ -9,16 +9,19 @@ import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.mappers.courseMapper.CourseMapper;
 import com.scorm.elevate.repository.courseRepository.CourseRepository;
 import com.scorm.elevate.repository.userRepository.UserRepository;
+import com.scorm.elevate.utils.CourseSpecification;
 import com.scorm.elevate.utils.LocalStorageService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.stream.IntStream;
 
 @Slf4j
 @Service
@@ -46,32 +49,36 @@ public class CourseService {
 			this.localStorageService = localStorageService;
 			this.fileUploadExecutor  = fileUploadExecutor;
 		}
-		
+
 		@Transactional
-		public CreateCourseResponseDto createCourse(CreateCourseRequestDto dto) {
+		public CreateCourseResponseDto createCourse(
+				CreateCourseRequestDto dto,
+				MultipartFile uploadVideo,
+				MultipartFile uploadQuiz
+		) {
 			log.info("Creating course: {}", dto.title());
 			
 			User teacher = resolveTeacher(dto.teacherId());
 			
 			CompletableFuture<String> cloudinaryVideoFuture = CompletableFuture.supplyAsync(
 					() -> cloudinaryConfig.uploadVideo(
-							dto.uploadVideo(), "courses/videos", "video_" + UUID.randomUUID()
+							uploadVideo, "courses/videos", "video_" + UUID.randomUUID()
 					), fileUploadExecutor
 			);
 			
 			CompletableFuture<String> cloudinaryQuizFuture = CompletableFuture.supplyAsync(
 					() -> cloudinaryConfig.uploadDocument(
-							dto.uploadQuiz(), "courses/quizzes", "quiz_" + UUID.randomUUID()
+							uploadQuiz, "courses/quizzes", "quiz_" + UUID.randomUUID()
 					), fileUploadExecutor
 			);
 			
 			CompletableFuture<String> localVideoFuture = CompletableFuture.supplyAsync(
-					() -> localStorageService.saveVideoOrAudio(dto.uploadVideo(), "courses/videos"),
+					() -> localStorageService.saveVideoOrAudio(uploadVideo, "courses/videos"),
 					fileUploadExecutor
 			);
 			
 			CompletableFuture<String> localQuizFuture = CompletableFuture.supplyAsync(
-					() -> localStorageService.saveDocument(dto.uploadQuiz(), "courses/quizzes"),
+					() -> localStorageService.saveDocument(uploadQuiz, "courses/quizzes"),
 					fileUploadExecutor
 			);
 			
@@ -87,15 +94,21 @@ public class CourseService {
 			course.setThumbnail(dto.thumbnail());
 			course.setUploadVideo(cloudinaryVideoFuture.join());
 			course.setUploadQuiz(cloudinaryQuizFuture.join());
+			course.setUploadVideoLocal(localVideoFuture.join());
+			course.setUploadQuizLocal(localQuizFuture.join());
 			
 			Course saved = courseRepository.save(course);
 			log.info("Course created — id: {}, teacher: {}", saved.getId(), teacher.getEmail());
 			
 			return courseMapper.toResponseDto(saved);
 		}
-		
+
 		@Transactional
-		public List<CreateCourseResponseDto> bulkCreateCourses(List<CreateCourseRequestDto> dtos) {
+		public List<CreateCourseResponseDto> bulkCreateCourses(
+				List<CreateCourseRequestDto> dtos,
+				List< MultipartFile > uploadVideos,
+				List<MultipartFile> uploadQuizzes
+		) {
 			if (dtos == null || dtos.isEmpty())
 				throw new BadRequestException("Course list must not be empty");
 			if (dtos.size() > 50)
@@ -103,19 +116,23 @@ public class CourseService {
 			
 			log.info("Bulk creating {} courses", dtos.size());
 			
-			List<CompletableFuture<CreateCourseResponseDto>> futures = dtos.stream()
-					                                                           .map(dto -> CompletableFuture.supplyAsync(
-							                                                           () -> {
-								                                                           try {
-									                                                           return createCourse(dto);
-								                                                           } catch (Exception ex) {
-									                                                           log.error("Failed to create course '{}': {}", dto.title(), ex.getMessage());
-									                                                           throw new BadRequestException(
-											                                                           "Failed to create course '" + dto.title() + "': " + ex.getMessage()
-									                                                           );
-								                                                           }
-							                                                           }, fileUploadExecutor
-					                                                           ))
+			List<CompletableFuture<CreateCourseResponseDto>> futures = IntStream.range(0, dtos.size())
+					                                                           .mapToObj(i -> {
+						                                                           CreateCourseRequestDto dto = dtos.get(i);
+						                                                           MultipartFile video = uploadVideos.get(i);
+						                                                           MultipartFile quiz = uploadQuizzes.get(i);
+						                                                           
+						                                                           return CompletableFuture.supplyAsync(() -> {
+							                                                           try {
+								                                                           return createCourse(dto, video, quiz);
+							                                                           } catch (Exception ex) {
+								                                                           log.error("Failed to create course '{}': {}", dto.title(), ex.getMessage());
+								                                                           throw new BadRequestException(
+										                                                           "Failed to create course '" + dto.title() + "': " + ex.getMessage()
+								                                                           );
+							                                                           }
+						                                                           }, fileUploadExecutor);
+					                                                           })
 					                                                           .toList();
 			
 			List<CreateCourseResponseDto> results = futures.stream()
@@ -233,21 +250,22 @@ public class CourseService {
 			log.info("Deleting course with id: {}", id);
 			Course course = findOrThrow(id);
 			
-			String videoUrl = course.getUploadVideo();
-			String quizUrl  = course.getUploadQuiz();
+			String videoCloudUrl  = course.getUploadVideo();
+			String quizCloudUrl   = course.getUploadQuiz();
+			String videoLocalPath = course.getUploadVideoLocal();
+			String quizLocalPath  = course.getUploadQuizLocal();
 			
-			// Delete Cloudinary and local assets in parallel before removing DB record
 			CompletableFuture<Void> deleteVideo = CompletableFuture.runAsync(
 					() -> {
-						cloudinaryConfig.deleteByUrl(videoUrl);
-						localStorageService.delete(videoUrl);
+						cloudinaryConfig.deleteByUrl(videoCloudUrl);
+						localStorageService.delete(videoLocalPath);
 					}, fileUploadExecutor
 			);
 			
 			CompletableFuture<Void> deleteQuiz = CompletableFuture.runAsync(
 					() -> {
-						cloudinaryConfig.deleteByUrl(quizUrl);
-						localStorageService.delete(quizUrl);
+						cloudinaryConfig.deleteByUrl(quizCloudUrl);
+						localStorageService.delete(quizLocalPath);
 					}, fileUploadExecutor
 			);
 			
@@ -307,8 +325,9 @@ public class CourseService {
 			
 			Pageable pageable = PageRequest.of(req.page(), req.size(), sort);
 			
-			Page<Course> page = courseRepository.search(
-					req.keyword(), req.category(), req.language(), pageable
+			Page<Course> page = courseRepository.findAll(
+					CourseSpecification.withFilters(req.keyword(), req.category(), req.language()),
+					pageable
 			);
 			
 			return new CoursePageResponseDto(

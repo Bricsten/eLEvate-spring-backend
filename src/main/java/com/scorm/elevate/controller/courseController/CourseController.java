@@ -4,6 +4,7 @@ import com.scorm.elevate.config.customSuccessResponseMessage.CustomSuccessRespon
 import com.scorm.elevate.dtos.course.*;
 import com.scorm.elevate.enums.CategoryType;
 import com.scorm.elevate.enums.LanguageType;
+import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.service.courseService.CourseService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -16,6 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -28,27 +30,40 @@ import java.util.concurrent.TimeUnit;
 public class CourseController {
 
 		private final CourseService courseService;
-		
+
 		@Operation(summary = "Create a new course",
 				description = "Creates a course with video/audio and document uploads. Stores files on Cloudinary and locally.")
 		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
-		@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+		@PostMapping(value = "/add-course", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 		public ResponseEntity<CustomSuccessResponseMessage<CreateCourseResponseDto>> createCourse(
-				@Valid @ModelAttribute CreateCourseRequestDto dto
+				@Valid @ModelAttribute CreateCourseRequestDto dto,
+				@RequestPart("uploadVideo") MultipartFile uploadVideo,
+				@RequestPart("uploadQuiz") MultipartFile uploadQuiz
 		) {
-			CreateCourseResponseDto response = courseService.createCourse(dto);
+			CreateCourseResponseDto response = courseService.createCourse(dto, uploadVideo, uploadQuiz);
 			return ResponseEntity.status(HttpStatus.CREATED).body(
 					new CustomSuccessResponseMessage<>("Course created successfully", 201, response)
 			);
 		}
-		
-		@Operation(summary = "Bulk create courses", description = "Upload up to 50 courses at once. Failed entries are skipped and logged.")
+
+		@Operation(summary = "Bulk create courses", description = "Upload up to 50 courses at once.")
 		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
 		@PostMapping(value = "/bulk", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 		public ResponseEntity<CustomSuccessResponseMessage<List<CreateCourseResponseDto>>> bulkCreateCourses(
-				@Valid @RequestBody List<CreateCourseRequestDto> dtos
+				@RequestPart("courses") @Valid List<CreateCourseRequestDto> dtos,
+				@RequestPart("uploadVideos") List<MultipartFile> uploadVideos,
+				@RequestPart("uploadQuizzes") List<MultipartFile> uploadQuizzes
 		) {
-			List<CreateCourseResponseDto> response = courseService.bulkCreateCourses(dtos);
+			if (dtos.size() != uploadVideos.size() || dtos.size() != uploadQuizzes.size()) {
+				throw new BadRequestException(
+						String.format(
+								"Mismatch: courses=%d, uploadVideos=%d, uploadQuizzes=%d — all three lists must have equal size",
+								dtos.size(), uploadVideos.size(), uploadQuizzes.size()
+						)
+				);
+			}
+			
+			List<CreateCourseResponseDto> response = courseService.bulkCreateCourses(dtos, uploadVideos, uploadQuizzes);
 			return ResponseEntity.status(HttpStatus.CREATED).body(
 					new CustomSuccessResponseMessage<>("Bulk course upload completed", 201, response)
 			);

@@ -1,5 +1,6 @@
 package com.scorm.elevate.config.cloudinaryConfig;
 import com.cloudinary.Cloudinary;
+import com.cloudinary.Transformation;
 import com.cloudinary.utils.ObjectUtils;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import lombok.RequiredArgsConstructor;
@@ -58,7 +59,8 @@ public class CloudinaryConfig {
 					"secure",     true
 			));
 		}
-		
+
+
 		public String uploadProfilePicture(MultipartFile file, UUID entityId) {
 			validateImage(file);
 			return upload(
@@ -66,8 +68,16 @@ public class CloudinaryConfig {
 					BASE_FOLDER + "/profile-pictures",
 					"profile_" + entityId,
 					ObjectUtils.asMap(
-							"transformation", "c_fill,w_400,h_400,g_face,q_auto,f_auto",
-							"resource_type",  "image"
+							"resource_type", "image",
+							"transformation", List.of(
+									new Transformation()
+											.width(400)
+											.height(400)
+											.crop("fill")
+											.gravity("face")
+											.quality("auto")
+											.fetchFormat("auto")
+							)
 					)
 			);
 		}
@@ -79,11 +89,19 @@ public class CloudinaryConfig {
 					BASE_FOLDER + "/course-images",
 					"course_" + courseId,
 					ObjectUtils.asMap(
-							"transformation", "c_fill,w_1280,h_720,q_auto,f_auto",
-							"resource_type",  "image"
+							"resource_type", "image",
+							"transformation", List.of(
+									new Transformation()
+											.width(1280)
+											.height(720)
+											.crop("fill")
+											.quality("auto")
+											.fetchFormat("auto")
+							)
 					)
 			);
 		}
+		
 		
 		public String uploadDocument(MultipartFile file, String subFolder, String publicIdPrefix) {
 			validateDocument(file);
@@ -97,7 +115,7 @@ public class CloudinaryConfig {
 					)
 			);
 		}
-		
+
 		public String uploadVideo(MultipartFile file, String subFolder, String publicIdPrefix) {
 			validateVideo(file);
 			return upload(
@@ -106,7 +124,13 @@ public class CloudinaryConfig {
 					publicIdPrefix + "_" + UUID.randomUUID(),
 					ObjectUtils.asMap(
 							"resource_type", "video",
-							"eager",         "c_fill,w_1280,h_720,q_auto"
+							"eager", List.of(
+									new Transformation ()
+											.width(1280)
+											.height(720)
+											.crop("fill")
+											.quality("auto")
+							)
 					)
 			);
 		}
