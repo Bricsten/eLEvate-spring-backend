@@ -1,9 +1,5 @@
 package com.scorm.elevate.entity.scormContent;
-
-import com.scorm.elevate.enums.CategoryType;
-import com.scorm.elevate.enums.DifficultyType;
-import com.scorm.elevate.enums.LanguageType;
-import com.scorm.elevate.enums.ScormStatus;
+import com.scorm.elevate.enums.*;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -28,9 +24,10 @@ public class ScormContent {
    
    @Column(nullable = false, columnDefinition = "TEXT")
    private Integer packageVersion;
-   
-   @Column(nullable = false)
-   private String scormVersion;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "scorm_version", nullable = true)
+	private ScormVersionType scormVersion;
    
    @Enumerated(EnumType.STRING)
    @Column(name = "category")

@@ -41,7 +41,7 @@ public class ScormContentController {
 				@ApiResponse(responseCode = "400", description = "Invalid input or unsupported file type", content = @Content),
 				@ApiResponse(responseCode = "500", description = "Internal server error", content = @Content)
 		})
-		@PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+		@PostMapping(value = "add-scorm-package", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 		public ResponseEntity<CustomSuccessResponseMessage<CreateScormContentResponseDto>> createScormPackage(
 				@Valid @ModelAttribute CreateScormContentRequestDto requestDto
 		) {
@@ -186,9 +186,10 @@ public class ScormContentController {
 		})
 		@PostMapping(value = "/bulk", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 		public ResponseEntity<CustomSuccessResponseMessage<List<CreateScormContentResponseDto>>> bulkCreateScormPackages(
-				@Valid @ModelAttribute List<CreateScormContentRequestDto> requestDtos
+				@ModelAttribute BulkScormContentRequestDto requestDto
 		) {
-			List<CreateScormContentResponseDto> response = scormContentService.bulkCreateScormPackages(requestDtos);
+			List<CreateScormContentResponseDto> response =
+					scormContentService.bulkCreateScormPackages(requestDto);
 			return ResponseEntity.status(HttpStatus.CREATED).body(
 					new CustomSuccessResponseMessage<>(
 							response.size() + " SCORM package(s) uploaded successfully",

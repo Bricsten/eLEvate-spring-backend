@@ -4,10 +4,12 @@ package com.scorm.elevate.dtos.scormContent;
 import com.scorm.elevate.enums.CategoryType;
 import com.scorm.elevate.enums.DifficultyType;
 import com.scorm.elevate.enums.LanguageType;
+import com.scorm.elevate.enums.ScormVersionType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import org.springframework.web.multipart.MultipartFile;
+
 public record CreateScormContentRequestDto(
 		
 		@NotBlank(message = "Title is required")
@@ -20,8 +22,8 @@ public record CreateScormContentRequestDto(
 		@Positive(message = "Package version must be a positive number")
 		Integer packageVersion,
 		
-		@NotBlank(message = "SCORM version is required")
-		String scormVersion,
+		@NotNull(message = "SCORM version is required")
+		ScormVersionType scormVersion,
 		
 		@NotNull(message = "Category is required")
 		CategoryType category,
@@ -31,7 +33,6 @@ public record CreateScormContentRequestDto(
 		
 		@NotNull(message = "Estimated duration is required")
 		Long estimatedDuration,
-		
 		
 		@NotBlank(message = "Tags are required")
 		String tags,
@@ -51,7 +52,7 @@ public record CreateScormContentRequestDto(
 		@NotBlank(message = "Keywords are required")
 		String keywords,
 		
-		@NotBlank(message = "Thumbnail is required")
+		@NotNull(message = "Thumbnail is required")
 		MultipartFile thumbnail
 
 ) {}

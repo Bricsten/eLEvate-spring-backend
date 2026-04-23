@@ -161,7 +161,7 @@ public class SecurityConfig {
 							                                 
 							                                 // ─── SCORM Content Management Endpoints ──────────────────────────────────────────
 															 
-							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content")
+							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/add-scorm-package")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/bulk")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")

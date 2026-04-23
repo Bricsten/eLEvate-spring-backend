@@ -2,18 +2,21 @@ package com.scorm.elevate.service.scormContentService;
 import com.scorm.elevate.config.cloudinaryConfig.CloudinaryConfig;
 import com.scorm.elevate.dtos.scormContent.*;
 import com.scorm.elevate.entity.scormContent.ScormContent;
-import com.scorm.elevate.enums.ScormStatus;
+import com.scorm.elevate.enums.*;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.mappers.scormContentMapper.ScormContentMapper;
 import com.scorm.elevate.repository.scormContentRepository.ScormContentRepository;
+import com.scorm.elevate.utils.ScormContentSpecification;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.*;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -50,7 +53,8 @@ public class ScormContentService {
 					() -> cloudinaryConfig.uploadImage(
 							requestDto.thumbnail(),
 							"scorm-content/thumbnails",
-							"scorm_thumb"
+							"scorm_thumb",
+							"Thumbnail"
 					), fileUploadExecutor
 			);
 			
@@ -59,7 +63,7 @@ public class ScormContentService {
 					fileUploadExecutor
 			);
 			
-			CompletableFuture.allOf(thumbnailFuture, packageFuture).join();
+			joinAndUnwrap(thumbnailFuture, packageFuture);
 			
 			ScormContent entity = scormContentMapper.toEntity(requestDto);
 			entity.setThumbnail(thumbnailFuture.join());
@@ -72,7 +76,6 @@ public class ScormContentService {
 			return scormContentMapper.toDto(saved);
 		}
 		
-
 		@Transactional(readOnly = true)
 		public List<CreateScormContentResponseDto> getAllScormPackages() {
 			log.info("Fetching all SCORM packages");
@@ -81,14 +84,13 @@ public class ScormContentService {
 					       .map(scormContentMapper::toDto)
 					       .toList();
 		}
-
+		
 		@Transactional(readOnly = true)
 		public CreateScormContentResponseDto getScormPackageById(UUID id) {
 			log.info("Fetching SCORM package with id: {}", id);
 			return scormContentMapper.toDto(findOrThrow(id));
 		}
 		
-
 		@Transactional
 		public CreateScormContentResponseDto updateScormPackage(
 				UUID id,
@@ -110,7 +112,8 @@ public class ScormContentService {
 							return cloudinaryConfig.uploadImage(
 									requestDto.thumbnail(),
 									"scorm-content/thumbnails",
-									"scorm_thumb"
+									"scorm_thumb",
+									"Thumbnail"
 							);
 						}, fileUploadExecutor
 				);
@@ -122,7 +125,7 @@ public class ScormContentService {
 						}, fileUploadExecutor
 				);
 				
-				CompletableFuture.allOf(thumbnailFuture, packageFuture).join();
+				joinAndUnwrap(thumbnailFuture, packageFuture);
 				entity.setThumbnail(thumbnailFuture.join());
 				entity.setUploadPackages(packageFuture.join());
 				
@@ -130,7 +133,10 @@ public class ScormContentService {
 				if (hasThumbnail) {
 					cloudinaryConfig.deleteByUrl(entity.getThumbnail());
 					entity.setThumbnail(cloudinaryConfig.uploadImage(
-							requestDto.thumbnail(), "scorm-content/thumbnails", "scorm_thumb"
+							requestDto.thumbnail(),
+							"scorm-content/thumbnails",
+							"scorm_thumb",
+							"Thumbnail"
 					));
 				}
 				if (hasPackage) {
@@ -164,8 +170,8 @@ public class ScormContentService {
 			log.info("Deleting SCORM package with id: {}", id);
 			ScormContent entity = findOrThrow(id);
 			
-			String thumbnailUrl  = entity.getThumbnail();
-			String packageUrl    = entity.getUploadPackages();
+			String thumbnailUrl = entity.getThumbnail();
+			String packageUrl   = entity.getUploadPackages();
 			
 			CompletableFuture<Void> deleteThumbnail = CompletableFuture.runAsync(
 					() -> cloudinaryConfig.deleteByUrl(thumbnailUrl), fileUploadExecutor
@@ -179,7 +185,7 @@ public class ScormContentService {
 			scormContentRepository.delete(entity);
 			log.info("SCORM package deleted: {}", id);
 		}
-		
+
 		@Transactional(readOnly = true)
 		public PagedResponseDto<CreateScormContentResponseDto> searchScormPackages(
 				ScormContentFilterDto filterDto
@@ -192,14 +198,15 @@ public class ScormContentService {
 			
 			Pageable pageable = PageRequest.of(filterDto.page(), filterDto.size(), sort);
 			
-			Page<ScormContent> page = scormContentRepository.searchWithFilters(
+			Specification <ScormContent> spec = ScormContentSpecification.withFilters(
 					filterDto.keyword(),
 					filterDto.category(),
 					filterDto.difficulty(),
 					filterDto.language(),
-					filterDto.status(),
-					pageable
+					filterDto.status()
 			);
+			
+			Page<ScormContent> page = scormContentRepository.findAll(spec, pageable);
 			
 			List<CreateScormContentResponseDto> content = page.getContent()
 					                                              .stream()
@@ -215,18 +222,50 @@ public class ScormContentService {
 					page.isLast()
 			);
 		}
-		
+
 		@Transactional
 		public List<CreateScormContentResponseDto> bulkCreateScormPackages(
-				List<CreateScormContentRequestDto> requestDtos
+				BulkScormContentRequestDto requestDto
 		) {
-			log.info("Bulk creating {} SCORM packages", requestDtos.size());
+			List<MultipartFile> packages   = requestDto.uploadPackages();
+			List<MultipartFile> thumbnails = requestDto.thumbnails();
+			int count = packages.size();
 			
-			if (requestDtos == null || requestDtos.isEmpty()) {
+			log.info("Bulk creating {} SCORM packages", count);
+			
+			if (count == 0) {
 				throw new BadRequestException("At least one SCORM package is required for bulk upload");
 			}
-			if (requestDtos.size() > 20) {
+			if (count > 20) {
 				throw new BadRequestException("Bulk upload limit exceeded. Maximum 20 packages allowed per request");
+			}
+			
+			if (thumbnails.size() != count    ||
+					    requestDto.titles().size() != count ||
+					    requestDto.authorNames().size() != count) {
+				throw new BadRequestException(
+						"All lists must have the same number of items. Got " + count + " packages."
+				);
+			}
+			
+			List<CreateScormContentRequestDto> requestDtos = new ArrayList <> ();
+			for (int i = 0; i < count; i++) {
+				requestDtos.add(new CreateScormContentRequestDto(
+						requestDto.titles().get(i),
+						requestDto.descriptions().get(i),
+						requestDto.packageVersions().get(i),
+						ScormVersionType.valueOf(requestDto.scormVersions().get(i)),
+						CategoryType.valueOf(requestDto.categories().get(i)),
+						DifficultyType.valueOf(requestDto.difficulties().get(i)),
+						requestDto.estimatedDurations().get(i),
+						requestDto.tags().get(i),
+						packages.get(i),
+						requestDto.authorNames().get(i),
+						requestDto.organizations().get(i),
+						LanguageType.valueOf(requestDto.languages().get(i)),
+						requestDto.keywords().get(i),
+						thumbnails.get(i)
+				));
 			}
 			
 			List<CompletableFuture<CreateScormContentResponseDto>> futures = requestDtos.stream()
@@ -250,7 +289,6 @@ public class ScormContentService {
 			return results;
 		}
 		
-
 		@Transactional(readOnly = true)
 		public ScormContentCountDto countScormPackages() {
 			log.info("Counting SCORM packages");
@@ -289,7 +327,10 @@ public class ScormContentService {
 			
 			CompletableFuture<String> thumbnailFuture = CompletableFuture.supplyAsync(
 					() -> cloudinaryConfig.uploadImage(
-							dto.thumbnail(), "scorm-content/thumbnails", "scorm_thumb"
+							dto.thumbnail(),
+							"scorm-content/thumbnails",
+							"scorm_thumb",
+							"Thumbnail"
 					), fileUploadExecutor
 			);
 			CompletableFuture<String> packageFuture = CompletableFuture.supplyAsync(
@@ -297,7 +338,7 @@ public class ScormContentService {
 					fileUploadExecutor
 			);
 			
-			CompletableFuture.allOf(thumbnailFuture, packageFuture).join();
+			joinAndUnwrap(thumbnailFuture, packageFuture);
 			
 			ScormContent entity = scormContentMapper.toEntity(dto);
 			entity.setThumbnail(thumbnailFuture.join());
@@ -346,5 +387,17 @@ public class ScormContentService {
 					"Unsupported file type: " + mimeType +
 							". Allowed: PDF, Excel, Word, MP4, MPEG, MOV, WEBM, MP3, WAV, OGG, AAC"
 			);
+		}
+		
+		private void joinAndUnwrap(CompletableFuture<?>... futures) {
+			try {
+				CompletableFuture.allOf(futures).join();
+			} catch (Exception e) {
+				Throwable cause = e.getCause() != null ? e.getCause() : e;
+				if (cause instanceof BadRequestException ex) {
+					throw ex;
+				}
+				throw new BadRequestException("File upload failed: " + cause.getMessage());
+			}
 		}
 }

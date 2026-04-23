@@ -15,6 +15,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 @Slf4j
 @Configuration
@@ -37,7 +38,12 @@ public class CloudinaryConfig {
 		public static final long MAX_VIDEO_SIZE    = 50 * 1024 * 1024L;
 		
 		public static final List<String> ALLOWED_IMAGE_TYPES = Arrays.asList(
-				"image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"
+				"image/jpeg",
+				"image/jpg",
+				"image/png",
+				"image/webp",
+				"image/gif",
+				"application/pdf"
 		);
 		public static final List<String> ALLOWED_DOCUMENT_TYPES = Arrays.asList(
 				"application/pdf",
@@ -62,7 +68,7 @@ public class CloudinaryConfig {
 
 
 		public String uploadProfilePicture(MultipartFile file, UUID entityId) {
-			validateImage(file);
+			validateImage(file, "Profile picture");
 			return upload(
 					file,
 					BASE_FOLDER + "/profile-pictures",
@@ -83,7 +89,7 @@ public class CloudinaryConfig {
 		}
 		
 		public String uploadCourseImage(MultipartFile file, UUID courseId) {
-			validateImage(file);
+			validateImage(file, "Course image");
 			return upload(
 					file,
 					BASE_FOLDER + "/course-images",
@@ -110,7 +116,7 @@ public class CloudinaryConfig {
 					BASE_FOLDER + "/" + subFolder,
 					publicIdPrefix + "_" + UUID.randomUUID(),
 					ObjectUtils.asMap(
-							"resource_type", "raw",   // raw = non-image/video files
+							"resource_type", "raw",
 							"format",        extractExtension(file)
 					)
 			);
@@ -134,18 +140,29 @@ public class CloudinaryConfig {
 					)
 			);
 		}
-		
-		public String uploadImage(MultipartFile file, String subFolder, String publicIdPrefix) {
-			validateImage(file);
+
+		public String uploadImage(MultipartFile file, String subFolder, String publicIdPrefix, String fieldName) {
+			validateImage(file, fieldName);
+			
+			boolean isPdf = "application/pdf".equalsIgnoreCase(file.getContentType());
+			
+			Map<String, Object> options = isPdf
+					                              ? ObjectUtils.asMap(
+					"resource_type", "image",
+					"format",        "jpg",
+					"quality",       "auto"
+			)
+					                              : ObjectUtils.asMap(
+					"resource_type", "image",
+					"quality",       "auto",
+					"fetch_format",  "auto"
+			);
+			
 			return upload(
 					file,
 					BASE_FOLDER + "/" + subFolder,
 					publicIdPrefix + "_" + UUID.randomUUID(),
-					ObjectUtils.asMap(
-							"resource_type", "image",
-							"quality",       "auto",
-							"fetch_format",  "auto"
-					)
+					options
 			);
 		}
 		
@@ -203,12 +220,13 @@ public class CloudinaryConfig {
 				return null;
 			}
 		}
-		
-		public void validateImage(MultipartFile file) {
+
+		public void validateImage(MultipartFile file, String fieldName) {
 			validateNotEmpty(file);
-			validateSize(file, MAX_IMAGE_SIZE, "Image");
+			validateSize(file, MAX_IMAGE_SIZE, fieldName);
 			validateMimeType(file, ALLOWED_IMAGE_TYPES,
-					"Only JPEG, JPG, PNG, WEBP and GIF images are allowed"
+					fieldName + " must be an image or PDF. Only JPEG, JPG, PNG, WEBP, GIF and PDF are allowed " +
+							"(received: " + (file.getContentType() != null ? file.getContentType() : "unknown") + ")"
 			);
 		}
 		
@@ -287,4 +305,5 @@ public class CloudinaryConfig {
 			if (lower.contains("/raw/"))    return "raw";
 			return "image";
 		}
+		
 }

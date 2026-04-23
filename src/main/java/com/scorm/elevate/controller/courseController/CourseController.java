@@ -1,5 +1,4 @@
 package com.scorm.elevate.controller.courseController;
-
 import com.scorm.elevate.config.customSuccessResponseMessage.CustomSuccessResponseMessage;
 import com.scorm.elevate.dtos.course.*;
 import com.scorm.elevate.enums.CategoryType;
