@@ -15,7 +15,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 
 @Slf4j
 @Configuration
@@ -75,19 +74,17 @@ public class CloudinaryConfig {
 					"profile_" + entityId,
 					ObjectUtils.asMap(
 							"resource_type", "image",
-							"transformation", List.of(
-									new Transformation()
-											.width(400)
-											.height(400)
-											.crop("fill")
-											.gravity("face")
-											.quality("auto")
-											.fetchFormat("auto")
-							)
+							"transformation", new Transformation()
+									                  .width(400)
+									                  .height(400)
+									                  .crop("fill")
+									                  .gravity("face")
+									                  .quality("auto")
+									                  .fetchFormat("auto")
 					)
 			);
 		}
-		
+
 		public String uploadCourseImage(MultipartFile file, UUID courseId) {
 			validateImage(file, "Course image");
 			return upload(
@@ -96,14 +93,12 @@ public class CloudinaryConfig {
 					"course_" + courseId,
 					ObjectUtils.asMap(
 							"resource_type", "image",
-							"transformation", List.of(
-									new Transformation()
-											.width(1280)
-											.height(720)
-											.crop("fill")
-											.quality("auto")
-											.fetchFormat("auto")
-							)
+							"transformation", new Transformation()
+									                  .width(1280)
+									                  .height(720)
+									                  .crop("fill")
+									                  .quality("auto")
+									                  .fetchFormat("auto")
 					)
 			);
 		}
@@ -121,7 +116,7 @@ public class CloudinaryConfig {
 					)
 			);
 		}
-
+		
 		public String uploadVideo(MultipartFile file, String subFolder, String publicIdPrefix) {
 			validateVideo(file);
 			return upload(
@@ -130,13 +125,11 @@ public class CloudinaryConfig {
 					publicIdPrefix + "_" + UUID.randomUUID(),
 					ObjectUtils.asMap(
 							"resource_type", "video",
-							"eager", List.of(
-									new Transformation ()
-											.width(1280)
-											.height(720)
-											.crop("fill")
-											.quality("auto")
-							)
+							"eager", new Transformation()
+									         .width(1280)
+									         .height(720)
+									         .crop("fill")
+									         .quality("auto")
 					)
 			);
 		}

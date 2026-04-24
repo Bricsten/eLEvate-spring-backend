@@ -31,65 +31,50 @@ public class User  {
 		@Column ( updatable = false, nullable = true )
 		private UUID id;
 		
-		@Column ( nullable = true )
 		private String firstName;
 		
-		@Column ( nullable = true )
 		private String lastName;
 		
 		@Column ( unique = true, nullable = false )
 		private String email;
 		
 		@JsonIgnore
-		@Column ( nullable = true )
 		private String password;
 		
 		@Enumerated ( EnumType.STRING )
-		@Column ( nullable = true )
 		private UserRole role;
 		
-		@Column ( nullable = true )
 		private boolean accountVerified = false;
 		
-		@Column ( nullable = true )
 		private boolean accountActive = false;
 		
-		@Column ( nullable = true )
 		private boolean accountBlocked = false;
 		
 		@JsonIgnore
 		private String magicLinkToken;
 		
 		@JsonIgnore
-		@Column(nullable = true)
 		private Instant magicLinkExpirationDate;
 		
 		@JsonIgnore
-		@Column ( nullable = true )
 		private int failedLoginAttempts = 0;
 		
 		@JsonIgnore
-		@Column(nullable = true)
 		private Instant lastLoginAt;
 		
 		@JsonIgnore
-		@Column(nullable = true)
 		private String otpCode;
 		
 		@JsonIgnore
-		@Column(nullable = true)
 		private Instant otpExpirationDate;
 		
 		@JsonIgnore
-		@Column(nullable = true)
 		private Instant lockedUntil;
 
 		@JsonIgnore
-		@Column(nullable = true)
 		private String invitationToken;
 		
 		@JsonIgnore
-		@Column(nullable = true)
 		private Instant invitationExpirationDate;
 		
 		@Column ( updatable = false, nullable = true )

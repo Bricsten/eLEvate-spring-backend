@@ -18,6 +18,9 @@ spring:
       file-size-threshold: 2KB
       resolve-lazily: false
 
+  jackson:
+    default-property-inclusion: non_null
+
   data:
     redis:
       host: ${REDIS_HOST}
@@ -51,6 +54,7 @@ spring:
       ddl-auto: validate
       show-sql: true
       open-in-view: false
+
     jdbc:
       batch_size: 25
       fetch_size: 50

@@ -73,6 +73,7 @@ public class ScormContentController {
 				@ApiResponse(responseCode = "404", description = "SCORM package not found", content = @Content)
 		})
 		@GetMapping("/{id}")
+		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<CreateScormContentResponseDto>> getScormPackageById(
 				@Parameter(description = "UUID of the SCORM package", required = true)
 				@PathVariable UUID id
@@ -93,6 +94,7 @@ public class ScormContentController {
 				@ApiResponse(responseCode = "400", description = "Invalid input", content = @Content)
 		})
 		@PutMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<CreateScormContentResponseDto>> updateScormPackage(
 				@Parameter(description = "UUID of the SCORM package", required = true)
 				@PathVariable UUID id,
@@ -114,13 +116,14 @@ public class ScormContentController {
 				@ApiResponse(responseCode = "404", description = "SCORM package not found", content = @Content)
 		})
 		@DeleteMapping("/{id}")
+		@ResponseStatus(HttpStatus.NO_CONTENT)
 		public ResponseEntity<CustomSuccessResponseMessage<Void>> deleteScormPackage(
 				@Parameter(description = "UUID of the SCORM package", required = true)
 				@PathVariable UUID id
 		) {
 			scormContentService.deleteScormPackage(id);
 			return ResponseEntity.ok(
-					new CustomSuccessResponseMessage<>("SCORM package deleted successfully", 200, null)
+					new CustomSuccessResponseMessage<>("SCORM package deleted successfully", 204, null)
 			);
 		}
 		
@@ -131,6 +134,7 @@ public class ScormContentController {
 		)
 		@ApiResponse(responseCode = "200", description = "Search results returned successfully")
 		@GetMapping("/search")
+		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<PagedResponseDto<CreateScormContentResponseDto>>> searchScormPackages(
 				
 				@Parameter(description = "Keyword to search in title, description, tags, keywords, author")
@@ -205,6 +209,7 @@ public class ScormContentController {
 		)
 		@ApiResponse(responseCode = "200", description = "SCORM package count fetched successfully")
 		@GetMapping("/count")
+		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<ScormContentCountDto>> countScormPackages() {
 			ScormContentCountDto response = scormContentService.countScormPackages();
 			return ResponseEntity.ok()

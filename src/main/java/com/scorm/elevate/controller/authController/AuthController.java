@@ -62,6 +62,7 @@ public class AuthController {
 				@ApiResponse(responseCode = "401", description = "Token expired or already used")
 		})
 		@PostMapping("/create-password")
+		@ResponseStatus(HttpStatus.CREATED)
 		public ResponseEntity<CustomSuccessResponseMessage<Void>> createPassword(
 				@RequestParam String token,
 				@Valid @RequestBody CreatePasswordRequestDto request,
@@ -86,6 +87,7 @@ public class AuthController {
 				@ApiResponse(responseCode = "200", description = "Invitations sent successfully"),
 				@ApiResponse(responseCode = "400", description = "Invalid email list or request body")
 		})
+		@ResponseStatus(HttpStatus.OK)
 		@PostMapping("/bulk-invite")
 		public ResponseEntity<CustomSuccessResponseMessage<BulkInviteResultDto>> bulkInvite(
 				@Valid @RequestBody InviteUsersViaEmailAddressDto request
@@ -119,6 +121,7 @@ public class AuthController {
 				@ApiResponse(responseCode = "403", description = "Account blocked or locked")
 		})
 		@PostMapping("/login")
+		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<LoginResponseDto>> login(
 				@Valid @RequestBody LoginRequestDto request,
 				HttpServletResponse response
@@ -143,6 +146,7 @@ public class AuthController {
 				@ApiResponse(responseCode = "401", description = "Unauthorized")
 		})
 		@PostMapping("/logout")
+		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<Void>> logout(
 				HttpServletRequest request,
 				HttpServletResponse response
@@ -167,6 +171,7 @@ public class AuthController {
 				@ApiResponse(responseCode = "400", description = "Account not verified or blocked")
 		})
 		@PostMapping("/magic-link/send")
+		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<Void>> sendMagicLink(
 				@Valid @RequestBody MagicLinkRequestDto request
 		) {
@@ -190,6 +195,7 @@ public class AuthController {
 				@ApiResponse(responseCode = "400", description = "Invalid or expired magic link")
 		})
 		@PostMapping("/magic-link/verify")
+		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<LoginResponseDto>> verifyMagicLink(
 				@RequestParam VerifyMagicLinkToken token,
 				HttpServletResponse response
@@ -214,6 +220,7 @@ public class AuthController {
 				@ApiResponse(responseCode = "400", description = "Account not verified or blocked")
 		})
 		@PostMapping("/magic-link/resend")
+		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<Void>> resendMagicLink(
 				@Valid @RequestBody MagicLinkRequestDto request
 		) {
@@ -237,6 +244,7 @@ public class AuthController {
 				@ApiResponse(responseCode = "401", description = "Unauthorized"),
 				@ApiResponse(responseCode = "403", description = "Forbidden - Admin access required")
 		})
+		@ResponseStatus(HttpStatus.OK)
 		@GetMapping("/students")
 		public ResponseEntity<CustomSuccessResponseMessage<List<StudentResponseDto>>> fetchAllStudents() {
 			List<StudentResponseDto> students = userService.fetchAllStudents();
@@ -287,6 +295,7 @@ public class AuthController {
 				@ApiResponse(responseCode = "403", description = "Forbidden - Admin access required")
 		})
 		@DeleteMapping("/students/{studentId}")
+		@ResponseStatus(HttpStatus.NO_CONTENT)
 		public ResponseEntity<CustomSuccessResponseMessage<Void>> deleteStudent(
 				@PathVariable UUID studentId
 		) {
@@ -331,6 +340,7 @@ public class AuthController {
 				@ApiResponse(responseCode = "401", description = "Unauthorized")
 		})
 		@PostMapping("/google-login")
+		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<LoginResponseDto>> googleLogin(
 				@Valid @RequestBody GoogleAuthRequestDto request,
 				HttpServletResponse response
@@ -356,6 +366,7 @@ public class AuthController {
 				@ApiResponse(responseCode = "404", description = "Student not found"),
 				@ApiResponse(responseCode = "403", description = "Forbidden - Admin access required")
 		})
+		@ResponseStatus(HttpStatus.OK)
 		@PatchMapping("/students/{studentId}/block")
 		public ResponseEntity<CustomSuccessResponseMessage<Void>> blockStudent(
 				@PathVariable UUID studentId
@@ -381,6 +392,7 @@ public class AuthController {
 				@ApiResponse(responseCode = "403", description = "Forbidden - Admin access required")
 		})
 		@PatchMapping("/students/{studentId}/unblock")
+		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<Void>> unblockStudent(
 				@PathVariable UUID studentId
 		) {
@@ -395,6 +407,7 @@ public class AuthController {
 		}
 		
 		@PostMapping("/forgot-password")
+		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<Map<String, Object>> forgotPassword(
 				@Valid @RequestBody ForgotPasswordRequestDto request) {
 			
@@ -407,6 +420,7 @@ public class AuthController {
 		}
 		
 		@PostMapping("/reset-password")
+		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<Map<String, Object>> resetPassword(
 				@RequestParam String token,
 				@Valid @RequestBody ResetPasswordRequestDto request

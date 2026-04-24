@@ -183,6 +183,23 @@ public class SecurityConfig {
 
 							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/scorm-content/*")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 
+							                                 // ─── Profile Management Endpoints ────────────────────────────────────────────
+							                                 
+							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/profile/student").hasAnyRole("ADMIN", "SUPER_ADMIN", "STUDENT")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/profile/student").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER", "PRINCIPAL", "STUDENT")
+							                                 .requestMatchers(HttpMethod.PUT,    "/api/" + apiVersion + "/profile/student/*").hasAnyRole("ADMIN", "SUPER_ADMIN", "STUDENT")
+							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/profile/student/*").hasAnyRole("ADMIN", "SUPER_ADMIN", "STUDENT")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/profile/student/count").hasAnyRole("ADMIN", "SUPER_ADMIN", "PRINCIPAL")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/profile/student/search").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER", "PRINCIPAL")
+
+// Staff profiles
+							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/profile/staff").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/profile/staff").hasAnyRole("ADMIN", "SUPER_ADMIN", "PRINCIPAL", "TEACHER")
+							                                 .requestMatchers(HttpMethod.PUT,    "/api/" + apiVersion + "/profile/staff/*").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/profile/staff/*").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/profile/staff/count").hasAnyRole("ADMIN", "SUPER_ADMIN", "PRINCIPAL", "TEACHER")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/profile/staff/search").hasAnyRole("ADMIN", "SUPER_ADMIN", "PRINCIPAL", "TEACHER")
 															 
 							                                 // ─── All endpoints beneath must be authenticated  ─────────────────────────────────────────────────────
 							                                 .anyRequest ().authenticated ()

@@ -78,6 +78,7 @@ public class CourseController {
 		
 		@Operation(summary = "Fetch a course by ID")
 		@GetMapping("/{id}")
+		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<CreateCourseResponseDto>> fetchCourseById(
 				@PathVariable UUID id
 		) {
@@ -90,6 +91,7 @@ public class CourseController {
 		@Operation(summary = "Update a course", description = "Partially updates course fields and/or replaces uploaded files.")
 		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
 		@PatchMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<CreateCourseResponseDto>> updateCourse(
 				@PathVariable UUID id,
 				@Valid @ModelAttribute UpdateCourseRequestDto dto
@@ -103,12 +105,13 @@ public class CourseController {
 		@Operation(summary = "Delete a course", description = "Deletes a course and removes all associated files from Cloudinary and local storage.")
 		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
 		@DeleteMapping("/{id}")
+		@ResponseStatus(HttpStatus.NO_CONTENT)
 		public ResponseEntity<CustomSuccessResponseMessage<Void>> deleteCourse(
 				@PathVariable UUID id
 		) {
 			courseService.deleteCourse(id);
 			return ResponseEntity.ok(
-					new CustomSuccessResponseMessage<>("Course deleted successfully", 200, null)
+					new CustomSuccessResponseMessage<>("Course deleted successfully", 204, null)
 			);
 		}
 		
@@ -118,6 +121,7 @@ public class CourseController {
 		)
 		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
 		@DeleteMapping("/{id}/package/{packageType}")
+		@ResponseStatus(HttpStatus.NO_CONTENT)
 		public ResponseEntity<CustomSuccessResponseMessage<CreateCourseResponseDto>> deleteUploadPackage(
 				@PathVariable UUID   id,
 				@PathVariable String packageType
@@ -125,13 +129,14 @@ public class CourseController {
 			CreateCourseResponseDto response = courseService.deleteUploadPackage(id, packageType);
 			return ResponseEntity.ok(
 					new CustomSuccessResponseMessage<>(
-							packageType + " package deleted successfully", 200, response
+							packageType + " package deleted successfully", 204, response
 					)
 			);
 		}
 		
 		@Operation(summary = "Search and filter courses", description = "Supports keyword search, category/language filtering, sorting and pagination.")
 		@GetMapping("/search")
+		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<CoursePageResponseDto>> searchCourses(
 				@Parameter(description = "Keyword to search in title or description")
 				@RequestParam(required = false) String keyword,
@@ -159,6 +164,7 @@ public class CourseController {
 		@Operation(summary = "Count total courses")
 		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
 		@GetMapping("/count")
+		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<Long>> countCourses() {
 			long count = courseService.countCourses();
 			return ResponseEntity.ok()
