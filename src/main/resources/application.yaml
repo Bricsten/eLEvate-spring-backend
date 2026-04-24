@@ -55,6 +55,7 @@ spring:
       show-sql: true
       open-in-view: false
 
+
     jdbc:
       batch_size: 25
       fetch_size: 50

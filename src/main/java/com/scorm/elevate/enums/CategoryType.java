@@ -1,5 +1,5 @@
 package com.scorm.elevate.enums;
-public enum CategoryType {
+public  enum CategoryType {
 	LEADERSHIP,
     COMPLIANCE,
     PROFESSIONAL,

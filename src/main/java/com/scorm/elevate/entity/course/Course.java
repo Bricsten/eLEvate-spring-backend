@@ -1,4 +1,5 @@
 package com.scorm.elevate.entity.course;
+import com.scorm.elevate.entity.review.Review;
 import com.scorm.elevate.entity.user.User;
 import com.scorm.elevate.enums.CategoryType;
 import com.scorm.elevate.enums.CompletionRuleType;
@@ -6,6 +7,8 @@ import com.scorm.elevate.enums.LanguageType;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 @Getter
 @Setter
@@ -60,6 +63,15 @@ public class Course {
 		@ManyToOne(fetch = FetchType.LAZY)
 		@JoinColumn(name = "teacher_id", nullable = false)
 		private User teacher;
+
+		@OneToMany(
+				mappedBy = "course",
+				fetch = FetchType.LAZY,
+				cascade = CascadeType.ALL,
+				orphanRemoval = true
+		)
+		@Builder.Default
+		private List <Review> reviews = new ArrayList <> ();
 
 		@Column(name = "upload_video_local")
 		private String uploadVideoLocal;

@@ -193,13 +193,21 @@ public class SecurityConfig {
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/profile/student/count").hasAnyRole("ADMIN", "SUPER_ADMIN", "PRINCIPAL")
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/profile/student/search").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER", "PRINCIPAL")
 
-// Staff profiles
 							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/profile/staff").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/profile/staff").hasAnyRole("ADMIN", "SUPER_ADMIN", "PRINCIPAL", "TEACHER")
 							                                 .requestMatchers(HttpMethod.PUT,    "/api/" + apiVersion + "/profile/staff/*").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/profile/staff/*").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/profile/staff/count").hasAnyRole("ADMIN", "SUPER_ADMIN", "PRINCIPAL", "TEACHER")
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/profile/staff/search").hasAnyRole("ADMIN", "SUPER_ADMIN", "PRINCIPAL", "TEACHER")
+							                                 
+							                                 // ─── Review Management Endpoints ─────────────────────────────────────────────
+							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/review").hasAnyRole("ADMIN", "SUPER_ADMIN", "STUDENT")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/review").permitAll()
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/review/count").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/review/search").permitAll()
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/review/*").permitAll()
+							                                 .requestMatchers(HttpMethod.PUT,    "/api/" + apiVersion + "/review/*").hasAnyRole("ADMIN", "SUPER_ADMIN", "STUDENT")
+							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/review/*").hasAnyRole("ADMIN", "SUPER_ADMIN")
 															 
 							                                 // ─── All endpoints beneath must be authenticated  ─────────────────────────────────────────────────────
 							                                 .anyRequest ().authenticated ()
