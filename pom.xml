@@ -22,6 +22,7 @@
         <cloudinary.version>2.3.2</cloudinary.version>
         <itext.version>9.4.0</itext.version>
         <openai.version>4.30.0</openai.version>
+        <stripe.version>31.0.0</stripe.version>
     </properties>
 
     <dependencies>
@@ -145,6 +146,11 @@
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-database-postgresql</artifactId>
             <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.stripe</groupId>
+            <artifactId>stripe-java</artifactId>
+            <version>${stripe.version}</version>
         </dependency>
 
         <dependency>

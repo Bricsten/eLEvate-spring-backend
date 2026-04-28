@@ -209,6 +209,21 @@ public class SecurityConfig {
 							                                 .requestMatchers(HttpMethod.PUT,    "/api/" + apiVersion + "/review/*").hasAnyRole("ADMIN", "SUPER_ADMIN", "STUDENT")
 							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/review/*").hasAnyRole("ADMIN", "SUPER_ADMIN")
 															 
+                                                             // ─── Shopping Cart Endpoints ──────────────────────────────────────────────────
+							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/cart/items").hasRole("STUDENT")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/cart").hasRole("STUDENT")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/cart/items/*").hasRole("STUDENT")
+							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/cart/items/*").hasRole("STUDENT")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/cart/count").hasRole("STUDENT")
+
+                                                               // ─── Payment Endpoints ────────────────────────────────────────────────────────
+							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/payment/checkout").hasRole("STUDENT")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/payment/history").hasRole("STUDENT")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/payment/history/*").hasRole("STUDENT")
+							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/payment/history/*").hasRole("STUDENT")
+							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/payment/*/refund").hasAnyRole("STUDENT", "ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/payment/*/cancel").hasAnyRole("STUDENT", "ADMIN", "SUPER_ADMIN")
+															 
 							                                 // ─── All endpoints beneath must be authenticated  ─────────────────────────────────────────────────────
 							                                 .anyRequest ().authenticated ()
 					)

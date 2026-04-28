@@ -2,6 +2,8 @@ package com.scorm.elevate.dtos.course;
 import com.scorm.elevate.enums.CategoryType;
 import com.scorm.elevate.enums.CompletionRuleType;
 import com.scorm.elevate.enums.LanguageType;
+
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -20,6 +22,7 @@ public record CreateCourseResponseDto(
 		CompletionRuleType completionRule,
 		String uploadVideo,
 		String uploadQuiz,
+		BigDecimal price,
 		UUID teacherId,
 		String teacherName,
 		Instant createdAt,

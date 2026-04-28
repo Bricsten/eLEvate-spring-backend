@@ -6,6 +6,8 @@ import com.scorm.elevate.enums.CompletionRuleType;
 import com.scorm.elevate.enums.LanguageType;
 import jakarta.persistence.*;
 import lombok.*;
+
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -53,6 +55,10 @@ public class Course {
 		
 		@Enumerated(EnumType.STRING)
 		private CompletionRuleType completionRule;
+
+		@Column(nullable = false, precision = 10, scale = 2)
+		@Builder.Default
+		private BigDecimal price = BigDecimal.ZERO;
 		
 		@Column(nullable = false)
 		private String uploadVideo; // Document format via PDF, EXCEL etc

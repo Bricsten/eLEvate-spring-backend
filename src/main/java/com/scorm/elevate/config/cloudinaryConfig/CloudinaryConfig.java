@@ -74,13 +74,14 @@ public class CloudinaryConfig {
 					"profile_" + entityId,
 					ObjectUtils.asMap(
 							"resource_type", "image",
-							"transformation", new Transformation()
+							"transformation", List.of (   new Transformation()
 									                  .width(400)
 									                  .height(400)
 									                  .crop("fill")
 									                  .gravity("face")
 									                  .quality("auto")
 									                  .fetchFormat("auto")
+							)
 					)
 			);
 		}
@@ -93,12 +94,13 @@ public class CloudinaryConfig {
 					"course_" + courseId,
 					ObjectUtils.asMap(
 							"resource_type", "image",
-							"transformation", new Transformation()
+							"transformation", List.of ( new Transformation()
 									                  .width(1280)
 									                  .height(720)
 									                  .crop("fill")
 									                  .quality("auto")
 									                  .fetchFormat("auto")
+							)
 					)
 			);
 		}
@@ -125,11 +127,13 @@ public class CloudinaryConfig {
 					publicIdPrefix + "_" + UUID.randomUUID(),
 					ObjectUtils.asMap(
 							"resource_type", "video",
-							"eager", new Transformation()
-									         .width(1280)
-									         .height(720)
-									         .crop("fill")
-									         .quality("auto")
+							"eager", List.of(
+									new Transformation()
+											.width(1280)
+											.height(720)
+											.crop("fill")
+											.quality("auto")
+							)
 					)
 			);
 		}

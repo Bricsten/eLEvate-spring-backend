@@ -5,6 +5,7 @@ import com.scorm.elevate.enums.LanguageType;
 import jakarta.validation.constraints.Future;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 public record UpdateCourseRequestDto(
@@ -17,6 +18,7 @@ public record UpdateCourseRequestDto(
 		String thumbnail,
 		Long timeRequirement,
 		String requiredLessons,
+		BigDecimal price,
 		
 		@Future(message = "Due date must be in the future")
 		Instant dueDate,

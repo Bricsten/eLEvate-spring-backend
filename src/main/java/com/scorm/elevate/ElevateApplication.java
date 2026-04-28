@@ -12,5 +12,4 @@ public class ElevateApplication {
 	public static void main(String[] args) {
 		SpringApplication.run(ElevateApplication.class, args);
 	}
-
 }

@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -20,5 +21,6 @@ public record CreateCourseRequestDto(
 		@NotBlank(message = "Required lessons is required") String requiredLessons,
 		@NotNull @Future(message = "Due date must be in the future") Instant dueDate,
 		@NotNull(message = "Completion rule is required") CompletionRuleType completionRule,
+		@NotNull(message = "Price must be provided") BigDecimal price,
 		@NotNull(message = "Teacher ID is required")    UUID teacherId
 ) {}
