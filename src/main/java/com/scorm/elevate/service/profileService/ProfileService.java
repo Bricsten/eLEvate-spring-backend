@@ -7,7 +7,7 @@ import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.mappers.profileMapper.ProfileMapper;
 import com.scorm.elevate.repository.profileRepository.ProfileRepository;
-import com.scorm.elevate.utils.ProfileSpecification;
+import com.scorm.elevate.utils.profileSpecification.ProfileSpecification;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;

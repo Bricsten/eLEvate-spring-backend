@@ -23,6 +23,7 @@
         <itext.version>9.4.0</itext.version>
         <openai.version>4.30.0</openai.version>
         <stripe.version>31.0.0</stripe.version>
+        <dom4j.version>2.1.4</dom4j.version>
     </properties>
 
     <dependencies>
@@ -63,6 +64,12 @@
         <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-openai</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.dom4j</groupId>
+            <artifactId>dom4j</artifactId>
+            <version>${dom4j.version}</version>
         </dependency>
 
         <dependency>

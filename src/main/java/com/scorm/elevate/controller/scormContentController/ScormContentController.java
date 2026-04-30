@@ -14,10 +14,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.CacheControl;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -215,5 +212,36 @@ public class ScormContentController {
 			return ResponseEntity.ok()
 					       .cacheControl ( CacheControl.maxAge ( 5, TimeUnit.MINUTES ).cachePublic () )
 					       .body ( new CustomSuccessResponseMessage<>("SCORM package count fetched successfully", 200, response) );
+		}
+
+		@Operation(
+				summary     = "Download SCORM package",
+				description = """
+		                Downloads a fully SCORM 1.2 compliant ZIP package ready to be uploaded
+		                to any LMS such as Moodle, TalentLMS, Cornerstone, or Docebo.
+		
+		                IMPORTANT — This endpoint returns binary ZIP data, not JSON.
+		                In Postman: click 'Save Response → Save to a file' and save as .zip
+		                Do NOT view the response as JSON — it will appear as garbled binary text.
+		                """
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "SCORM ZIP file — save as .zip"),
+				@ApiResponse(responseCode = "404", description = "SCORM package not found")
+		})
+		@GetMapping("/{id}/download")
+		public ResponseEntity<byte[]> downloadScormPackage(
+				@Parameter(description = "UUID of the SCORM package", required = true)
+				@PathVariable UUID id
+		) {
+			byte[] zipBytes = scormContentService.downloadScormPackage(id);
+			String filename = "scorm-package-" + id + ".zip";
+			
+			return ResponseEntity.ok()
+					       .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+					       .header(HttpHeaders.CONTENT_TYPE, "application/zip")
+					       .header(HttpHeaders.CONTENT_LENGTH, String.valueOf(zipBytes.length))
+					       .header("X-Content-Type-Options", "nosniff")
+					       .body(zipBytes);
 		}
 }

@@ -1,14 +1,16 @@
 package com.scorm.elevate.dtos.course;
+
+import com.scorm.elevate.dtos.module.CreateModuleResponseDto;
 import com.scorm.elevate.enums.CategoryType;
 import com.scorm.elevate.enums.CompletionRuleType;
 import com.scorm.elevate.enums.LanguageType;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public record CreateCourseResponseDto(
-		
 		UUID id,
 		String title,
 		String description,
@@ -25,7 +27,7 @@ public record CreateCourseResponseDto(
 		BigDecimal price,
 		UUID teacherId,
 		String teacherName,
+		List<CreateModuleResponseDto> modules,
 		Instant createdAt,
 		Instant updatedAt
-
-) { }
+) {}

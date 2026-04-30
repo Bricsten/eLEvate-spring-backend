@@ -1,4 +1,4 @@
-package com.scorm.elevate.utils;
+package com.scorm.elevate.utils.profileSpecification;
 
 import com.scorm.elevate.entity.profile.Profile;
 import com.scorm.elevate.enums.GenderType;

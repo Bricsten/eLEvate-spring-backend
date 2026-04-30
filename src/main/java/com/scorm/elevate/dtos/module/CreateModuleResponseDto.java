@@ -1,0 +1,19 @@
+package com.scorm.elevate.dtos.module;
+
+import com.scorm.elevate.dtos.question.CreateQuestionResponseDto;
+import com.scorm.elevate.dtos.quiz.CreateQuizResponseDto;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+public record CreateModuleResponseDto(
+		UUID id,
+		String title,
+		String description,
+		String contentUrl,
+		String uploadVideo,
+		List< CreateQuizResponseDto > quizzes,
+		List< CreateQuestionResponseDto > questions,
+		Instant createdAt,
+		Instant updatedAt
+) {}

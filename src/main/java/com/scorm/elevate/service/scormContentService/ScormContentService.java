@@ -7,7 +7,8 @@ import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.mappers.scormContentMapper.ScormContentMapper;
 import com.scorm.elevate.repository.scormContentRepository.ScormContentRepository;
-import com.scorm.elevate.utils.ScormContentSpecification;
+import com.scorm.elevate.utils.scormContentSpecification.ScormContentSpecification;
+import com.scorm.elevate.utils.scormPackageBuilder.ScormPackageBuilder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.*;
@@ -30,16 +31,19 @@ public class ScormContentService {
 		private final ScormContentMapper scormContentMapper;
 		private final CloudinaryConfig cloudinaryConfig;
 		private final Executor fileUploadExecutor;
+		private final ScormPackageBuilder scormPackageBuilder;
 		
 		public ScormContentService(
 				ScormContentRepository scormContentRepository,
 				ScormContentMapper scormContentMapper,
 				CloudinaryConfig cloudinaryConfig,
+				ScormPackageBuilder scormPackageBuilder,
 				@Qualifier("fileUploadExecutor") Executor fileUploadExecutor
 		) {
 			this.scormContentRepository = scormContentRepository;
 			this.scormContentMapper     = scormContentMapper;
 			this.cloudinaryConfig       = cloudinaryConfig;
+			this.scormPackageBuilder    = scormPackageBuilder;
 			this.fileUploadExecutor     = fileUploadExecutor;
 		}
 		
@@ -387,6 +391,12 @@ public class ScormContentService {
 					"Unsupported file type: " + mimeType +
 							". Allowed: PDF, Excel, Word, MP4, MPEG, MOV, WEBM, MP3, WAV, OGG, AAC"
 			);
+		}
+
+		public byte[] downloadScormPackage(UUID id) {
+			log.info("Building SCORM ZIP for package id: {}", id);
+			ScormContent content = findOrThrow(id);
+			return scormPackageBuilder.buildScormZip(content);
 		}
 		
 		private void joinAndUnwrap(CompletableFuture<?>... futures) {

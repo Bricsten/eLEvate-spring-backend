@@ -1,4 +1,4 @@
-package com.scorm.elevate.utils;
+package com.scorm.elevate.utils.searchReviewSpecification;
 
 import com.scorm.elevate.entity.review.Review;
 import jakarta.persistence.criteria.Predicate;

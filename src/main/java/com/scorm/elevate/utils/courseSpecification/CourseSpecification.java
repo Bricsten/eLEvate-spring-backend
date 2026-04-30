@@ -1,4 +1,5 @@
-package com.scorm.elevate.utils;
+package com.scorm.elevate.utils.courseSpecification;
+
 import com.scorm.elevate.entity.course.Course;
 import com.scorm.elevate.enums.CategoryType;
 import com.scorm.elevate.enums.LanguageType;

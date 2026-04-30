@@ -11,7 +11,7 @@ import com.scorm.elevate.mappers.reviewMapper.ReviewMapper;
 import com.scorm.elevate.repository.courseRepository.CourseRepository;
 import com.scorm.elevate.repository.reviewRepository.ReviewRepository;
 import com.scorm.elevate.repository.userRepository.UserRepository;
-import com.scorm.elevate.utils.SearchReviewSpecification;
+import com.scorm.elevate.utils.searchReviewSpecification.SearchReviewSpecification;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;

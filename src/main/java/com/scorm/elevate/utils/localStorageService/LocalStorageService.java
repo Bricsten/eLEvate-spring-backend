@@ -1,4 +1,4 @@
-package com.scorm.elevate.utils;
+package com.scorm.elevate.utils.localStorageService;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

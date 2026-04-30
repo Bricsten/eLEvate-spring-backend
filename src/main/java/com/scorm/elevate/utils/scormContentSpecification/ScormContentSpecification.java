@@ -1,4 +1,4 @@
-package com.scorm.elevate.utils;
+package com.scorm.elevate.utils.scormContentSpecification;
 
 import com.scorm.elevate.entity.scormContent.ScormContent;
 import com.scorm.elevate.enums.CategoryType;

@@ -11,7 +11,7 @@ import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.mappers.userMapper.UserMapper;
 import com.scorm.elevate.repository.userRepository.UserRepository;
-import com.scorm.elevate.utils.InvitationService;
+import com.scorm.elevate.utils.invitationService.InvitationService;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -590,8 +590,6 @@ public UserService(
 			}
 			return null;
 		}
-		
-		
 		
 		private String extractFirstName(String fullName) {
 			if (fullName == null || fullName.isBlank()) return "Google";

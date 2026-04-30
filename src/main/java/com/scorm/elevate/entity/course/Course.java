@@ -1,4 +1,5 @@
 package com.scorm.elevate.entity.course;
+import com.scorm.elevate.entity.module.Module;
 import com.scorm.elevate.entity.review.Review;
 import com.scorm.elevate.entity.user.User;
 import com.scorm.elevate.enums.CategoryType;
@@ -12,6 +13,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+
 @Getter
 @Setter
 @NoArgsConstructor
@@ -29,47 +31,23 @@ public class Course {
 		@Column(nullable = false)
 		private String title;
 		
-		@Column(nullable = false)
+		@Column(nullable = false, columnDefinition = "TEXT")
 		private String description;
 		
 		@Enumerated(EnumType.STRING)
+		@Column(nullable = false)
 		private CategoryType category;
 		
 		@Enumerated(EnumType.STRING)
+		@Column(nullable = false)
 		private LanguageType language;
 		
 		@Column(name = "estimated_duration", nullable = false)
 		private Long estimatedDuration;
 		
 		@Column(nullable = false)
-		private String thumbnail; // An image to be uploaded
-
-        @Column(name = "time_requirement", nullable = false)
-        private Long timeRequirement;
+		private String thumbnail;
 		
-		@Column(name = "required_lessons", nullable = false)
-		private String requiredLessons;
-
-		@Column(name = "due_date", nullable = false)
-		private Instant dueDate;
-		
-		@Enumerated(EnumType.STRING)
-		private CompletionRuleType completionRule;
-
-		@Column(nullable = false, precision = 10, scale = 2)
-		@Builder.Default
-		private BigDecimal price = BigDecimal.ZERO;
-		
-		@Column(nullable = false)
-		private String uploadVideo; // Document format via PDF, EXCEL etc
-		
-		@Column(nullable = false)
-		private String uploadQuiz; // Document format via PDF, EXCEL etc
-		
-		@ManyToOne(fetch = FetchType.LAZY)
-		@JoinColumn(name = "teacher_id", nullable = false)
-		private User teacher;
-
 		@OneToMany(
 				mappedBy = "course",
 				fetch = FetchType.LAZY,
@@ -77,8 +55,44 @@ public class Course {
 				orphanRemoval = true
 		)
 		@Builder.Default
-		private List <Review> reviews = new ArrayList <> ();
+		private List<Module> modules = new ArrayList<>();
+		
+		@Column(name = "time_requirement", nullable = false)
+		private Long timeRequirement;
+		
+		@Column(name = "required_lessons", nullable = false)
+		private String requiredLessons;
+		
+		@Column(name = "due_date", nullable = false)
+		private Instant dueDate;
+		
+		@Enumerated(EnumType.STRING)
+		@Column(nullable = false)
+		private CompletionRuleType completionRule;
+		
+		@Column(nullable = false, precision = 10, scale = 2)
+		@Builder.Default
+		private BigDecimal price = BigDecimal.ZERO;
+		
+		@ManyToOne(fetch = FetchType.LAZY)
+		@JoinColumn(name = "teacher_id", nullable = false, foreignKey = @ForeignKey(name = "fk_course_teacher"))
+		private User teacher;
+		
+		@OneToMany(
+				mappedBy = "course",
+				fetch = FetchType.LAZY,
+				cascade = CascadeType.ALL,
+				orphanRemoval = true
+		)
+		@Builder.Default
+		private List<Review> reviews = new ArrayList<>();
 
+		@Column(name = "upload_video")
+		private String uploadVideo;
+		
+		@Column(name = "upload_quiz")
+		private String uploadQuiz;
+		
 		@Column(name = "upload_video_local")
 		private String uploadVideoLocal;
 		

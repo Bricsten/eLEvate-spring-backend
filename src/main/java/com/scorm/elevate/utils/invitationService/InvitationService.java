@@ -1,4 +1,4 @@
-package com.scorm.elevate.utils;
+package com.scorm.elevate.utils.invitationService;
 import com.scorm.elevate.config.emailTemplateConfig.EmailTemplateConfig;
 import com.scorm.elevate.config.jwtConfig.JWTConfig;
 import com.scorm.elevate.entity.user.User;

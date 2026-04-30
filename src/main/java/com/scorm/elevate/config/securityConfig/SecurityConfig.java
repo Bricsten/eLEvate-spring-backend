@@ -151,7 +151,7 @@ public class SecurityConfig {
 							                                 // ─── Course Management endpoints ──────────────────────────────────────────
 							                                 
 							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/courses/add-course").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
-							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/courses/bulk").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/courses/bulk").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses").permitAll()
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/**").permitAll()
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/search").permitAll()

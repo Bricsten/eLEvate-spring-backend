@@ -1,4 +1,6 @@
 package com.scorm.elevate.controller.courseController;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scorm.elevate.config.customSuccessResponseMessage.CustomSuccessResponseMessage;
 import com.scorm.elevate.dtos.course.*;
 import com.scorm.elevate.enums.CategoryType;
@@ -7,8 +9,12 @@ import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.service.courseService.CourseService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Valid;
+import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -18,48 +24,113 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/${api.version}/courses")
-@RequiredArgsConstructor
 @Tag(name = "Course Management Endpoints", description = "Endpoints for creating, managing and searching courses")
+@RequiredArgsConstructor
 public class CourseController {
 
 		private final CourseService courseService;
-
-		@Operation(summary = "Create a new course",
-				description = "Creates a course with video/audio and document uploads. Stores files on Cloudinary and locally.")
+		private final ObjectMapper  objectMapper;
+		private final Validator validator;
+		
+		@Operation(
+				summary     = "Create a new course",
+				description = "Creates a course with all nested modules, quizzes and questions. " +
+						              "Send courseData as a JSON string part alongside the video and quiz files."
+		)
+		@ApiResponses ({
+				@ApiResponse (responseCode = "201", description = "Course created successfully"),
+				@ApiResponse(responseCode = "400", description = "Validation failed or bad request"),
+				@ApiResponse(responseCode = "403", description = "Access denied"),
+				@ApiResponse(responseCode = "404", description = "Teacher not found")
+		})
 		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
 		@PostMapping(value = "/add-course", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 		public ResponseEntity<CustomSuccessResponseMessage<CreateCourseResponseDto>> createCourse(
-				@Valid @ModelAttribute CreateCourseRequestDto dto,
+				@RequestPart("courseData")  String courseDataJson,
 				@RequestPart("uploadVideo") MultipartFile uploadVideo,
-				@RequestPart("uploadQuiz") MultipartFile uploadQuiz
-		) {
+				@RequestPart("uploadQuiz")  MultipartFile uploadQuiz
+		) throws JsonProcessingException {
+			
+			CreateCourseRequestDto dto = objectMapper.readValue(courseDataJson, CreateCourseRequestDto.class);
+			
+			Set < ConstraintViolation <CreateCourseRequestDto> > violations = validator.validate(dto);
+			if (!violations.isEmpty()) {
+				String errors = violations.stream()
+						                .map(v -> v.getPropertyPath() + ": " + v.getMessage())
+						                .collect( Collectors.joining(", "));
+				throw new BadRequestException("Validation failed: " + errors);
+			}
+			
 			CreateCourseResponseDto response = courseService.createCourse(dto, uploadVideo, uploadQuiz);
 			return ResponseEntity.status(HttpStatus.CREATED).body(
 					new CustomSuccessResponseMessage<>("Course created successfully", 201, response)
 			);
 		}
 
-		@Operation(summary = "Bulk create courses", description = "Upload up to 50 courses at once.")
-		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+		@Operation(
+				summary     = "Bulk create courses",
+				description = "Upload up to 50 courses at once. Send all courses as a single JSON array string in the 'courses' part, alongside lists of video and quiz files."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "201", description = "Bulk courses created successfully"),
+				@ApiResponse(responseCode = "400", description = "Validation failed or list size mismatch"),
+				@ApiResponse(responseCode = "403", description = "Access denied")
+		})
+		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
 		@PostMapping(value = "/bulk", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 		public ResponseEntity<CustomSuccessResponseMessage<List<CreateCourseResponseDto>>> bulkCreateCourses(
-				@RequestPart("courses") @Valid List<CreateCourseRequestDto> dtos,
-				@RequestPart("uploadVideos") List<MultipartFile> uploadVideos,
-				@RequestPart("uploadQuizzes") List<MultipartFile> uploadQuizzes
+				@RequestPart("courses")       String                coursesJson,
+				@RequestPart("uploadVideos")  List<MultipartFile>   uploadVideos,
+				@RequestPart("uploadQuizzes") List<MultipartFile>   uploadQuizzes
 		) {
+			if (coursesJson == null || coursesJson.isBlank()) {
+				throw new BadRequestException("Courses JSON must not be empty");
+			}
+			
+			List<CreateCourseRequestDto> dtos;
+			try {
+				dtos = objectMapper.readValue(
+						coursesJson,
+						objectMapper.getTypeFactory().constructCollectionType(List.class, CreateCourseRequestDto.class)
+				);
+			} catch (JsonProcessingException e) {
+				throw new BadRequestException("Invalid courses JSON array: " + e.getOriginalMessage());
+			}
+			
+			if (dtos == null || dtos.isEmpty()) {
+				throw new BadRequestException("Course list must not be empty");
+			}
+			
+			if (dtos.size() > 50) {
+				throw new BadRequestException("Cannot upload more than 50 courses at once");
+			}
+			
 			if (dtos.size() != uploadVideos.size() || dtos.size() != uploadQuizzes.size()) {
 				throw new BadRequestException(
 						String.format(
-								"Mismatch: courses=%d, uploadVideos=%d, uploadQuizzes=%d — all three lists must have equal size",
+								"Mismatch: courses=%d, uploadVideos=%d, uploadQuizzes=%d — all three must have equal size",
 								dtos.size(), uploadVideos.size(), uploadQuizzes.size()
 						)
 				);
+			}
+			
+			for (CreateCourseRequestDto dto : dtos) {
+				Set<ConstraintViolation<CreateCourseRequestDto>> violations = validator.validate(dto);
+				if (!violations.isEmpty()) {
+					String errors = violations.stream()
+							                .map(v -> v.getPropertyPath() + ": " + v.getMessage())
+							                .collect(Collectors.joining(", "));
+					throw new BadRequestException("Validation failed for course '" + dto.title() + "': " + errors);
+				}
 			}
 			
 			List<CreateCourseResponseDto> response = courseService.bulkCreateCourses(dtos, uploadVideos, uploadQuizzes);
@@ -69,43 +140,79 @@ public class CourseController {
 		}
 		
 		@Operation(summary = "Fetch all courses", description = "Returns all courses without pagination.")
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "Courses fetched successfully")
+		})
 		@GetMapping
 		public ResponseEntity<CustomSuccessResponseMessage<List<CreateCourseResponseDto>>> fetchAllCourses() {
 			List<CreateCourseResponseDto> response = courseService.fetchAllCourses();
-			return ResponseEntity.ok().cacheControl ( CacheControl.maxAge ( 5, TimeUnit.MINUTES).cachePublic () )
-					       .body ( new CustomSuccessResponseMessage<>("Courses fetched successfully", 200, response) );
+			return ResponseEntity.ok()
+					       .cacheControl(CacheControl.maxAge(5, TimeUnit.MINUTES).cachePublic())
+					       .body(new CustomSuccessResponseMessage<>("Courses fetched successfully", 200, response));
 		}
 		
 		@Operation(summary = "Fetch a course by ID")
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "Course fetched successfully"),
+				@ApiResponse(responseCode = "404", description = "Course not found")
+		})
 		@GetMapping("/{id}")
-		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<CreateCourseResponseDto>> fetchCourseById(
 				@PathVariable UUID id
 		) {
 			CreateCourseResponseDto response = courseService.fetchCourseById(id);
 			return ResponseEntity.ok()
-					       .cacheControl ( CacheControl.maxAge ( 1, TimeUnit.MINUTES).cachePublic () )
-					       .body ( new CustomSuccessResponseMessage<>("Course fetched successfully", 200, response) );
+					       .cacheControl(CacheControl.maxAge(1, TimeUnit.MINUTES).cachePublic())
+					       .body(new CustomSuccessResponseMessage<>("Course fetched successfully", 200, response));
 		}
 		
-		@Operation(summary = "Update a course", description = "Partially updates course fields and/or replaces uploaded files.")
+		@Operation(
+				summary     = "Update a course",
+				description = "Partially updates course fields and/or replaces uploaded files. " +
+						              "Send courseData as a JSON string part alongside optional replacement files."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "Course updated successfully"),
+				@ApiResponse(responseCode = "400", description = "Validation failed or bad request"),
+				@ApiResponse(responseCode = "403", description = "Access denied"),
+				@ApiResponse(responseCode = "404", description = "Course not found")
+		})
 		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
 		@PatchMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<CreateCourseResponseDto>> updateCourse(
 				@PathVariable UUID id,
-				@Valid @ModelAttribute UpdateCourseRequestDto dto
-		) {
+				@RequestPart("courseData")                        String courseDataJson,
+				@RequestPart(value = "uploadVideo", required = false) MultipartFile uploadVideo,
+				@RequestPart(value = "uploadQuiz",  required = false) MultipartFile uploadQuiz
+		) throws JsonProcessingException {
+			
+			UpdateCourseRequestDto dto = objectMapper.readValue(courseDataJson, UpdateCourseRequestDto.class);
+			
+			Set<ConstraintViolation<UpdateCourseRequestDto>> violations = validator.validate(dto);
+			if (!violations.isEmpty()) {
+				String errors = violations.stream()
+						                .map(v -> v.getPropertyPath() + ": " + v.getMessage())
+						                .collect(Collectors.joining(", "));
+				throw new BadRequestException("Validation failed: " + errors);
+			}
+			
 			CreateCourseResponseDto response = courseService.updateCourse(id, dto);
 			return ResponseEntity.ok(
 					new CustomSuccessResponseMessage<>("Course updated successfully", 200, response)
 			);
 		}
 		
-		@Operation(summary = "Delete a course", description = "Deletes a course and removes all associated files from Cloudinary and local storage.")
+		@Operation(
+				summary     = "Delete a course",
+				description = "Deletes a course and removes all associated files from Cloudinary and local storage."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "Course deleted successfully"),
+				@ApiResponse(responseCode = "403", description = "Access denied"),
+				@ApiResponse(responseCode = "404", description = "Course not found")
+		})
 		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
 		@DeleteMapping("/{id}")
-		@ResponseStatus(HttpStatus.NO_CONTENT)
 		public ResponseEntity<CustomSuccessResponseMessage<Void>> deleteCourse(
 				@PathVariable UUID id
 		) {
@@ -117,26 +224,34 @@ public class CourseController {
 		
 		@Operation(
 				summary     = "Delete a course upload package",
-				description = "Deletes either the 'video' or 'quiz' package from a course. Pass packageType as 'video' or 'quiz'."
+				description = "Deletes either the 'video' or 'quiz' package from a course."
 		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "Package deleted successfully"),
+				@ApiResponse(responseCode = "400", description = "Invalid package type"),
+				@ApiResponse(responseCode = "403", description = "Access denied"),
+				@ApiResponse(responseCode = "404", description = "Course not found")
+		})
 		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
 		@DeleteMapping("/{id}/package/{packageType}")
-		@ResponseStatus(HttpStatus.NO_CONTENT)
 		public ResponseEntity<CustomSuccessResponseMessage<CreateCourseResponseDto>> deleteUploadPackage(
 				@PathVariable UUID   id,
 				@PathVariable String packageType
 		) {
 			CreateCourseResponseDto response = courseService.deleteUploadPackage(id, packageType);
 			return ResponseEntity.ok(
-					new CustomSuccessResponseMessage<>(
-							packageType + " package deleted successfully", 204, response
-					)
+					new CustomSuccessResponseMessage<>(packageType + " package deleted successfully", 200, response)
 			);
 		}
 		
-		@Operation(summary = "Search and filter courses", description = "Supports keyword search, category/language filtering, sorting and pagination.")
+		@Operation(
+				summary     = "Search and filter courses",
+				description = "Supports keyword search, category/language filtering, sorting and pagination."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "Courses fetched successfully")
+		})
 		@GetMapping("/search")
-		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<CoursePageResponseDto>> searchCourses(
 				@Parameter(description = "Keyword to search in title or description")
 				@RequestParam(required = false) String keyword,
@@ -147,10 +262,10 @@ public class CourseController {
 				@Parameter(description = "Filter by language")
 				@RequestParam(required = false) LanguageType language,
 				
-				@RequestParam(defaultValue = "0")          int    page,
-				@RequestParam(defaultValue = "10")         int    size,
-				@RequestParam(defaultValue = "createdAt")  String sortBy,
-				@RequestParam(defaultValue = "desc")       String sortDir
+				@RequestParam(defaultValue = "0")         int    page,
+				@RequestParam(defaultValue = "10")        int    size,
+				@RequestParam(defaultValue = "createdAt") String sortBy,
+				@RequestParam(defaultValue = "desc")      String sortDir
 		) {
 			CourseSearchRequestDto req = new CourseSearchRequestDto(
 					keyword, category, language, page, size, sortBy, sortDir
@@ -162,13 +277,16 @@ public class CourseController {
 		}
 		
 		@Operation(summary = "Count total courses")
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "Total course count fetched"),
+				@ApiResponse(responseCode = "403", description = "Access denied")
+		})
 		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
 		@GetMapping("/count")
-		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<Long>> countCourses() {
 			long count = courseService.countCourses();
 			return ResponseEntity.ok()
-					       .cacheControl ( CacheControl.maxAge ( 1, TimeUnit.MINUTES ) )
-					       .body ( new CustomSuccessResponseMessage<>("Total course count fetched", 200, count) );
+					       .cacheControl(CacheControl.maxAge(1, TimeUnit.MINUTES))
+					       .body(new CustomSuccessResponseMessage<>("Total course count fetched", 200, count));
 		}
 }

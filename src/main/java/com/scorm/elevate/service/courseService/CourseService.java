@@ -2,15 +2,21 @@ package com.scorm.elevate.service.courseService;
 import com.scorm.elevate.config.cloudinaryConfig.CloudinaryConfig;
 import com.scorm.elevate.dtos.course.*;
 import com.scorm.elevate.entity.course.Course;
+import com.scorm.elevate.entity.module.Module;
+import com.scorm.elevate.entity.question.Question;
+import com.scorm.elevate.entity.quiz.Quiz;
 import com.scorm.elevate.entity.user.User;
 import com.scorm.elevate.enums.UserRole;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.mappers.courseMapper.CourseMapper;
+import com.scorm.elevate.mappers.moduleMapper.ModuleMapper;
+import com.scorm.elevate.mappers.questionMapper.QuestionMapper;
+import com.scorm.elevate.mappers.quizMapper.QuizMapper;
 import com.scorm.elevate.repository.courseRepository.CourseRepository;
 import com.scorm.elevate.repository.userRepository.UserRepository;
-import com.scorm.elevate.utils.CourseSpecification;
-import com.scorm.elevate.utils.LocalStorageService;
+import com.scorm.elevate.utils.courseSpecification.CourseSpecification;
+import com.scorm.elevate.utils.localStorageService.LocalStorageService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.*;
@@ -21,15 +27,19 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 @Slf4j
 @Service
 public class CourseService {
-		
+
 		private final CourseRepository    courseRepository;
 		private final UserRepository      userRepository;
 		private final CourseMapper        courseMapper;
+		private final ModuleMapper moduleMapper;
+		private final QuizMapper quizMapper;
+		private final QuestionMapper questionMapper;
 		private final CloudinaryConfig    cloudinaryConfig;
 		private final LocalStorageService localStorageService;
 		private final Executor            fileUploadExecutor;
@@ -38,6 +48,9 @@ public class CourseService {
 				CourseRepository courseRepository,
 				UserRepository userRepository,
 				CourseMapper courseMapper,
+				ModuleMapper moduleMapper,
+				QuizMapper quizMapper,
+				QuestionMapper questionMapper,
 				CloudinaryConfig cloudinaryConfig,
 				LocalStorageService localStorageService,
 				@Qualifier("fileUploadExecutor") Executor fileUploadExecutor
@@ -45,6 +58,9 @@ public class CourseService {
 			this.courseRepository    = courseRepository;
 			this.userRepository      = userRepository;
 			this.courseMapper        = courseMapper;
+			this.moduleMapper        = moduleMapper;
+			this.quizMapper          = quizMapper;
+			this.questionMapper      = questionMapper;
 			this.cloudinaryConfig    = cloudinaryConfig;
 			this.localStorageService = localStorageService;
 			this.fileUploadExecutor  = fileUploadExecutor;
@@ -60,6 +76,7 @@ public class CourseService {
 			
 			User teacher = resolveTeacher(dto.teacherId());
 			
+			// ─── Upload files in parallel ──────────────────────────────────────────
 			CompletableFuture<String> cloudinaryVideoFuture = CompletableFuture.supplyAsync(
 					() -> cloudinaryConfig.uploadVideo(
 							uploadVideo, "courses/videos", "video_" + UUID.randomUUID()
@@ -97,8 +114,39 @@ public class CourseService {
 			course.setUploadVideoLocal(localVideoFuture.join());
 			course.setUploadQuizLocal(localQuizFuture.join());
 			
+			if (dto.modules() != null && !dto.modules().isEmpty()) {
+				List< Module > modules = dto.modules().stream().map( moduleDto -> {
+					
+					Module module = moduleMapper.toEntity(moduleDto);
+					module.setCourse(course);
+					
+					if (moduleDto.quizzes() != null && !moduleDto.quizzes().isEmpty()) {
+						List< Quiz > quizzes = moduleDto.quizzes().stream().map( quizDto -> {
+							Quiz quiz = quizMapper.toEntity(quizDto);
+							quiz.setModule(module);
+							return quiz;
+						}).collect( Collectors.toList());
+						module.setQuizzes(quizzes);
+					}
+					
+					if (moduleDto.questions() != null && !moduleDto.questions().isEmpty()) {
+						List<Question> questions = moduleDto.questions().stream().map(questionDto -> {
+							Question question = questionMapper.toEntity(questionDto);
+							question.setModule(module);
+							return question;
+						}).collect(Collectors.toList());
+						module.setQuestions(questions);
+					}
+					
+					return module;
+				}).collect(Collectors.toList());
+				
+				course.setModules(modules);
+			}
+			
 			Course saved = courseRepository.save(course);
-			log.info("Course created — id: {}, teacher: {}", saved.getId(), teacher.getEmail());
+			log.info("Course created — id: {}, teacher: {}, modules: {}",
+					saved.getId(), teacher.getEmail(), saved.getModules().size());
 			
 			return courseMapper.toResponseDto(saved);
 		}
