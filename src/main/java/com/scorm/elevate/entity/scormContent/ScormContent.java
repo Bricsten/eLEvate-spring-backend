@@ -45,6 +45,22 @@ public class ScormContent {
    @Column(nullable = false)
    private String uploadPackages; // Documents in PDF, EXCEL Format
 
+   @Column(name = "source_type", nullable = false)
+   @Builder.Default
+   private String sourceType = "IMPORT";
+
+   @Column(name = "draft_id")
+   private UUID draftId;
+
+   @Column
+   private String manifestIdentifier;
+
+   @Column
+   private String launchFile;
+
+   @Column
+   private Integer resourceCount;
+
    @Column(nullable = false)
    private String authorName;
    

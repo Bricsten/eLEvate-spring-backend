@@ -44,7 +44,7 @@ public class CourseController {
 		@Operation(
 				summary     = "Create a new course",
 				description = "Creates a course with all nested modules, quizzes and questions. " +
-						              "Send courseData as a JSON string part alongside the video and quiz files."
+						              "Send courseData as a JSON string part. Media and quiz files are optional."
 		)
 		@ApiResponses ({
 				@ApiResponse (responseCode = "201", description = "Course created successfully"),
@@ -56,8 +56,8 @@ public class CourseController {
 		@PostMapping(value = "/add-course", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 		public ResponseEntity<CustomSuccessResponseMessage<CreateCourseResponseDto>> createCourse(
 				@RequestPart("courseData")  String courseDataJson,
-				@RequestPart("uploadVideo") MultipartFile uploadVideo,
-				@RequestPart("uploadQuiz")  MultipartFile uploadQuiz
+				@RequestPart(value = "uploadVideo", required = false) MultipartFile uploadVideo,
+				@RequestPart(value = "uploadQuiz", required = false)  MultipartFile uploadQuiz
 		) throws JsonProcessingException {
 			
 			CreateCourseRequestDto dto = objectMapper.readValue(courseDataJson, CreateCourseRequestDto.class);
@@ -73,6 +73,46 @@ public class CourseController {
 			CreateCourseResponseDto response = courseService.createCourse(dto, uploadVideo, uploadQuiz);
 			return ResponseEntity.status(HttpStatus.CREATED).body(
 					new CustomSuccessResponseMessage<>("Course created successfully", 201, response)
+			);
+		}
+
+		@Operation(
+				summary = "Upload course module media",
+				description = "Uploads a module media file to Cloudinary and returns the stored URL."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "Module media uploaded successfully"),
+				@ApiResponse(responseCode = "400", description = "Invalid file type or upload failed"),
+				@ApiResponse(responseCode = "403", description = "Access denied")
+		})
+		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+		@PostMapping(value = "/module-media", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+		public ResponseEntity<CustomSuccessResponseMessage<ModuleMediaUploadResponseDto>> uploadModuleMedia(
+				@RequestPart("file") MultipartFile file
+		) {
+			ModuleMediaUploadResponseDto response = courseService.uploadModuleMedia(file);
+			return ResponseEntity.ok(
+					new CustomSuccessResponseMessage<>("Module media uploaded successfully", 200, response)
+			);
+		}
+
+		@Operation(
+				summary = "Upload course thumbnail",
+				description = "Uploads a course thumbnail image to Cloudinary and returns the stored URL."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "Thumbnail uploaded successfully"),
+				@ApiResponse(responseCode = "400", description = "Invalid file type or upload failed"),
+				@ApiResponse(responseCode = "403", description = "Access denied")
+		})
+		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+		@PostMapping(value = "/thumbnail", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+		public ResponseEntity<CustomSuccessResponseMessage<CourseThumbnailUploadResponseDto>> uploadCourseThumbnail(
+				@RequestPart("file") MultipartFile file
+		) {
+			CourseThumbnailUploadResponseDto response = courseService.uploadCourseThumbnail(file);
+			return ResponseEntity.ok(
+					new CustomSuccessResponseMessage<>("Course thumbnail uploaded successfully", 200, response)
 			);
 		}
 

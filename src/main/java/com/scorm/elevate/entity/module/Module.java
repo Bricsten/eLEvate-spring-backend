@@ -36,10 +36,10 @@ public class Module {
 		@Column(columnDefinition = "TEXT")
 		private String description;
 		
-		@Column(name = "content_url")
+		@Column(name = "content_url", columnDefinition = "TEXT")
 		private String contentUrl;
 		
-		@Column(name = "upload_video")
+		@Column(name = "upload_video", columnDefinition = "TEXT")
 		private String uploadVideo;
 		
 		@OneToMany(

@@ -16,6 +16,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -31,7 +32,7 @@ public class ScormContentController {
 		
 		@Operation(
 				summary = "Create a new SCORM package",
-				description = "Uploads a SCORM package (PDF, Excel, Word, Video, Audio) along with a thumbnail image. Files are stored on Cloudinary."
+				description = "Uploads a SCORM package ZIP or a supported legacy package file along with a thumbnail image. Files are stored on Cloudinary."
 		)
 		@ApiResponses({
 				@ApiResponse(responseCode = "201", description = "SCORM package created successfully"),
@@ -46,6 +47,44 @@ public class ScormContentController {
 			return ResponseEntity.status(HttpStatus.CREATED).body(
 					new CustomSuccessResponseMessage<>("SCORM package created successfully", 201, response)
 			);
+		}
+
+		@Operation(
+				summary = "Import a SCORM package ZIP",
+				description = "Imports a SCORM ZIP from another LMS or authoring tool, parses imsmanifest.xml, and normalizes the package metadata before saving it."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "201", description = "SCORM package imported successfully"),
+				@ApiResponse(responseCode = "400", description = "Invalid SCORM ZIP or manifest", content = @Content)
+		})
+		@PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+		public ResponseEntity<CustomSuccessResponseMessage<CreateScormContentResponseDto>> importScormPackage(
+				@ModelAttribute ImportScormContentRequestDto requestDto
+		) {
+			CreateScormContentResponseDto response = scormContentService.importScormPackage(requestDto);
+			return ResponseEntity.status(HttpStatus.CREATED).body(
+					new CustomSuccessResponseMessage<>("SCORM package imported successfully", 201, response)
+			);
+		}
+
+		@Operation(
+				summary = "Validate a SCORM ZIP package",
+				description = """
+		                Validates a SCORM ZIP before upload. The ZIP must include imsmanifest.xml
+		                and a resolvable launch resource. Use this endpoint to validate imports from
+		                external LMSs or authoring tools before saving the package.
+		                """
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "SCORM ZIP validation completed"),
+				@ApiResponse(responseCode = "400", description = "Invalid ZIP or missing manifest", content = @Content)
+		})
+		@PostMapping(value = "/validate", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+		public ResponseEntity<CustomSuccessResponseMessage<ScormZipValidationResponseDto>> validateScormZip(
+				@RequestPart("uploadPackages") MultipartFile uploadPackages
+		) {
+			ScormZipValidationResponseDto response = scormContentService.validateScormPackage(uploadPackages);
+			return ResponseEntity.ok(new CustomSuccessResponseMessage<>("SCORM ZIP validation completed", 200, response));
 		}
 		
 		@Operation(
@@ -79,6 +118,75 @@ public class ScormContentController {
 			return ResponseEntity.ok()
 					       .cacheControl ( CacheControl.maxAge ( 5, TimeUnit.MINUTES ).cachePublic () )
 					       .body ( new CustomSuccessResponseMessage<>("SCORM package fetched successfully", 200, response) );
+		}
+
+		@Operation(
+				summary = "Get SCORM manifest details",
+				description = "Returns the parsed imsmanifest.xml metadata and resource list for a SCORM package."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "SCORM manifest fetched successfully"),
+				@ApiResponse(responseCode = "404", description = "SCORM manifest not found", content = @Content)
+		})
+		@GetMapping("/{id}/manifest")
+		public ResponseEntity<CustomSuccessResponseMessage<ScormManifestResponseDto>> getScormManifest(
+				@Parameter(description = "UUID of the SCORM package", required = true)
+				@PathVariable UUID id
+		) {
+			ScormManifestResponseDto response = scormContentService.getScormManifest(id);
+			return ResponseEntity.ok(new CustomSuccessResponseMessage<>("SCORM manifest fetched successfully", 200, response));
+		}
+
+		@Operation(
+				summary = "Get SCORM package version history",
+				description = "Returns the persisted version snapshots for a SCORM package."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "SCORM package versions fetched successfully"),
+				@ApiResponse(responseCode = "404", description = "SCORM package not found", content = @Content)
+		})
+		@GetMapping("/{id}/versions")
+		public ResponseEntity<CustomSuccessResponseMessage<List<ScormPackageVersionResponseDto>>> getScormPackageVersions(
+				@Parameter(description = "UUID of the SCORM package", required = true)
+				@PathVariable UUID id
+		) {
+			List<ScormPackageVersionResponseDto> response = scormContentService.getScormPackageVersions(id);
+			return ResponseEntity.ok(new CustomSuccessResponseMessage<>("SCORM package versions fetched successfully", 200, response));
+		}
+
+		@Operation(
+				summary = "Get SCORM package files",
+				description = "Returns the stored package file snapshots for a SCORM package."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "SCORM package files fetched successfully"),
+				@ApiResponse(responseCode = "404", description = "SCORM package not found", content = @Content)
+		})
+		@GetMapping("/{id}/files")
+		public ResponseEntity<CustomSuccessResponseMessage<List<ScormPackageFileResponseDto>>> getScormPackageFiles(
+				@Parameter(description = "UUID of the SCORM package", required = true)
+				@PathVariable UUID id
+		) {
+			List<ScormPackageFileResponseDto> response = scormContentService.getScormPackageFiles(id);
+			return ResponseEntity.ok(new CustomSuccessResponseMessage<>("SCORM package files fetched successfully", 200, response));
+		}
+
+		@Operation(
+				summary = "Get SCORM launch context",
+				description = "Creates or resumes a learner session and returns the package details, manifest, and launch URL in one response."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "SCORM launch context fetched successfully"),
+				@ApiResponse(responseCode = "404", description = "SCORM package not found", content = @Content)
+		})
+		@PostMapping(value = "/{id}/launch-context", consumes = MediaType.APPLICATION_JSON_VALUE)
+		public ResponseEntity<CustomSuccessResponseMessage<ScormLaunchContextResponseDto>> getLaunchContext(
+				@Parameter(description = "UUID of the SCORM package", required = true)
+				@PathVariable UUID id,
+				@Valid @RequestBody ScormLaunchContextRequestDto requestDto
+		) {
+			ScormLaunchContextResponseDto response = scormContentService.getLaunchContext(id, requestDto);
+			return ResponseEntity.ok(new CustomSuccessResponseMessage<>("SCORM launch context fetched successfully", 200, response));
 		}
 		
 		@Operation(
@@ -199,6 +307,28 @@ public class ScormContentController {
 					)
 			);
 		}
+
+		@Operation(
+				summary = "Bulk import SCORM ZIP packages",
+				description = "Import multiple already-created SCORM ZIP files in a single request. Each file is validated and imported independently."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "201", description = "Bulk import processed successfully"),
+				@ApiResponse(responseCode = "400", description = "Invalid input or batch limit exceeded", content = @Content)
+		})
+		@PostMapping(value = "/bulk-import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+		public ResponseEntity<CustomSuccessResponseMessage<BulkScormImportResponseDto>> bulkImportScormPackages(
+				@Valid @ModelAttribute BulkScormImportRequestDto requestDto
+		) {
+			BulkScormImportResponseDto response = scormContentService.bulkImportScormPackages(requestDto);
+			return ResponseEntity.status(HttpStatus.CREATED).body(
+					new CustomSuccessResponseMessage<>(
+							response.successful() + " of " + response.total() + " SCORM package(s) imported successfully",
+							201,
+							response
+					)
+			);
+		}
 		
 		@Operation(
 				summary = "Count SCORM packages",
@@ -243,5 +373,28 @@ public class ScormContentController {
 					       .header(HttpHeaders.CONTENT_LENGTH, String.valueOf(zipBytes.length))
 					       .header("X-Content-Type-Options", "nosniff")
 					       .body(zipBytes);
+		}
+
+		@Operation(
+				summary = "Launch SCORM package",
+				description = """
+		                Returns a backend-generated HTML launch page for the SCORM package.
+		                ZIP-based packages show import/export metadata; legacy playable files are embedded directly.
+		                """
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "SCORM launch page returned successfully"),
+				@ApiResponse(responseCode = "404", description = "SCORM package not found", content = @Content)
+		})
+		@GetMapping(value = "/{id}/launch", produces = MediaType.TEXT_HTML_VALUE)
+		public ResponseEntity<String> launchScormPackage(
+				@Parameter(description = "UUID of the SCORM package", required = true)
+				@PathVariable UUID id
+		) {
+			String html = scormContentService.launchScormPackage(id);
+			return ResponseEntity.ok()
+					.header(HttpHeaders.CONTENT_TYPE, MediaType.TEXT_HTML_VALUE)
+					.header("X-Content-Type-Options", "nosniff")
+					.body(html);
 		}
 }

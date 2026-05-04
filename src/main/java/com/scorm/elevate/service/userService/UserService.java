@@ -79,6 +79,9 @@ public UserService(
 		@Value("${app.invitation.expiry-minutes:15}")
 		private int invitationExpiryMinutes;
 		
+		@Value("${app.auth.cookies.secure:false}")
+		private boolean authCookiesSecure;
+		
 	
 		@Transactional
 		public RegistrationResponseDto register(RegistrationRequestDto request) {
@@ -182,7 +185,7 @@ public UserService(
 			user.setFailedLoginAttempts(0);
 			userRepository.save(user);
 			
-			invalidateToken( token, jwtConfig.getPasswordResetExpirationMs() / 1000);
+			invalidateToken(token, jwtConfig.getPasswordResetExpirationMs() / 1000);
 			
 			String accessToken  = jwtConfig.generateAccessToken(user.getEmail(), user.getRole().name());
 			String refreshToken = jwtConfig.generateRefreshToken(user.getEmail());
@@ -550,13 +553,13 @@ public UserService(
 		private void setTokenCookies(HttpServletResponse response, String accessToken, String refreshToken) {
 			Cookie accessCookie = new Cookie(ACCESS_TOKEN_COOKIE, accessToken);
 			accessCookie.setHttpOnly(true);
-			accessCookie.setSecure(true);
+			accessCookie.setSecure(authCookiesSecure);
 			accessCookie.setPath("/");
 			accessCookie.setMaxAge((int) jwtConfig.getAccessTokenExpirationSeconds());
 			
 			Cookie refreshCookie = new Cookie(REFRESH_TOKEN_COOKIE, refreshToken);
 			refreshCookie.setHttpOnly(true);
-			refreshCookie.setSecure(true);
+			refreshCookie.setSecure(authCookiesSecure);
 			refreshCookie.setPath("/");
 			refreshCookie.setMaxAge((int) jwtConfig.getRefreshTokenExpirationSeconds());
 			
@@ -567,14 +570,14 @@ public UserService(
 		private void clearTokenCookies(HttpServletResponse response) {
 			Cookie accessCookie = new Cookie(ACCESS_TOKEN_COOKIE, null);
 			accessCookie.setHttpOnly(true);
-			accessCookie.setSecure(true);
+			accessCookie.setSecure(authCookiesSecure);
 			accessCookie.setPath("/");
 			accessCookie.setMaxAge(0);
 			accessCookie.setAttribute("SameSite", "Strict");
 			
 			Cookie refreshCookie = new Cookie(REFRESH_TOKEN_COOKIE, null);
 			refreshCookie.setHttpOnly(true);
-			refreshCookie.setSecure(true);
+			refreshCookie.setSecure(authCookiesSecure);
 			refreshCookie.setPath("/");
 			refreshCookie.setMaxAge(0);
 			refreshCookie.setAttribute("SameSite", "Strict");
@@ -618,16 +621,25 @@ public UserService(
 		}
 
 		private void invalidateToken(String token, long expirationSeconds) {
-			redisTemplate.opsForValue().set(
-					"BLACKLIST:" + token,
-					"USED",
-					expirationSeconds,
-					TimeUnit.SECONDS
-			);
+			try {
+				redisTemplate.opsForValue().set(
+						"BLACKLIST:" + token,
+						"USED",
+						expirationSeconds,
+						TimeUnit.SECONDS
+				);
+			} catch (Exception e) {
+				log.warn("Redis unavailable while invalidating token; continuing without blacklist: {}", e.getMessage());
+			}
 		}
 		
 		private boolean isTokenInvalidated(String token) {
-			return Boolean.TRUE.equals(redisTemplate.hasKey("BLACKLIST:" + token));
+			try {
+				return Boolean.TRUE.equals(redisTemplate.hasKey("BLACKLIST:" + token));
+			} catch (Exception e) {
+				log.warn("Redis unavailable while checking token blacklist; treating token as not invalidated: {}", e.getMessage());
+				return false;
+			}
 		}
 		
 		
