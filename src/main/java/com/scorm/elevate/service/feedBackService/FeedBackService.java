@@ -1,0 +1,98 @@
+package com.scorm.elevate.service.feedBackService;
+import com.scorm.elevate.dtos.feedback.FeedBackRequestDTO;
+import com.scorm.elevate.dtos.feedback.FeedBackResponseDTO;
+import com.scorm.elevate.entity.feedBack.FeedBack;
+import com.scorm.elevate.exception.notFoundException.NotFoundException;
+import com.scorm.elevate.mappers.feedBackMapper.FeedBackMapper;
+import com.scorm.elevate.repository.feedbackRepository.FeedBackRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.UUID;
+
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class FeedBackService {
+
+	private final FeedBackRepository feedBackRepository;
+	private final FeedBackMapper feedBackMapper;
+
+
+	public FeedBackResponseDTO submitFeedback(FeedBackRequestDTO requestDTO) {
+		
+		log.info("Submitting feedback from email: {}", requestDTO.email());
+		
+		FeedBack feedback = feedBackMapper.toEntity(requestDTO);
+		
+		FeedBack savedFeedback = feedBackRepository.save(feedback);
+		
+		return feedBackMapper.toResponseDTO(savedFeedback);
+	}
+	
+
+	@Transactional()
+	public List<FeedBackResponseDTO> fetchAllFeedbacks() {
+		
+		log.info("Fetching all feedbacks");
+		
+		return feedBackRepository.findAll()
+				       .stream()
+				       .map(feedBackMapper::toResponseDTO)
+				       .toList();
+	}
+
+	@Transactional()
+	public FeedBackResponseDTO fetchFeedbackById(UUID id) {
+		
+		log.info("Fetching feedback with ID: {}", id);
+		
+		FeedBack feedback = feedBackRepository.findById(id)
+				                    .orElseThrow(() ->
+						                                 new NotFoundException("Feedback not found with ID: " + id));
+		
+		return feedBackMapper.toResponseDTO(feedback);
+	}
+	
+
+	public FeedBackResponseDTO updateFeedback(UUID id, FeedBackRequestDTO requestDTO) {
+		
+		log.info("Updating feedback with ID: {}", id);
+		
+		FeedBack existingFeedback = feedBackRepository.findById(id)
+				                            .orElseThrow(() ->
+						                                         new NotFoundException("Feedback not found with ID: " + id));
+		
+		existingFeedback.setFullName(requestDTO.fullName());
+		existingFeedback.setEmail(requestDTO.email());
+		existingFeedback.setMessage(requestDTO.message());
+		
+		FeedBack updatedFeedback = feedBackRepository.save(existingFeedback);
+		
+		return feedBackMapper.toResponseDTO(updatedFeedback);
+	}
+	
+
+	@Transactional
+	public void deleteFeedback(UUID id) {
+		
+		log.info("Deleting feedback with ID: {}", id);
+		
+		FeedBack feedback = feedBackRepository.findById(id)
+				                    .orElseThrow(() ->
+						                                 new NotFoundException("Feedback not found with ID: " + id));
+		
+		feedBackRepository.delete(feedback);
+	}
+	
+	@Transactional()
+	public long countAllFeedbacks() {
+		
+		log.info("Counting all feedbacks");
+		
+		return feedBackRepository.count();
+	}
+}

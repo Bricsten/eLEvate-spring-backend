@@ -97,8 +97,12 @@ public class User  {
 		)
 		@Builder.Default
 		private List< Course > courses = new ArrayList<>();
+
+		@JsonIgnore
+		private String invalidatedToken;
 		
-		
+		@JsonIgnore
+		private Instant invalidatedTokenExpiresAt;
 		
 		@PrePersist
 		protected void onCreate ( ) {

@@ -2,6 +2,7 @@ package com.scorm.elevate.config.jwtConfig;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import javax.crypto.SecretKey;
@@ -10,6 +11,7 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.UUID;
 @Component
+@Slf4j
 public class JWTConfig {
 
 		@Value("${jwt.secret-key}")
@@ -92,20 +94,6 @@ public class JWTConfig {
 					       .signWith(getSigningKey())
 					       .compact();
 		}
-		
-		public boolean isPasswordResetToken(String token) {
-			try {
-				Claims claims = Jwts.parser()
-						                .verifyWith(getSigningKey())
-						                .build()
-						                .parseSignedClaims(token)
-						                .getPayload();
-				
-				return "PASSWORD_RESET".equals(claims.get("type", String.class));
-			} catch (JwtException e) {
-				return false;
-			}
-		}
 
 		public boolean isAccountSetupToken(String token) {
 			try {
@@ -162,17 +150,20 @@ public class JWTConfig {
 					       .signWith(getSigningKey())
 					       .compact();
 		}
-		
-		public String extractEmailFromPasswordResetToken(String token) {
+
+		public boolean isPasswordResetToken(String token) {
 			try {
-				return Jwts.parser()
-						       .verifyWith(getSigningKey())
-						       .build()
-						       .parseSignedClaims(token)
-						       .getPayload()
-						       .getSubject();
+				Claims claims = Jwts.parser()
+						                .verifyWith(getSigningKey())
+						                .build()
+						                .parseSignedClaims(token)
+						                .getPayload();
+				
+				String type = claims.get("type", String.class);
+				return "PASSWORD_RESET".equals(type);
 			} catch (JwtException e) {
-				throw new BadRequestException("Invalid password reset token");
+				return false;
 			}
 		}
+		
 }

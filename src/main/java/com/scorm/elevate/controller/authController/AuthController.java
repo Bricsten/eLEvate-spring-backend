@@ -14,6 +14,9 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -425,7 +428,8 @@ public class AuthController {
 				@RequestParam String token,
 				@Valid @RequestBody ResetPasswordRequestDto request
 		) {
-			userService.resetPassword(token, request);
+			String decodedToken = URLDecoder.decode(token, StandardCharsets.UTF_8);
+			userService.resetPassword(decodedToken, request);
 			return ResponseEntity.ok(Map.of(
 					"message", "Password reset successfully. You can now login with your new password.",
 					"statusCode", 200

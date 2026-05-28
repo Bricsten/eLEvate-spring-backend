@@ -223,6 +223,25 @@ public class SecurityConfig {
 							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/payment/history/*").hasRole("STUDENT")
 							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/payment/*/refund").hasAnyRole("STUDENT", "ADMIN", "SUPER_ADMIN")
 							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/payment/*/cancel").hasAnyRole("STUDENT", "ADMIN", "SUPER_ADMIN")
+							                                 
+							                                 // ─── Feedback Management Endpoints ─────────────────────────────────────────────
+							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/feedback")
+							                                 .hasAnyRole("ADMIN", "STUDENT")
+							                                 
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/feedback")
+							                                 .hasAnyRole("ADMIN", "STUDENT")
+							                                 
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/feedback/count")
+							                                 .hasAnyRole("ADMIN")
+							                                 
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/feedback/*")
+							                                 .hasAnyRole("ADMIN", "STUDENT")
+							                                 
+							                                 .requestMatchers(HttpMethod.PUT,    "/api/" + apiVersion + "/feedback/*")
+							                                 .hasAnyRole("ADMIN", "STUDENT")
+							                                 
+							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/feedback/*")
+							                                 .hasAnyRole("ADMIN")
 															 
 							                                 // ─── All endpoints beneath must be authenticated  ─────────────────────────────────────────────────────
 							                                 .anyRequest ().authenticated ()
