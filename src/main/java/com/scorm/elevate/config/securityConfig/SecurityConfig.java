@@ -165,6 +165,10 @@ public class SecurityConfig {
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/bulk")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/bulk-import")
+							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 .requestMatchers("/api/" + apiVersion + "/scorm-drafts/**")
+							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 
 							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/count")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")

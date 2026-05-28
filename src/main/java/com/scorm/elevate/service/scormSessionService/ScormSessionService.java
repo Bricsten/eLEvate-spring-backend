@@ -1,0 +1,295 @@
+package com.scorm.elevate.service.scormSessionService;
+
+import com.scorm.elevate.dtos.scormSession.CreateScormSessionRequestDto;
+import com.scorm.elevate.dtos.scormSession.ScormContentSessionSummaryDto;
+import com.scorm.elevate.dtos.scormSession.ScormSessionResponseDto;
+import com.scorm.elevate.dtos.scormSession.ScormSessionSummaryItemDto;
+import com.scorm.elevate.dtos.scormSession.UpdateScormSessionProgressRequestDto;
+import com.scorm.elevate.entity.scormEnrollment.ScormEnrollment;
+import com.scorm.elevate.entity.scormContent.ScormContent;
+import com.scorm.elevate.entity.scormProgress.ScormProgress;
+import com.scorm.elevate.entity.scormSession.ScormSession;
+import com.scorm.elevate.enums.ScormSessionStatus;
+import com.scorm.elevate.exception.notFoundException.NotFoundException;
+import com.scorm.elevate.repository.scormContentRepository.ScormContentRepository;
+import com.scorm.elevate.repository.scormEnrollmentRepository.ScormEnrollmentRepository;
+import com.scorm.elevate.repository.scormProgressRepository.ScormProgressRepository;
+import com.scorm.elevate.repository.scormSessionRepository.ScormSessionRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class ScormSessionService {
+
+	private final ScormSessionRepository scormSessionRepository;
+	private final ScormContentRepository scormContentRepository;
+	private final ScormEnrollmentRepository scormEnrollmentRepository;
+	private final ScormProgressRepository scormProgressRepository;
+
+	@Transactional
+	public ScormSessionResponseDto createOrResumeSession(CreateScormSessionRequestDto requestDto) {
+		ScormContent content = findContentOrThrow(requestDto.scormContentId());
+		ScormSession existing = scormSessionRepository
+				.findTopByScormContentIdAndLearnerIdOrderByStartedAtDesc(requestDto.scormContentId(), requestDto.learnerId())
+				.orElse(null);
+
+		if (existing != null && existing.getStatus() == ScormSessionStatus.ACTIVE) {
+			existing.setLastAccessedAt(Instant.now());
+			ScormSession saved = scormSessionRepository.save(existing);
+			upsertEnrollment(requestDto.scormContentId(), requestDto.learnerId(), saved, false);
+			log.info("Resumed active SCORM session {}", saved.getId());
+			return toDto(saved, content);
+		}
+
+		int attemptNumber = (int) scormSessionRepository.countByScormContentIdAndLearnerId(requestDto.scormContentId(), requestDto.learnerId()) + 1;
+		ScormSession session = ScormSession.builder()
+				.scormContentId(content.getId())
+				.learnerId(requestDto.learnerId())
+				.mode(requestDto.mode() != null && !requestDto.mode().isBlank() ? requestDto.mode() : "launch")
+				.status(ScormSessionStatus.ACTIVE)
+				.progress(0)
+				.score(null)
+				.location("")
+				.suspendData("")
+				.successStatus("unknown")
+				.completionStatus("incomplete")
+				.durationSeconds(0L)
+				.attemptNumber(attemptNumber)
+				.startedAt(Instant.now())
+				.lastAccessedAt(Instant.now())
+				.completedAt(null)
+				.build();
+
+		ScormSession saved = scormSessionRepository.save(session);
+		upsertEnrollment(requestDto.scormContentId(), requestDto.learnerId(), saved, true);
+		log.info("Created SCORM session {} for content {}", saved.getId(), content.getId());
+		return toDto(saved, content);
+	}
+
+	@Transactional(readOnly = true)
+	public ScormSessionResponseDto getSession(UUID id) {
+		ScormSession session = scormSessionRepository.findById(id)
+				.orElseThrow(() -> new NotFoundException("SCORM session not found with id: " + id));
+		return toDto(session, findContentOrThrow(session.getScormContentId()));
+	}
+
+	@Transactional
+	public ScormSessionResponseDto updateProgress(UUID id, UpdateScormSessionProgressRequestDto requestDto) {
+		ScormSession session = scormSessionRepository.findById(id)
+				.orElseThrow(() -> new NotFoundException("SCORM session not found with id: " + id));
+
+		if (requestDto.progress() != null) {
+			session.setProgress(Math.max(0, Math.min(100, requestDto.progress())));
+		}
+		if (requestDto.completionStatus() != null) {
+			session.setCompletionStatus(requestDto.completionStatus());
+		}
+		if (requestDto.successStatus() != null) {
+			session.setSuccessStatus(requestDto.successStatus());
+		}
+		if (requestDto.score() != null) {
+			session.setScore(Math.max(0, Math.min(100, requestDto.score())));
+		}
+		if (requestDto.location() != null) {
+			session.setLocation(requestDto.location());
+		}
+		if (requestDto.suspendData() != null) {
+			session.setSuspendData(requestDto.suspendData());
+		}
+		if (requestDto.durationSeconds() != null) {
+			session.setDurationSeconds(Math.max(0L, requestDto.durationSeconds()));
+		}
+
+		session.setLastAccessedAt(Instant.now());
+		if ("completed".equalsIgnoreCase(session.getCompletionStatus())
+				|| "passed".equalsIgnoreCase(session.getCompletionStatus())
+				|| "failed".equalsIgnoreCase(session.getCompletionStatus())) {
+			session.setStatus(ScormSessionStatus.COMPLETED);
+			session.setCompletedAt(Instant.now());
+		}
+
+		ScormSession saved = scormSessionRepository.save(session);
+		persistProgressSnapshot(saved);
+		syncEnrollmentAfterSessionUpdate(saved);
+		return toDto(saved, findContentOrThrow(saved.getScormContentId()));
+	}
+
+	@Transactional
+	public ScormSessionResponseDto finishSession(UUID id) {
+		ScormSession session = scormSessionRepository.findById(id)
+				.orElseThrow(() -> new NotFoundException("SCORM session not found with id: " + id));
+
+		session.setStatus(ScormSessionStatus.TERMINATED);
+		session.setLastAccessedAt(Instant.now());
+		session.setCompletedAt(Instant.now());
+		ScormSession saved = scormSessionRepository.save(session);
+		persistProgressSnapshot(saved);
+		syncEnrollmentAfterSessionUpdate(saved);
+		return toDto(saved, findContentOrThrow(saved.getScormContentId()));
+	}
+
+	@Transactional(readOnly = true)
+	public ScormContentSessionSummaryDto getPackageSessionSummary(UUID scormContentId, int limit) {
+		ScormContent content = findContentOrThrow(scormContentId);
+		List<ScormSession> sessions = scormSessionRepository.findByScormContentIdOrderByLastAccessedAtDesc(scormContentId);
+		List<ScormSession> recentSessions = sessions.stream()
+				.limit(Math.max(1, limit))
+				.toList();
+
+		long totalLaunches = sessions.size();
+		long activeSessions = sessions.stream().filter(session -> session.getStatus() == ScormSessionStatus.ACTIVE).count();
+		long completedSessions = sessions.stream().filter(session -> session.getStatus() == ScormSessionStatus.COMPLETED).count();
+		long terminatedSessions = sessions.stream().filter(session -> session.getStatus() == ScormSessionStatus.TERMINATED).count();
+		long failedSessions = sessions.stream().filter(session -> session.getStatus() == ScormSessionStatus.FAILED).count();
+
+		Set<UUID> uniqueLearnerIds = sessions.stream()
+				.map(ScormSession::getLearnerId)
+				.collect(Collectors.toCollection(LinkedHashSet::new));
+
+		double averageScore = sessions.stream()
+				.filter(session -> session.getScore() != null)
+				.mapToInt(ScormSession::getScore)
+				.average()
+				.orElse(0.0d);
+
+		double averageProgress = sessions.stream()
+				.mapToInt(session -> session.getProgress() == null ? 0 : session.getProgress())
+				.average()
+				.orElse(0.0d);
+
+		List<ScormSessionSummaryItemDto> recentSessionDtos = recentSessions.stream()
+				.map(session -> new ScormSessionSummaryItemDto(
+						session.getId(),
+						session.getLearnerId(),
+						session.getMode(),
+						session.getStatus(),
+						session.getProgress(),
+						session.getScore(),
+						session.getCompletionStatus(),
+						session.getSuccessStatus(),
+						session.getDurationSeconds(),
+						session.getAttemptNumber(),
+						session.getStartedAt(),
+						session.getLastAccessedAt(),
+						session.getCompletedAt()
+				))
+				.toList();
+
+		return new ScormContentSessionSummaryDto(
+				content.getId(),
+				content.getTitle(),
+				totalLaunches,
+				activeSessions,
+				completedSessions,
+				terminatedSessions,
+				failedSessions,
+				uniqueLearnerIds.size(),
+				Math.round(averageScore * 100.0d) / 100.0d,
+				Math.round(averageProgress * 100.0d) / 100.0d,
+				recentSessionDtos
+		);
+	}
+
+	private ScormContent findContentOrThrow(UUID id) {
+		return scormContentRepository.findById(id)
+				.orElseThrow(() -> new NotFoundException("SCORM package not found with id: " + id));
+	}
+
+	private ScormSessionResponseDto toDto(ScormSession session, ScormContent content) {
+		return new ScormSessionResponseDto(
+					session.getId(),
+					session.getScormContentId(),
+				session.getLearnerId(),
+				session.getMode(),
+				session.getStatus(),
+				session.getProgress(),
+				session.getScore(),
+				session.getLocation(),
+				session.getSuspendData(),
+				session.getSuccessStatus(),
+				session.getCompletionStatus(),
+				session.getDurationSeconds(),
+					session.getAttemptNumber(),
+					content.getTitle(),
+				content.getPackageVersion(),
+				content.getScormVersion() != null ? content.getScormVersion().name() : null,
+				content.getManifestIdentifier(),
+				content.getLaunchFile(),
+				content.getResourceCount(),
+					"/api/" + "v1" + "/scorm-content/" + content.getId() + "/launch",
+					session.getStartedAt(),
+					session.getLastAccessedAt(),
+					session.getCompletedAt(),
+				session.getCreatedAt(),
+				session.getUpdatedAt()
+		);
+	}
+
+	private void upsertEnrollment(UUID scormContentId, UUID learnerId, ScormSession session, boolean isNewSession) {
+		ScormEnrollment enrollment = scormEnrollmentRepository
+				.findByScormContentIdAndLearnerId(scormContentId, learnerId)
+				.orElseGet(() -> ScormEnrollment.builder()
+						.scormContentId(scormContentId)
+						.learnerId(learnerId)
+						.currentSessionId(session.getId())
+						.status(ScormSessionStatus.ACTIVE)
+						.progress(0)
+						.score(null)
+						.attemptCount(0)
+						.startedAt(Instant.now())
+						.lastLaunchAt(Instant.now())
+						.completedAt(null)
+						.build());
+
+		enrollment.setCurrentSessionId(session.getId());
+		enrollment.setStatus(session.getStatus());
+		enrollment.setProgress(session.getProgress() != null ? session.getProgress() : 0);
+		enrollment.setScore(session.getScore());
+		enrollment.setLastLaunchAt(Instant.now());
+		if (isNewSession) {
+			int attemptCount = enrollment.getAttemptCount() != null ? enrollment.getAttemptCount() : 0;
+			enrollment.setAttemptCount(attemptCount + 1);
+		}
+		scormEnrollmentRepository.save(enrollment);
+	}
+
+	private void syncEnrollmentAfterSessionUpdate(ScormSession session) {
+		scormEnrollmentRepository.findByScormContentIdAndLearnerId(session.getScormContentId(), session.getLearnerId())
+				.ifPresent(enrollment -> {
+					enrollment.setCurrentSessionId(session.getId());
+					enrollment.setStatus(session.getStatus());
+					enrollment.setProgress(session.getProgress() != null ? session.getProgress() : 0);
+					enrollment.setScore(session.getScore());
+					enrollment.setLastLaunchAt(Instant.now());
+					if (session.getCompletedAt() != null) {
+						enrollment.setCompletedAt(session.getCompletedAt());
+					}
+					scormEnrollmentRepository.save(enrollment);
+				});
+	}
+
+	private void persistProgressSnapshot(ScormSession session) {
+		ScormProgress snapshot = ScormProgress.builder()
+				.scormSessionId(session.getId())
+				.progress(session.getProgress())
+				.score(session.getScore())
+				.location(session.getLocation())
+				.suspendData(session.getSuspendData())
+				.successStatus(session.getSuccessStatus())
+				.completionStatus(session.getCompletionStatus())
+				.durationSeconds(session.getDurationSeconds())
+				.build();
+		scormProgressRepository.save(snapshot);
+	}
+}

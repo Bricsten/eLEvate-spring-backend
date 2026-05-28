@@ -10,6 +10,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.UUID;
+
 public record CreateScormContentRequestDto(
 		
 		@NotBlank(message = "Title is required")
@@ -53,6 +55,8 @@ public record CreateScormContentRequestDto(
 		String keywords,
 		
 		@NotNull(message = "Thumbnail is required")
-		MultipartFile thumbnail
+		MultipartFile thumbnail,
+
+		UUID draftId
 
 ) {}
