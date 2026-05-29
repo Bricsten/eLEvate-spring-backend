@@ -1,4 +1,3 @@
-
 DO $$
 BEGIN
     IF EXISTS (

@@ -35,6 +35,7 @@ public class CloudinaryConfig {
 		public static final long MAX_IMAGE_SIZE    = 5  * 1024 * 1024L;
 		public static final long MAX_DOCUMENT_SIZE = 10 * 1024 * 1024L;
 		public static final long MAX_VIDEO_SIZE    = 50 * 1024 * 1024L;
+		public static final long MAX_ARCHIVE_SIZE  = 200 * 1024 * 1024L;
 		
 		public static final List<String> ALLOWED_IMAGE_TYPES = Arrays.asList(
 				"image/jpeg",
@@ -50,6 +51,11 @@ public class CloudinaryConfig {
 				"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 				"application/vnd.ms-excel",
 				"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+		);
+		public static final List<String> ALLOWED_ARCHIVE_TYPES = Arrays.asList(
+				"application/zip",
+				"application/x-zip-compressed",
+				"application/octet-stream"
 		);
 		public static final List<String> ALLOWED_VIDEO_TYPES = Arrays.asList(
 				"video/mp4", "video/mpeg", "video/quicktime", "video/webm"
@@ -115,6 +121,19 @@ public class CloudinaryConfig {
 					ObjectUtils.asMap(
 							"resource_type", "raw",
 							"format",        extractExtension(file)
+					)
+			);
+		}
+
+		public String uploadArchive(MultipartFile file, String subFolder, String publicIdPrefix) {
+			validateArchive(file);
+			return upload(
+					file,
+					BASE_FOLDER + "/" + subFolder,
+					publicIdPrefix + "_" + UUID.randomUUID(),
+					ObjectUtils.asMap(
+							"resource_type", "raw",
+							"format",        "zip"
 					)
 			);
 		}
@@ -240,6 +259,14 @@ public class CloudinaryConfig {
 			validateSize(file, MAX_VIDEO_SIZE, "Video");
 			validateMimeType(file, ALLOWED_VIDEO_TYPES,
 					"Only MP4, MPEG, MOV and WEBM videos are allowed"
+			);
+		}
+
+		public void validateArchive(MultipartFile file) {
+			validateNotEmpty(file);
+			validateSize(file, MAX_ARCHIVE_SIZE, "Archive");
+			validateMimeType(file, ALLOWED_ARCHIVE_TYPES,
+					"Only ZIP archives are allowed for SCORM package import"
 			);
 		}
 		

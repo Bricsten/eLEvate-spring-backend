@@ -27,6 +27,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.Locale;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -66,53 +67,59 @@ public class CourseService {
 			this.fileUploadExecutor  = fileUploadExecutor;
 		}
 
-		@Transactional
-		public CreateCourseResponseDto createCourse(
-				CreateCourseRequestDto dto,
-				MultipartFile uploadVideo,
-				MultipartFile uploadQuiz
-		) {
+	@Transactional
+	public CreateCourseResponseDto createCourse(
+			CreateCourseRequestDto dto,
+			MultipartFile uploadVideo,
+			MultipartFile uploadQuiz
+	) {
 			log.info("Creating course: {}", dto.title());
 			
-			User teacher = resolveTeacher(dto.teacherId());
+			User owner = resolveCourseOwner(dto.teacherId());
 			
 			// ─── Upload files in parallel ──────────────────────────────────────────
-			CompletableFuture<String> cloudinaryVideoFuture = CompletableFuture.supplyAsync(
-					() -> cloudinaryConfig.uploadVideo(
-							uploadVideo, "courses/videos", "video_" + UUID.randomUUID()
-					), fileUploadExecutor
-			);
-			
-			CompletableFuture<String> cloudinaryQuizFuture = CompletableFuture.supplyAsync(
-					() -> cloudinaryConfig.uploadDocument(
-							uploadQuiz, "courses/quizzes", "quiz_" + UUID.randomUUID()
-					), fileUploadExecutor
-			);
-			
-			CompletableFuture<String> localVideoFuture = CompletableFuture.supplyAsync(
-					() -> localStorageService.saveVideoOrAudio(uploadVideo, "courses/videos"),
-					fileUploadExecutor
-			);
-			
-			CompletableFuture<String> localQuizFuture = CompletableFuture.supplyAsync(
-					() -> localStorageService.saveDocument(uploadQuiz, "courses/quizzes"),
-					fileUploadExecutor
-			);
-			
-			CompletableFuture.allOf(
-					cloudinaryVideoFuture,
-					cloudinaryQuizFuture,
-					localVideoFuture,
-					localQuizFuture
-			).join();
-			
 			Course course = courseMapper.toEntity(dto);
-			course.setTeacher(teacher);
+			course.setTeacher(owner);
 			course.setThumbnail(dto.thumbnail());
-			course.setUploadVideo(cloudinaryVideoFuture.join());
-			course.setUploadQuiz(cloudinaryQuizFuture.join());
-			course.setUploadVideoLocal(localVideoFuture.join());
-			course.setUploadQuizLocal(localQuizFuture.join());
+			
+			boolean hasVideo = uploadVideo != null && !uploadVideo.isEmpty();
+			boolean hasQuiz  = uploadQuiz != null && !uploadQuiz.isEmpty();
+			
+			if (hasVideo) {
+				CompletableFuture<String> cloudinaryVideoFuture = CompletableFuture.supplyAsync(
+						() -> cloudinaryConfig.uploadVideo(
+								uploadVideo, "courses/videos", "video_" + UUID.randomUUID()
+						), fileUploadExecutor
+				);
+				CompletableFuture<String> localVideoFuture = CompletableFuture.supplyAsync(
+						() -> localStorageService.saveVideoOrAudio(uploadVideo, "courses/videos"),
+						fileUploadExecutor
+				);
+				CompletableFuture.allOf(cloudinaryVideoFuture, localVideoFuture).join();
+				course.setUploadVideo(cloudinaryVideoFuture.join());
+				course.setUploadVideoLocal(localVideoFuture.join());
+			} else {
+				course.setUploadVideo(null);
+				course.setUploadVideoLocal(null);
+			}
+			
+			if (hasQuiz) {
+				CompletableFuture<String> cloudinaryQuizFuture = CompletableFuture.supplyAsync(
+						() -> cloudinaryConfig.uploadDocument(
+								uploadQuiz, "courses/quizzes", "quiz_" + UUID.randomUUID()
+						), fileUploadExecutor
+				);
+				CompletableFuture<String> localQuizFuture = CompletableFuture.supplyAsync(
+						() -> localStorageService.saveDocument(uploadQuiz, "courses/quizzes"),
+						fileUploadExecutor
+				);
+				CompletableFuture.allOf(cloudinaryQuizFuture, localQuizFuture).join();
+				course.setUploadQuiz(cloudinaryQuizFuture.join());
+				course.setUploadQuizLocal(localQuizFuture.join());
+			} else {
+				course.setUploadQuiz(null);
+				course.setUploadQuizLocal(null);
+			}
 			
 			if (dto.modules() != null && !dto.modules().isEmpty()) {
 				List< Module > modules = dto.modules().stream().map( moduleDto -> {
@@ -145,10 +152,55 @@ public class CourseService {
 			}
 			
 			Course saved = courseRepository.save(course);
-			log.info("Course created — id: {}, teacher: {}, modules: {}",
-					saved.getId(), teacher.getEmail(), saved.getModules().size());
+			log.info("Course created — id: {}, owner: {}, modules: {}",
+					saved.getId(), owner.getEmail(), saved.getModules().size());
 			
-			return courseMapper.toResponseDto(saved);
+		return courseMapper.toResponseDto(saved);
+	}
+
+	@Transactional
+	public ModuleMediaUploadResponseDto uploadModuleMedia(MultipartFile file) {
+			if (file == null || file.isEmpty()) {
+				throw new BadRequestException("Module media file cannot be empty");
+			}
+
+			String contentType = file.getContentType() != null ? file.getContentType().toLowerCase(Locale.ROOT) : "";
+			boolean isVideo = contentType.startsWith("video/");
+			boolean isPdf = "application/pdf".equals(contentType) || file.getOriginalFilename() != null && file.getOriginalFilename().toLowerCase(Locale.ROOT).endsWith(".pdf");
+
+			if (!isVideo && !isPdf) {
+				throw new BadRequestException("Module media must be a video or PDF file");
+			}
+
+			String url = isVideo
+					? cloudinaryConfig.uploadVideo(file, "courses/module-media/videos", "module_video")
+					: cloudinaryConfig.uploadDocument(file, "courses/module-media/documents", "module_document");
+
+			return new ModuleMediaUploadResponseDto(
+					url,
+					file.getOriginalFilename(),
+					file.getContentType(),
+					isVideo ? "VIDEO" : "PDF"
+			);
+		}
+
+		@Transactional
+		public CourseThumbnailUploadResponseDto uploadCourseThumbnail(MultipartFile file) {
+			if (file == null || file.isEmpty()) {
+				throw new BadRequestException("Course thumbnail cannot be empty");
+			}
+
+			String contentType = file.getContentType() != null ? file.getContentType().toLowerCase(Locale.ROOT) : "";
+			if (!contentType.startsWith("image/")) {
+				throw new BadRequestException("Course thumbnail must be an image");
+			}
+
+			String url = cloudinaryConfig.uploadImage(file, "courses/thumbnails", "course_thumbnail", "Course thumbnail");
+			return new CourseThumbnailUploadResponseDto(
+					url,
+					file.getOriginalFilename(),
+					file.getContentType()
+			);
 		}
 
 		@Transactional
@@ -402,13 +454,16 @@ public class CourseService {
 					       ));
 		}
 		
-		private User resolveTeacher(UUID teacherId) {
-			User teacher = userRepository.findById(teacherId)
+		private User resolveCourseOwner(UUID ownerId) {
+			User owner = userRepository.findById(ownerId)
 					               .orElseThrow(() -> new NotFoundException(
-							               "Teacher not found with id: " + teacherId
+							               "User not found with id: " + ownerId
 					               ));
-			if (teacher.getRole() != UserRole.TEACHER)
-				throw new BadRequestException("User is not a teacher");
-			return teacher;
+			if (owner.getRole() != UserRole.TEACHER
+					&& owner.getRole() != UserRole.ADMIN
+					&& owner.getRole() != UserRole.SUPER_ADMIN) {
+				throw new BadRequestException("User is not allowed to own a course");
+			}
+			return owner;
 		}
 }

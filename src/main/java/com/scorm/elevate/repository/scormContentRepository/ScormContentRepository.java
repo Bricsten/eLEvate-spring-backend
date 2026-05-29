@@ -15,20 +15,20 @@ import java.util.UUID;
 
 public interface ScormContentRepository  extends JpaRepository < ScormContent, UUID >,
 		                                                 JpaSpecificationExecutor<ScormContent> {
-		@Query ("""
-		            SELECT s FROM scorm_content s
-		            WHERE (:keyword IS NULL OR
-		                   LOWER(s.title)       LIKE LOWER(CONCAT('%', :keyword, '%')) OR
-		                   LOWER(s.description) LIKE LOWER(CONCAT('%', :keyword, '%')) OR
-		                   LOWER(s.tags)        LIKE LOWER(CONCAT('%', :keyword, '%')) OR
-		                   LOWER(s.keywords)    LIKE LOWER(CONCAT('%', :keyword, '%')) OR
-		                   LOWER(s.authorName)  LIKE LOWER(CONCAT('%', :keyword, '%'))
-		                  )
-		              AND (:category   IS NULL OR s.category   = :category)
-		              AND (:difficulty IS NULL OR s.difficulty = :difficulty)
-		              AND (:language   IS NULL OR s.language   = :language)
-		              AND (:status     IS NULL OR s.status     = :status)
-		            """)
+		@Query("""
+		    SELECT s FROM ScormContent s
+		    WHERE (:keyword IS NULL OR
+		           LOWER(s.title)       LIKE LOWER(CONCAT('%', :keyword, '%')) OR
+		           LOWER(s.description) LIKE LOWER(CONCAT('%', :keyword, '%')) OR
+		           LOWER(s.tags)        LIKE LOWER(CONCAT('%', :keyword, '%')) OR
+		           LOWER(s.keywords)    LIKE LOWER(CONCAT('%', :keyword, '%')) OR
+		           LOWER(s.authorName)  LIKE LOWER(CONCAT('%', :keyword, '%'))
+		          )
+		      AND (:category   IS NULL OR s.category   = :category)
+		      AND (:difficulty IS NULL OR s.difficulty = :difficulty)
+		      AND (:language   IS NULL OR s.language   = :language)
+		      AND (:status     IS NULL OR s.status     = :status)
+		    """)
 		Page <ScormContent> searchWithFilters(
 				@Param ("keyword")    String keyword,
 				@Param("category") CategoryType category,
@@ -38,5 +38,4 @@ public interface ScormContentRepository  extends JpaRepository < ScormContent, U
 				Pageable pageable
 		);
 		long countByStatus(ScormStatus status);
-	
 }

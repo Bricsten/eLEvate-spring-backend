@@ -20,6 +20,9 @@ public class EmailTemplateConfig {
 		@Value("${mailtrap.from-name}")
 		private String fromName;
 
+		@Value("${app.frontend.base-url:http://localhost:3000}")
+		private String frontendBaseUrl;
+
 		public String buildInvitationHtml(String inviteUrl) {
 			return """
 		                <!DOCTYPE html>
@@ -340,7 +343,7 @@ public class EmailTemplateConfig {
 	   public void sendSetPasswordEmail(String toEmail, String studentName, String token) {
 		try {
 			
-			String setupUrl = "https://localhost:3000/api/v1/auth/create-password?token=" + token;
+			String setupUrl = frontendBaseUrl + "/api/v1/auth/create-password?token=" + token;
 			
 			MimeMessage message = mailSender.createMimeMessage();
 			MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
@@ -472,7 +475,7 @@ public class EmailTemplateConfig {
 
 		public void sendPasswordResetEmail(String toEmail, String studentName, String token) {
 			try {
-				String resetUrl = "https://localhost:3000/reset-password?token=" + token;
+				String resetUrl = frontendBaseUrl + "/reset-password?token=" + token;
 				
 				MimeMessage message = mailSender.createMimeMessage();
 				MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");

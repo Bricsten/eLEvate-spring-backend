@@ -45,7 +45,7 @@ public class Course {
 		@Column(name = "estimated_duration", nullable = false)
 		private Long estimatedDuration;
 		
-		@Column(nullable = false)
+		@Column(nullable = false, columnDefinition = "TEXT")
 		private String thumbnail;
 		
 		@OneToMany(

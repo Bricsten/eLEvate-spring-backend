@@ -18,14 +18,18 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.UriComponentsBuilder;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+
 @Slf4j
 @Service
 public class UserService {
@@ -35,6 +39,7 @@ public class UserService {
 		private final UserMapper                  userMapper;
 		private final JWTConfig                   jwtConfig;
 		private final EmailTemplateConfig         emailConfigTemplate;
+		private final RedisTemplate<String, String> redisTemplate;
 		private final FirebaseAuth                firebaseAuth;
 		private final Executor                    fileUploadExecutor;
         private final InvitationService invitationService;
@@ -46,6 +51,7 @@ public UserService(
 				UserMapper userMapper,
 				JWTConfig jwtConfig,
 				EmailTemplateConfig emailConfigTemplate,
+				RedisTemplate<String, String> redisTemplate,
 				FirebaseAuth firebaseAuth,
 				InvitationService invitationService,
 				@Qualifier("fileUploadExecutor") Executor fileUploadExecutor
@@ -55,6 +61,7 @@ public UserService(
 			this.userMapper          = userMapper;
 			this.jwtConfig           = jwtConfig;
 			this.emailConfigTemplate = emailConfigTemplate;
+			this.redisTemplate       = redisTemplate;
 			this.firebaseAuth        = firebaseAuth;
 			this.invitationService =  invitationService;
 			this.fileUploadExecutor  = fileUploadExecutor;
@@ -229,14 +236,29 @@ public UserService(
 					user.isAccountActive()
 			);
 		}
-
+		
 		public void logout(HttpServletRequest request, HttpServletResponse response) {
 			clearTokenCookies(response);
 			
 			String accessToken = extractTokenFromCookie(request, ACCESS_TOKEN_COOKIE);
 			if (accessToken != null) {
-				invalidateToken(accessToken, jwtConfig.getAccessTokenExpirationSeconds());
-				log.info("Token invalidated for user on logout");
+				long   expirySeconds = jwtConfig.getAccessTokenExpirationSeconds();
+				String tokenToStore  = accessToken;
+				
+				CompletableFuture.runAsync(
+						() -> {
+							try {
+								redisTemplate.opsForValue().set(
+										"BLACKLIST:" + tokenToStore,
+										"true",
+										Duration.ofSeconds(expirySeconds)
+								);
+								log.info("Token blacklisted in Redis");
+							} catch (Exception e) {
+								log.error("Failed to blacklist token in Redis: {}", e.getMessage());
+							}
+						}, fileUploadExecutor
+				);
 			}
 			
 			log.info("User logged out successfully");
@@ -343,12 +365,12 @@ public UserService(
 		@Transactional
 		public void resetPassword(String token, ResetPasswordRequestDto request) {
 			
-			if (!jwtConfig.isPasswordResetToken(token)) {
-				throw new BadRequestException("Invalid or expired password reset token");
-			}
-			
 			if (isTokenInvalidated(token)) {
 				throw new BadRequestException("Token has already been used");
+			}
+			
+			if (!jwtConfig.isPasswordResetToken(token)) {
+				throw new BadRequestException("Invalid or expired password reset token");
 			}
 			
 			String email = jwtConfig.extractEmailFromToken(token);
@@ -367,7 +389,10 @@ public UserService(
 			user.setPassword(passwordEncoder.encode(request.newPassword()));
 			userRepository.save(user);
 			
-			invalidateToken(token, jwtConfig.getPasswordResetExpirationMs() / 1000);
+			invalidateToken(
+					token,
+					jwtConfig.getPasswordResetExpirationMs() / 1000
+			);
 			
 			log.info("Password reset successfully for: {}", email);
 		}
@@ -488,6 +513,40 @@ public UserService(
 			userRepository.save(user);
 		}
 		
+		private void processInvitation(String email) {
+			String  token     = jwtConfig.generateInvitationToken(email);
+			String  inviteUrl = buildInviteUrl(token);
+			Instant expiry    = Instant.now().plus(Duration.ofMinutes(invitationExpiryMinutes));
+			
+			User user = User.builder()
+					            .email(email)
+					            .invitationToken(token)
+					            .invitationExpirationDate(expiry)
+					            .build();
+			
+			userRepository.save(user);
+			emailConfigTemplate.sendInvitationEmail(email, inviteUrl);
+		}
+		
+		private String buildInviteUrl(String token) {
+			return UriComponentsBuilder.fromUriString(invitationBaseUrl)
+					       .path("/auth/accept-invite")
+					       .queryParam("token", token)
+					       .toUriString();
+		}
+		
+		private User buildPendingUser(String email, String token, Instant expiry) {
+			User user = new User();
+			user.setEmail(email);
+			user.setRole(UserRole.STUDENT);
+			user.setAccountActive(false);
+			user.setAccountVerified(false);
+			user.setAccountBlocked(false);
+			user.setInvitationToken(token);
+			user.setInvitationExpirationDate(expiry);
+			return user;
+		}
+		
 		private void setTokenCookies(HttpServletResponse response, String accessToken, String refreshToken) {
 			Cookie accessCookie = new Cookie(ACCESS_TOKEN_COOKIE, accessToken);
 			accessCookie.setHttpOnly(true);
@@ -559,18 +618,17 @@ public UserService(
 		}
 
 		private void invalidateToken(String token, long expirationSeconds) {
-			String email = jwtConfig.extractEmailFromToken(token);
-			User user = findByEmail(email);
-			user.setInvalidatedToken(token);
-			user.setInvalidatedTokenExpiresAt(Instant.now().plusSeconds(expirationSeconds));
-			userRepository.save(user);
+			redisTemplate.opsForValue().set(
+					"BLACKLIST:" + token,
+					"USED",
+					expirationSeconds,
+					TimeUnit.SECONDS
+			);
 		}
 		
 		private boolean isTokenInvalidated(String token) {
-			String email = jwtConfig.extractEmailFromToken(token);
-			User user = findByEmail(email);
-			return token.equals(user.getInvalidatedToken()) &&
-					       user.getInvalidatedTokenExpiresAt() != null &&
-					       Instant.now().isBefore(user.getInvalidatedTokenExpiresAt());
+			return Boolean.TRUE.equals(redisTemplate.hasKey("BLACKLIST:" + token));
 		}
+		
+		
 }

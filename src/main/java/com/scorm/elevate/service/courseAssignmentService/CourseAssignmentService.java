@@ -1,0 +1,196 @@
+package com.scorm.elevate.service.courseAssignmentService;
+
+import com.scorm.elevate.dtos.courseAssignment.AssignCourseRequestDto;
+import com.scorm.elevate.dtos.courseAssignment.CourseAssignmentResponseDto;
+import com.scorm.elevate.dtos.courseAssignment.UpdateCourseAssignmentProgressRequestDto;
+import com.scorm.elevate.entity.course.Course;
+import com.scorm.elevate.entity.courseAssignment.CourseAssignment;
+import com.scorm.elevate.entity.user.User;
+import com.scorm.elevate.enums.CourseAssignmentStatus;
+import com.scorm.elevate.enums.UserRole;
+import com.scorm.elevate.exception.badRequestException.BadRequestException;
+import com.scorm.elevate.exception.notFoundException.NotFoundException;
+import com.scorm.elevate.repository.courseAssignmentRepository.CourseAssignmentRepository;
+import com.scorm.elevate.repository.courseRepository.CourseRepository;
+import com.scorm.elevate.repository.userRepository.UserRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.time.Instant;
+import java.util.UUID;
+
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class CourseAssignmentService {
+
+	private final CourseAssignmentRepository courseAssignmentRepository;
+	private final CourseRepository courseRepository;
+	private final UserRepository userRepository;
+
+	@Transactional
+	public List<CourseAssignmentResponseDto> assignCourse(AssignCourseRequestDto request) {
+		User assigner = getCurrentUser();
+		if (assigner.getRole() != UserRole.ADMIN
+				&& assigner.getRole() != UserRole.SUPER_ADMIN
+				&& assigner.getRole() != UserRole.TEACHER) {
+			throw new BadRequestException("You are not allowed to assign courses");
+		}
+
+		Course course = courseRepository.findById(request.courseId())
+				.orElseThrow(() -> new NotFoundException("Course not found with id: " + request.courseId()));
+
+		List<CourseAssignmentResponseDto> results = new ArrayList<>();
+		for (UUID learnerId : request.learnerIds()) {
+			User learner = userRepository.findById(learnerId)
+					.orElseThrow(() -> new NotFoundException("Learner not found with id: " + learnerId));
+
+			if (learner.getRole() != UserRole.STUDENT) {
+				throw new BadRequestException("User " + learner.getEmail() + " is not a student");
+			}
+
+			CourseAssignment assignment = courseAssignmentRepository
+					.findByCourseIdAndLearnerId(course.getId(), learner.getId())
+					.orElseGet(() -> CourseAssignment.builder()
+							.courseId(course.getId())
+							.learnerId(learner.getId())
+							.progress(0)
+							.status(CourseAssignmentStatus.ASSIGNED)
+							.build());
+
+			assignment.setAssignedById(assigner.getId());
+			assignment.setDueDate(request.dueDate());
+			if (assignment.getStatus() == null) {
+				assignment.setStatus(CourseAssignmentStatus.ASSIGNED);
+			}
+
+			CourseAssignment saved = courseAssignmentRepository.save(assignment);
+			results.add(toDto(saved, course, learner, assigner));
+		}
+
+		log.info("Assigned course {} to {} learner(s) by {}", course.getId(), request.learnerIds().size(), assigner.getEmail());
+		return results;
+	}
+
+	@Transactional(readOnly = true)
+	public List<CourseAssignmentResponseDto> listAssignmentsForCurrentUser() {
+		User currentUser = getCurrentUser();
+		if (currentUser.getRole() == UserRole.STUDENT) {
+			return courseAssignmentRepository.findByLearnerIdOrderByCreatedAtDesc(currentUser.getId())
+					.stream()
+					.map(assignment -> toDto(assignment, assignment.getCourseId(), currentUser.getId()))
+					.toList();
+		}
+
+		return courseAssignmentRepository.findAllByOrderByCreatedAtDesc()
+				.stream()
+				.map(assignment -> toDto(assignment, assignment.getCourseId(), assignment.getLearnerId()))
+				.toList();
+	}
+
+	@Transactional(readOnly = true)
+	public List<CourseAssignmentResponseDto> listAssignmentsForLearner(UUID learnerId) {
+		User learner = userRepository.findById(learnerId)
+				.orElseThrow(() -> new NotFoundException("Learner not found with id: " + learnerId));
+		return courseAssignmentRepository.findByLearnerIdOrderByCreatedAtDesc(learnerId)
+				.stream()
+				.map(assignment -> toDto(assignment, assignment.getCourseId(), learner.getId()))
+				.toList();
+	}
+
+	@Transactional(readOnly = true)
+	public List<CourseAssignmentResponseDto> listAllAssignments() {
+		return courseAssignmentRepository.findAllByOrderByCreatedAtDesc()
+				.stream()
+				.map(assignment -> toDto(assignment, assignment.getCourseId(), assignment.getLearnerId()))
+				.toList();
+	}
+
+	@Transactional
+	public CourseAssignmentResponseDto updateProgress(UUID assignmentId, UpdateCourseAssignmentProgressRequestDto request) {
+		User currentUser = getCurrentUser();
+		CourseAssignment assignment = courseAssignmentRepository.findById(assignmentId)
+				.orElseThrow(() -> new NotFoundException("Course assignment not found with id: " + assignmentId));
+
+		boolean isOwner = assignment.getLearnerId().equals(currentUser.getId());
+		boolean isPrivileged = currentUser.getRole() == UserRole.ADMIN
+				|| currentUser.getRole() == UserRole.SUPER_ADMIN
+				|| currentUser.getRole() == UserRole.TEACHER;
+		if (!isOwner && !isPrivileged) {
+			throw new com.scorm.elevate.exception.forbiddenException.ForbiddenException("You are not allowed to update this assignment");
+		}
+
+		Integer progress = request.progress() == null ? 0 : Math.max(0, Math.min(100, request.progress()));
+		assignment.setProgress(progress);
+
+		CourseAssignmentStatus status = request.status();
+		if (status == null) {
+			status = progress >= 100 ? CourseAssignmentStatus.COMPLETED : progress > 0 ? CourseAssignmentStatus.IN_PROGRESS : CourseAssignmentStatus.ASSIGNED;
+		}
+		assignment.setStatus(status);
+
+		if (request.completedAt() != null) {
+			assignment.setCompletedAt(request.completedAt());
+		} else if (progress >= 100 && assignment.getCompletedAt() == null) {
+			assignment.setCompletedAt(Instant.now());
+		} else if (progress < 100 && status != CourseAssignmentStatus.COMPLETED) {
+			assignment.setCompletedAt(null);
+		}
+
+		Course course = courseRepository.findById(assignment.getCourseId())
+				.orElseThrow(() -> new NotFoundException("Course not found with id: " + assignment.getCourseId()));
+		User learner = userRepository.findById(assignment.getLearnerId())
+				.orElseThrow(() -> new NotFoundException("Learner not found with id: " + assignment.getLearnerId()));
+		User assigner = userRepository.findById(assignment.getAssignedById())
+				.orElseThrow(() -> new NotFoundException("Assigner not found with id: " + assignment.getAssignedById()));
+
+		CourseAssignment saved = courseAssignmentRepository.save(assignment);
+		return toDto(saved, course, learner, assigner);
+	}
+
+	private CourseAssignmentResponseDto toDto(CourseAssignment assignment, UUID courseId, UUID learnerId) {
+		Course course = courseRepository.findById(courseId)
+				.orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+		User learner = userRepository.findById(learnerId)
+				.orElseThrow(() -> new NotFoundException("Learner not found with id: " + learnerId));
+		User assigner = userRepository.findById(assignment.getAssignedById())
+				.orElseThrow(() -> new NotFoundException("Assigner not found with id: " + assignment.getAssignedById()));
+		return toDto(assignment, course, learner, assigner);
+	}
+
+	private CourseAssignmentResponseDto toDto(CourseAssignment assignment, Course course, User learner, User assigner) {
+		return new CourseAssignmentResponseDto(
+				assignment.getId(),
+				course.getId(),
+				course.getTitle(),
+				course.getDescription(),
+				course.getCategory(),
+				course.getLanguage(),
+				course.getEstimatedDuration(),
+				course.getThumbnail(),
+				course.getPrice(),
+				learner.getId(),
+				learner.getFirstName() + " " + learner.getLastName(),
+				learner.getEmail(),
+				assigner.getId(),
+				assigner.getFirstName() + " " + assigner.getLastName(),
+				assignment.getDueDate(),
+				assignment.getStatus(),
+				assignment.getProgress(),
+				assignment.getCompletedAt(),
+				assignment.getCreatedAt(),
+				assignment.getUpdatedAt()
+		);
+	}
+
+	private User getCurrentUser() {
+		String email = SecurityContextHolder.getContext().getAuthentication().getName();
+		return userRepository.findByEmail(email)
+				.orElseThrow(() -> new NotFoundException("Authenticated user not found: " + email));
+	}
+}

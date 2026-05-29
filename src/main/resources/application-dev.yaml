@@ -12,8 +12,8 @@ spring:
   servlet:
     multipart:
       enabled: true
-      max-file-size: 10MB
-      max-request-size: 50MB
+      max-file-size: 50MB
+      max-request-size: 60MB
       file-size-threshold: 2KB
       resolve-lazily: false
   jackson:
@@ -73,8 +73,8 @@ spring:
 server:
   port: ${SERVER_PORT}
   tomcat:
-    max-swallow-size: 50MB
-    max-http-form-post-size: 50MB
+    max-swallow-size: 60MB
+    max-http-form-post-size: 60MB
     max-connections: 200
   error:
     whitelabel:
