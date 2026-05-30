@@ -1,0 +1,5 @@
+ALTER TABLE feedback
+    ADD COLUMN IF NOT EXISTS course_id VARCHAR(255);
+
+ALTER TABLE feedback
+    ADD COLUMN IF NOT EXISTS course_title VARCHAR(255);

@@ -2,6 +2,7 @@ package com.scorm.elevate.entity.course;
 import com.scorm.elevate.entity.module.Module;
 import com.scorm.elevate.entity.review.Review;
 import com.scorm.elevate.entity.user.User;
+import com.scorm.elevate.enums.ContentVisibilityType;
 import com.scorm.elevate.enums.CategoryType;
 import com.scorm.elevate.enums.CompletionRuleType;
 import com.scorm.elevate.enums.LanguageType;
@@ -37,7 +38,11 @@ public class Course {
 		@Enumerated(EnumType.STRING)
 		@Column(nullable = false)
 		private CategoryType category;
-		
+
+		@Column(nullable = false)
+		@Builder.Default
+		private String difficulty = "Beginner";
+
 		@Enumerated(EnumType.STRING)
 		@Column(nullable = false)
 		private LanguageType language;
@@ -63,12 +68,17 @@ public class Course {
 		@Column(name = "required_lessons", nullable = false)
 		private String requiredLessons;
 		
-		@Column(name = "due_date", nullable = false)
-		private Instant dueDate;
+	@Column(name = "due_date", nullable = true)
+	private Instant dueDate;
 		
 		@Enumerated(EnumType.STRING)
 		@Column(nullable = false)
 		private CompletionRuleType completionRule;
+
+		@Enumerated(EnumType.STRING)
+		@Column(nullable = false)
+		@Builder.Default
+		private ContentVisibilityType visibility = ContentVisibilityType.PRIVATE;
 		
 		@Column(nullable = false, precision = 10, scale = 2)
 		@Builder.Default
@@ -108,6 +118,12 @@ public class Course {
 		@PrePersist
 		protected void onCreate() {
 			Instant now = Instant.now();
+			if (this.difficulty == null || this.difficulty.isBlank()) {
+				this.difficulty = "Beginner";
+			}
+			if (this.visibility == null) {
+				this.visibility = ContentVisibilityType.PRIVATE;
+			}
 			this.createdAt = now;
 			this.updatedAt = now;
 		}

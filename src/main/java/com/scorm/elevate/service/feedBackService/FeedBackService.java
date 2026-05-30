@@ -68,6 +68,8 @@ public class FeedBackService {
 		
 		existingFeedback.setFullName(requestDTO.fullName());
 		existingFeedback.setEmail(requestDTO.email());
+		existingFeedback.setCourseId(requestDTO.courseId());
+		existingFeedback.setCourseTitle(requestDTO.courseTitle());
 		existingFeedback.setMessage(requestDTO.message());
 		
 		FeedBack updatedFeedback = feedBackRepository.save(existingFeedback);

@@ -20,8 +20,13 @@ public class FeedBack {
 	
 	private String fullName;
 	
-	@Column(unique = true)
 	private String email;
+
+	@Column(name = "course_id")
+	private String courseId;
+
+	@Column(name = "course_title")
+	private String courseTitle;
 	
 	@Column(columnDefinition = "TEXT")
 	private String message;

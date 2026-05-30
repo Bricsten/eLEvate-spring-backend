@@ -3,6 +3,7 @@ package com.scorm.elevate.dtos.course;
 import com.scorm.elevate.dtos.module.CreateModuleResponseDto;
 import com.scorm.elevate.enums.CategoryType;
 import com.scorm.elevate.enums.CompletionRuleType;
+import com.scorm.elevate.enums.ContentVisibilityType;
 import com.scorm.elevate.enums.LanguageType;
 
 import java.math.BigDecimal;
@@ -15,6 +16,7 @@ public record CreateCourseResponseDto(
 		String title,
 		String description,
 		CategoryType category,
+		String difficulty,
 		LanguageType language,
 		Long estimatedDuration,
 		String thumbnail,
@@ -22,6 +24,7 @@ public record CreateCourseResponseDto(
 		String requiredLessons,
 		Instant dueDate,
 		CompletionRuleType completionRule,
+		ContentVisibilityType visibility,
 		String uploadVideo,
 		String uploadQuiz,
 		BigDecimal price,

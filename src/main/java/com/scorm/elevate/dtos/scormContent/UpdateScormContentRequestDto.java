@@ -18,6 +18,7 @@ public record UpdateScormContentRequestDto(
 		String organization,
 		LanguageType language,
 		String keywords,
+		ContentVisibilityType visibility,
 		MultipartFile thumbnail,
 		ScormStatus status
 
