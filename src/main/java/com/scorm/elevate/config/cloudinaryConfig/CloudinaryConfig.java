@@ -111,7 +111,6 @@ public class CloudinaryConfig {
 			);
 		}
 		
-		
 		public String uploadDocument(MultipartFile file, String subFolder, String publicIdPrefix) {
 			validateDocument(file);
 			return upload(

@@ -54,6 +54,8 @@ public class SecurityConfig {
 					"/v3/api-docs/**" ,
 					"/swagger-ui/**" ,
 					"/swagger-ui.html",
+					"/ws/chat/**",
+					"/ws/chat/info/**",
 					"/error"
 			};
 		}
@@ -246,6 +248,11 @@ public class SecurityConfig {
 							                                 
 							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/feedback/*")
 							                                 .hasAnyRole("ADMIN")
+							                                 
+							                                 // ─── AI Chat Endpoints ────────────────────────────────────────────────────
+							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/chat").hasRole("STUDENT")
+							                                 
+							                                 .requestMatchers("/ws/chat/**").permitAll()
 															 
 							                                 // ─── All endpoints beneath must be authenticated  ─────────────────────────────────────────────────────
 							                                 .anyRequest ().authenticated ()

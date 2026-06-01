@@ -2,7 +2,6 @@ package com.scorm.elevate.entity.scormContent;
 import com.scorm.elevate.enums.*;
 import jakarta.persistence.*;
 import lombok.*;
-
 import java.time.Instant;
 import java.util.UUID;
 @Getter

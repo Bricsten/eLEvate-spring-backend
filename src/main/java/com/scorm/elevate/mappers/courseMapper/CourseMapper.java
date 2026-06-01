@@ -23,7 +23,8 @@ public interface CourseMapper {
 		Course toEntity(CreateCourseRequestDto dto);
 		
 		@Mapping(target = "teacherId",   source = "teacher.id")
-		@Mapping(target = "teacherName",
+		@Mapping(
+				target = "teacherName",
 				expression = "java(course.getTeacher().getFirstName() + \" \" + course.getTeacher().getLastName())")
 		@Mapping(target = "modules",     source = "modules")
 		CreateCourseResponseDto toResponseDto(Course course);

@@ -213,7 +213,6 @@ public class AuthController {
 			);
 		}
 		
-		
 		@Operation(
 				summary = "Resend magic link",
 				description = "Resends a new magic link to the user's email address"
