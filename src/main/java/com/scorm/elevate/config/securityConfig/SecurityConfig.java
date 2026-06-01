@@ -233,6 +233,7 @@ public class SecurityConfig {
 							                                 // ─── Feedback Management Endpoints ─────────────────────────────────────────────
 							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/feedback")
 							                                 .hasAnyRole("ADMIN", "STUDENT")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/learner/certificates").hasRole("STUDENT")
 							                                 
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/feedback")
 							                                 .hasAnyRole("ADMIN", "STUDENT")

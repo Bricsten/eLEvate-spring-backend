@@ -5,6 +5,7 @@ import com.scorm.elevate.dtos.scormSession.ScormContentSessionSummaryDto;
 import com.scorm.elevate.dtos.scormSession.ScormSessionResponseDto;
 import com.scorm.elevate.dtos.scormSession.ScormSessionSummaryItemDto;
 import com.scorm.elevate.dtos.scormSession.UpdateScormSessionProgressRequestDto;
+import com.scorm.elevate.entity.profile.Profile;
 import com.scorm.elevate.entity.scormEnrollment.ScormEnrollment;
 import com.scorm.elevate.entity.scormContent.ScormContent;
 import com.scorm.elevate.entity.scormProgress.ScormProgress;
@@ -15,12 +16,17 @@ import com.scorm.elevate.repository.scormContentRepository.ScormContentRepositor
 import com.scorm.elevate.repository.scormEnrollmentRepository.ScormEnrollmentRepository;
 import com.scorm.elevate.repository.scormProgressRepository.ScormProgressRepository;
 import com.scorm.elevate.repository.scormSessionRepository.ScormSessionRepository;
+import com.scorm.elevate.repository.profileRepository.ProfileRepository;
+import com.scorm.elevate.repository.userRepository.UserRepository;
+import com.scorm.elevate.service.certificateService.CertificateService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -36,6 +42,9 @@ public class ScormSessionService {
 	private final ScormContentRepository scormContentRepository;
 	private final ScormEnrollmentRepository scormEnrollmentRepository;
 	private final ScormProgressRepository scormProgressRepository;
+	private final UserRepository userRepository;
+	private final ProfileRepository profileRepository;
+	private final CertificateService certificateService;
 
 	@Transactional
 	public ScormSessionResponseDto createOrResumeSession(CreateScormSessionRequestDto requestDto) {
@@ -122,6 +131,7 @@ public class ScormSessionService {
 		ScormSession saved = scormSessionRepository.save(session);
 		persistProgressSnapshot(saved);
 		syncEnrollmentAfterSessionUpdate(saved);
+		issueCertificateIfCompleted(saved, findContentOrThrow(saved.getScormContentId()));
 		return toDto(saved, findContentOrThrow(saved.getScormContentId()));
 	}
 
@@ -291,5 +301,39 @@ public class ScormSessionService {
 				.durationSeconds(session.getDurationSeconds())
 				.build();
 		scormProgressRepository.save(snapshot);
+	}
+
+	private void issueCertificateIfCompleted(ScormSession session, ScormContent content) {
+		if (session.getStatus() != ScormSessionStatus.COMPLETED) {
+			return;
+		}
+
+		String learnerEmail = userRepository.findById(session.getLearnerId())
+				.map(user -> user.getEmail() == null ? "" : user.getEmail().trim())
+				.orElse("");
+		if (learnerEmail.isBlank()) {
+			log.warn("Skipping SCORM certificate issuance because learner email is blank for session {}", session.getId());
+			return;
+		}
+
+		String recipientName = profileRepository.findByEmail(learnerEmail)
+				.map(Profile::getFullName)
+				.map(String::trim)
+				.filter(name -> !name.isBlank())
+				.orElseGet(() -> userRepository.findById(session.getLearnerId())
+						.map(user -> (user.getFirstName() + " " + user.getLastName()).trim())
+						.orElse(""));
+
+		if (recipientName.isBlank()) {
+			log.warn("Skipping SCORM certificate issuance for learner {} because recipient name is blank", learnerEmail);
+			return;
+		}
+
+		LocalDate issueDate = session.getCompletedAt() != null
+				? session.getCompletedAt().atZone(ZoneId.systemDefault()).toLocalDate()
+				: LocalDate.now();
+
+		certificateService.issueCertificateForCompletion(recipientName, content.getTitle(), issueDate);
+		log.info("SCORM certificate issued or already existed for learner '{}' and content '{}'", recipientName, content.getTitle());
 	}
 }
