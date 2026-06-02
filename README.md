@@ -228,8 +228,8 @@ Make sure you have the following installed:
 ### 📥 Step 1 — Clone the Repository
 
 ```bash
-git clone https://github.com/CSKY-TELECOM/elevate_scorm_backend.git
-cd elevate_scorm_backend
+git clone https://github.com/Elevate-Youth-Mentoring-Inc/eLevate_spring_backend.git
+cd eLevate_spring_backend
 ```
 
 ### 🔑 Step 2 — Set Up Environment Variables
