@@ -251,6 +251,8 @@ public class SecurityConfig {
 							                                 
 							                                 // ─── AI Chat Endpoints ────────────────────────────────────────────────────
 							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/chat").hasRole("STUDENT")
+							                                 .requestMatchers("/api/" + apiVersion + "/ai/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers("/api/" + apiVersion + "/ai/learner/**").hasRole("STUDENT")
 							                                 
 							                                 .requestMatchers("/ws/chat/**").permitAll()
 															 
