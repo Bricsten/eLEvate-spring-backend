@@ -11,6 +11,10 @@ public record FeedBackRequestDTO(
 		@NotBlank(message = "Email is required")
 		@Email(message = "Invalid email format")
 		String email,
+
+		String courseId,
+
+		String courseTitle,
 		
 		@NotBlank(message = "Message is required")
 		String message

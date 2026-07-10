@@ -2,6 +2,7 @@ package com.scorm.elevate.dtos.scormContent;
 
 import com.scorm.elevate.enums.CategoryType;
 import com.scorm.elevate.enums.DifficultyType;
+import com.scorm.elevate.enums.ContentVisibilityType;
 import com.scorm.elevate.enums.LanguageType;
 import com.scorm.elevate.enums.ScormStatus;
 
@@ -11,6 +12,7 @@ public record ScormContentFilterDto(
 		CategoryType category,
 		DifficultyType difficulty,
 		LanguageType language,
+		ContentVisibilityType visibility,
 		ScormStatus status,
 		String sortBy,
 		String sortDirection,

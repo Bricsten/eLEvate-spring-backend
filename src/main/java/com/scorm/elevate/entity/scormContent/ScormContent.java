@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import java.time.Instant;
 import java.util.UUID;
+import com.scorm.elevate.enums.ContentVisibilityType;
 @Getter
 @Setter
 @Builder
@@ -78,6 +79,11 @@ public class ScormContent {
 
    @Enumerated(EnumType.STRING)
    private ScormStatus status;
+
+   @Enumerated(EnumType.STRING)
+   @Column(nullable = false)
+   @Builder.Default
+   private ContentVisibilityType visibility = ContentVisibilityType.PRIVATE;
    
    @Column(nullable = false)
    private Instant createdAt;
@@ -88,6 +94,9 @@ public class ScormContent {
    @PrePersist
    protected  void onCreate() {
 	   Instant  now = Instant.now();
+	   if (this.visibility == null) {
+		   this.visibility = ContentVisibilityType.PRIVATE;
+	   }
 	   this.createdAt = now;
 	   this.updatedAt = now;
    }

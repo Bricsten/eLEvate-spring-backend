@@ -3,6 +3,7 @@ package com.scorm.elevate.dtos.scormContent;
 
 import com.scorm.elevate.enums.CategoryType;
 import com.scorm.elevate.enums.DifficultyType;
+import com.scorm.elevate.enums.ContentVisibilityType;
 import com.scorm.elevate.enums.LanguageType;
 import com.scorm.elevate.enums.ScormVersionType;
 import jakarta.validation.constraints.NotBlank;
@@ -53,6 +54,8 @@ public record CreateScormContentRequestDto(
 		
 		@NotBlank(message = "Keywords are required")
 		String keywords,
+
+		ContentVisibilityType visibility,
 		
 		@NotNull(message = "Thumbnail is required")
 		MultipartFile thumbnail,

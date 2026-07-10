@@ -125,6 +125,9 @@ public class ScormContentService {
 			entity.setSourceType("AUTHORED");
 			entity.setDraftId(requestDto.draftId());
 			entity.setStatus(ScormStatus.PUBLISHED);
+			if (entity.getVisibility() == null) {
+				entity.setVisibility(ContentVisibilityType.PRIVATE);
+			}
 			ScormManifestMetadataDto manifest = applyManifestMetadataIfZip(entity, requestDto.uploadPackages());
 			
 			ScormContent saved = scormContentRepository.save(entity);
@@ -293,6 +296,7 @@ public class ScormContentService {
 			if (requestDto.organization() != null)      entity.setOrganization(requestDto.organization());
 			if (requestDto.language() != null)          entity.setLanguage(requestDto.language());
 			if (requestDto.keywords() != null)          entity.setKeywords(requestDto.keywords());
+			if (requestDto.visibility() != null)        entity.setVisibility(requestDto.visibility());
 			if (requestDto.status() != null)            entity.setStatus(requestDto.status());
 			ScormManifestMetadataDto manifest = hasPackage ? applyManifestMetadataIfZip(entity, requestDto.uploadPackages()) : null;
 			
@@ -358,6 +362,7 @@ public class ScormContentService {
 					filterDto.category(),
 					filterDto.difficulty(),
 					filterDto.language(),
+					filterDto.visibility(),
 					filterDto.status()
 			);
 			
@@ -419,6 +424,7 @@ public class ScormContentService {
 						requestDto.organizations().get(i),
 						LanguageType.valueOf(requestDto.languages().get(i)),
 						requestDto.keywords().get(i),
+						ContentVisibilityType.PRIVATE,
 						thumbnails.get(i),
 						null
 				));

@@ -1,5 +1,3 @@
-DROP TABLE IF EXISTS feedback CASCADE;
-
 CREATE TABLE feedback (
     id UUID PRIMARY KEY,
 

@@ -1,0 +1,40 @@
+package com.scorm.elevate.dtos.certificate;
+
+import java.time.Instant;
+import java.util.UUID;
+
+public record CertificateTemplateResponseDto(
+        UUID id,
+        String templateKey,
+        String displayName,
+        String templateImageUrl,
+        Integer canvasWidth,
+        Integer canvasHeight,
+        Integer certificateTitleX,
+        Integer certificateTitleY,
+        Integer certificateTitleFontSize,
+        Integer awardedToX,
+        Integer awardedToY,
+        Integer awardedToFontSize,
+        Integer recipientNameX,
+        Integer recipientNameY,
+        Integer recipientRuleX,
+        Integer recipientRuleY,
+        Integer recipientRuleWidth,
+        Integer completionTextX,
+        Integer completionTextY,
+        Integer completionTextFontSize,
+        Integer issueDateX,
+        Integer issueDateY,
+        Integer courseNameX,
+        Integer courseNameY,
+        String fontFamily,
+        Integer recipientFontSize,
+        Integer issueDateFontSize,
+        Integer courseFontSize,
+        String fontColor,
+        String textAlign,
+        Boolean active,
+        Instant createdAt,
+        Instant updatedAt
+) {}

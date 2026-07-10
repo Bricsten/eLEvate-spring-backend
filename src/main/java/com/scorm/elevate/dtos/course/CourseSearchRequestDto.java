@@ -1,11 +1,13 @@
 package com.scorm.elevate.dtos.course;
 import com.scorm.elevate.enums.CategoryType;
+import com.scorm.elevate.enums.ContentVisibilityType;
 import com.scorm.elevate.enums.LanguageType;
 
 public record CourseSearchRequestDto(
 		String       keyword,
 		CategoryType category,
 		LanguageType language,
+		ContentVisibilityType visibility,
 		int          page,
 		int          size,
 		String       sortBy,
