@@ -25,6 +25,7 @@ public record CourseAssignmentResponseDto(
 		UUID assignedById,
 		String assignedByName,
 		LocalDate dueDate,
+		Boolean accessRevoked,
 		CourseAssignmentStatus status,
 		Integer progress,
 		Instant completedAt,

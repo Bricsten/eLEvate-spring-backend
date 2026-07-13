@@ -1,6 +1,7 @@
 package com.scorm.elevate.service.courseAssignmentService;
 
 import com.scorm.elevate.dtos.courseAssignment.AssignCourseRequestDto;
+import com.scorm.elevate.dtos.assignment.UpdateAssignmentAccessRequestDto;
 import com.scorm.elevate.dtos.courseAssignment.CourseAssignmentResponseDto;
 import com.scorm.elevate.dtos.courseAssignment.UpdateCourseAssignmentProgressRequestDto;
 import com.scorm.elevate.entity.course.Course;
@@ -10,6 +11,7 @@ import com.scorm.elevate.entity.user.User;
 import com.scorm.elevate.enums.CourseAssignmentStatus;
 import com.scorm.elevate.enums.UserRole;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
+import com.scorm.elevate.exception.forbiddenException.ForbiddenException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.repository.courseAssignmentRepository.CourseAssignmentRepository;
 import com.scorm.elevate.repository.courseRepository.CourseRepository;
@@ -72,6 +74,7 @@ public class CourseAssignmentService {
 
 			assignment.setAssignedById(assigner.getId());
 			assignment.setDueDate(request.dueDate());
+			assignment.setAccessRevoked(Boolean.FALSE);
 			if (assignment.getStatus() == null) {
 				assignment.setStatus(CourseAssignmentStatus.ASSIGNED);
 			}
@@ -129,7 +132,10 @@ public class CourseAssignmentService {
 				|| currentUser.getRole() == UserRole.SUPER_ADMIN
 				|| currentUser.getRole() == UserRole.TEACHER;
 		if (!isOwner && !isPrivileged) {
-			throw new com.scorm.elevate.exception.forbiddenException.ForbiddenException("You are not allowed to update this assignment");
+			throw new ForbiddenException("You are not allowed to update this assignment");
+		}
+		if (Boolean.TRUE.equals(assignment.getAccessRevoked())) {
+			throw new ForbiddenException("Access revoked. Please contact an administrator.");
 		}
 
 		Integer progress = request.progress() == null ? 0 : Math.max(0, Math.min(100, request.progress()));
@@ -161,6 +167,30 @@ public class CourseAssignmentService {
 		return toDto(saved, course, learner, assigner);
 	}
 
+	@Transactional
+	public CourseAssignmentResponseDto updateAccess(UUID assignmentId, UpdateAssignmentAccessRequestDto request) {
+		User currentUser = getCurrentUser();
+		if (currentUser.getRole() != UserRole.ADMIN
+				&& currentUser.getRole() != UserRole.SUPER_ADMIN
+				&& currentUser.getRole() != UserRole.TEACHER) {
+			throw new ForbiddenException("You are not allowed to update assignment access");
+		}
+
+		CourseAssignment assignment = courseAssignmentRepository.findById(assignmentId)
+				.orElseThrow(() -> new NotFoundException("Course assignment not found with id: " + assignmentId));
+		assignment.setAccessRevoked(Boolean.TRUE.equals(request.accessRevoked()));
+
+		Course course = courseRepository.findById(assignment.getCourseId())
+				.orElseThrow(() -> new NotFoundException("Course not found with id: " + assignment.getCourseId()));
+		User learner = userRepository.findById(assignment.getLearnerId())
+				.orElseThrow(() -> new NotFoundException("Learner not found with id: " + assignment.getLearnerId()));
+		User assigner = userRepository.findById(assignment.getAssignedById())
+				.orElseThrow(() -> new NotFoundException("Assigner not found with id: " + assignment.getAssignedById()));
+
+		CourseAssignment saved = courseAssignmentRepository.save(assignment);
+		return toDto(saved, course, learner, assigner);
+	}
+
 	private CourseAssignmentResponseDto toDto(CourseAssignment assignment, UUID courseId, UUID learnerId) {
 		Course course = courseRepository.findById(courseId)
 				.orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
@@ -188,6 +218,7 @@ public class CourseAssignmentService {
 				assigner.getId(),
 				assigner.getFirstName() + " " + assigner.getLastName(),
 				assignment.getDueDate(),
+				Boolean.TRUE.equals(assignment.getAccessRevoked()),
 				assignment.getStatus(),
 				assignment.getProgress(),
 				assignment.getCompletedAt(),

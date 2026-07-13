@@ -1,6 +1,7 @@
 package com.scorm.elevate.controller.courseAssignmentController;
 
 import com.scorm.elevate.config.customSuccessResponseMessage.CustomSuccessResponseMessage;
+import com.scorm.elevate.dtos.assignment.UpdateAssignmentAccessRequestDto;
 import com.scorm.elevate.dtos.courseAssignment.AssignCourseRequestDto;
 import com.scorm.elevate.dtos.courseAssignment.CourseAssignmentResponseDto;
 import com.scorm.elevate.dtos.courseAssignment.UpdateCourseAssignmentProgressRequestDto;
@@ -64,5 +65,15 @@ public class CourseAssignmentController {
 	) {
 		CourseAssignmentResponseDto data = courseAssignmentService.updateProgress(assignmentId, request);
 		return ResponseEntity.ok(new CustomSuccessResponseMessage<>("Assignment progress updated successfully", HttpStatus.OK.value(), data));
+	}
+
+	@PatchMapping("/{assignmentId}/access")
+	@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+	public ResponseEntity<CustomSuccessResponseMessage<CourseAssignmentResponseDto>> updateAccess(
+			@PathVariable UUID assignmentId,
+			@Valid @RequestBody UpdateAssignmentAccessRequestDto request
+	) {
+		CourseAssignmentResponseDto data = courseAssignmentService.updateAccess(assignmentId, request);
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>("Assignment access updated successfully", HttpStatus.OK.value(), data));
 	}
 }
