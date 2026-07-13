@@ -19,6 +19,7 @@ import com.scorm.elevate.repository.scormSessionRepository.ScormSessionRepositor
 import com.scorm.elevate.repository.profileRepository.ProfileRepository;
 import com.scorm.elevate.repository.userRepository.UserRepository;
 import com.scorm.elevate.service.certificateService.CertificateService;
+import com.scorm.elevate.service.scormAssignmentService.ScormAssignmentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -45,6 +46,7 @@ public class ScormSessionService {
 	private final UserRepository userRepository;
 	private final ProfileRepository profileRepository;
 	private final CertificateService certificateService;
+	private final ScormAssignmentService scormAssignmentService;
 
 	@Transactional
 	public ScormSessionResponseDto createOrResumeSession(CreateScormSessionRequestDto requestDto) {
@@ -272,6 +274,7 @@ public class ScormSessionService {
 			enrollment.setAttemptCount(attemptCount + 1);
 		}
 		scormEnrollmentRepository.save(enrollment);
+		scormAssignmentService.syncFromSession(scormContentId, learnerId, session, isNewSession);
 	}
 
 	private void syncEnrollmentAfterSessionUpdate(ScormSession session) {
@@ -286,6 +289,7 @@ public class ScormSessionService {
 						enrollment.setCompletedAt(session.getCompletedAt());
 					}
 					scormEnrollmentRepository.save(enrollment);
+					scormAssignmentService.syncFromSession(session.getScormContentId(), session.getLearnerId(), session, false);
 				});
 	}
 

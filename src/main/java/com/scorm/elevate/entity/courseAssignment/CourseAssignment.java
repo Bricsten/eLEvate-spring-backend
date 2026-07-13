@@ -57,6 +57,10 @@ public class CourseAssignment {
 	@Column(name = "completed_at")
 	private Instant completedAt;
 
+	@Column(name = "access_revoked", nullable = false)
+	@Builder.Default
+	private Boolean accessRevoked = Boolean.FALSE;
+
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
@@ -73,6 +77,9 @@ public class CourseAssignment {
 		}
 		if (this.progress == null) {
 			this.progress = 0;
+		}
+		if (this.accessRevoked == null) {
+			this.accessRevoked = Boolean.FALSE;
 		}
 	}
 

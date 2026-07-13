@@ -1,0 +1,2 @@
+ALTER TABLE scorm_assignments
+    ADD COLUMN IF NOT EXISTS can_download BOOLEAN NOT NULL DEFAULT FALSE;
