@@ -8,11 +8,15 @@ import com.scorm.elevate.entity.scormManifest.ScormManifest;
 import com.scorm.elevate.entity.scormPackageVersion.ScormPackageVersion;
 import com.scorm.elevate.entity.scormPackageFile.ScormPackageFile;
 import com.scorm.elevate.entity.scormResource.ScormResource;
+import com.scorm.elevate.entity.scormAssignment.ScormAssignment;
+import com.scorm.elevate.entity.user.User;
 import com.scorm.elevate.enums.*;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
+import com.scorm.elevate.exception.forbiddenException.ForbiddenException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.mappers.scormContentMapper.ScormContentMapper;
 import com.scorm.elevate.repository.scormContentRepository.ScormContentRepository;
+import com.scorm.elevate.repository.scormAssignmentRepository.ScormAssignmentRepository;
 import com.scorm.elevate.repository.scormEnrollmentRepository.ScormEnrollmentRepository;
 import com.scorm.elevate.repository.scormManifestRepository.ScormManifestRepository;
 import com.scorm.elevate.repository.scormPackageVersionRepository.ScormPackageVersionRepository;
@@ -20,6 +24,7 @@ import com.scorm.elevate.repository.scormPackageFileRepository.ScormPackageFileR
 import com.scorm.elevate.repository.scormProgressRepository.ScormProgressRepository;
 import com.scorm.elevate.repository.scormSessionRepository.ScormSessionRepository;
 import com.scorm.elevate.repository.scormResourceRepository.ScormResourceRepository;
+import com.scorm.elevate.repository.userRepository.UserRepository;
 import com.scorm.elevate.service.scormDraftService.ScormDraftService;
 import com.scorm.elevate.service.scormSessionService.ScormSessionService;
 import com.scorm.elevate.utils.scormContentSpecification.ScormContentSpecification;
@@ -32,6 +37,7 @@ import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.ArrayList;
@@ -53,7 +59,9 @@ public class ScormContentService {
 	private final ScormPackageFileRepository scormPackageFileRepository;
 	private final ScormSessionRepository scormSessionRepository;
 	private final ScormEnrollmentRepository scormEnrollmentRepository;
+	private final ScormAssignmentRepository scormAssignmentRepository;
 	private final ScormProgressRepository scormProgressRepository;
+	private final UserRepository userRepository;
 	private final ScormSessionService scormSessionService;
 	private final ScormDraftService scormDraftService;
 	private final Executor fileUploadExecutor;
@@ -71,7 +79,9 @@ public class ScormContentService {
 				ScormPackageFileRepository scormPackageFileRepository,
 				ScormSessionRepository scormSessionRepository,
 				ScormEnrollmentRepository scormEnrollmentRepository,
+				ScormAssignmentRepository scormAssignmentRepository,
 				ScormProgressRepository scormProgressRepository,
+				UserRepository userRepository,
 				ScormPackageBuilder scormPackageBuilder,
 				ScormZipValidator scormZipValidator,
 				ScormManifestParser scormManifestParser,
@@ -88,7 +98,9 @@ public class ScormContentService {
 			this.scormPackageFileRepository = scormPackageFileRepository;
 			this.scormSessionRepository = scormSessionRepository;
 			this.scormEnrollmentRepository = scormEnrollmentRepository;
+			this.scormAssignmentRepository = scormAssignmentRepository;
 			this.scormProgressRepository = scormProgressRepository;
+			this.userRepository = userRepository;
 			this.scormSessionService = scormSessionService;
 			this.scormPackageBuilder    = scormPackageBuilder;
 			this.scormZipValidator      = scormZipValidator;
@@ -565,6 +577,7 @@ public class ScormContentService {
 		public byte[] downloadScormPackage(UUID id) {
 			log.info("Building SCORM ZIP for package id: {}", id);
 			ScormContent content = findOrThrow(id);
+			ensureDownloadAllowed(id);
 			if ("AUTHORED".equalsIgnoreCase(content.getSourceType()) && content.getDraftId() != null) {
 				return scormDraftService.exportDraft(content.getDraftId());
 			}
@@ -575,6 +588,7 @@ public class ScormContentService {
 		public String launchScormPackage(UUID id) {
 			log.info("Building SCORM launch page for package id: {}", id);
 			ScormContent content = findOrThrow(id);
+			ensureLaunchAllowed(id);
 			ScormManifestResponseDto manifest = null;
 			com.scorm.elevate.dtos.scormDraft.ScormDraftResponseDto draft = null;
 			try {
@@ -596,6 +610,7 @@ public class ScormContentService {
 		@Transactional
 		public ScormLaunchContextResponseDto getLaunchContext(UUID scormContentId, ScormLaunchContextRequestDto requestDto) {
 			ScormContent content = findOrThrow(scormContentId);
+			ensureLaunchAllowed(scormContentId);
 			ScormManifestResponseDto manifest = null;
 			try {
 				manifest = getScormManifest(scormContentId);
@@ -884,6 +899,60 @@ public class ScormContentService {
 					throw ex;
 				}
 				throw new BadRequestException("File upload failed: " + cause.getMessage());
+			}
+		}
+
+		private void ensureLaunchAllowed(UUID scormContentId) {
+			String email = SecurityContextHolder.getContext().getAuthentication() != null
+					? SecurityContextHolder.getContext().getAuthentication().getName()
+					: null;
+			if (email == null || email.isBlank()) {
+				return;
+			}
+
+			User currentUser = userRepository.findByEmail(email)
+					.orElseThrow(() -> new NotFoundException("Authenticated user not found: " + email));
+
+			if (currentUser.getRole() == UserRole.ADMIN
+					|| currentUser.getRole() == UserRole.SUPER_ADMIN
+					|| currentUser.getRole() == UserRole.TEACHER) {
+				return;
+			}
+
+			boolean revoked = scormAssignmentRepository
+					.findByScormContentIdAndLearnerId(scormContentId, currentUser.getId())
+					.map(assignment -> Boolean.TRUE.equals(assignment.getAccessRevoked()))
+					.orElse(false);
+
+			if (revoked) {
+				throw new ForbiddenException("Access revoked. Please contact an administrator.");
+			}
+		}
+
+		private void ensureDownloadAllowed(UUID scormContentId) {
+			String email = SecurityContextHolder.getContext().getAuthentication() != null
+					? SecurityContextHolder.getContext().getAuthentication().getName()
+					: null;
+			if (email == null || email.isBlank()) {
+				throw new ForbiddenException("You are not allowed to download this SCORM package");
+			}
+
+			User currentUser = userRepository.findByEmail(email)
+					.orElseThrow(() -> new NotFoundException("Authenticated user not found: " + email));
+
+			if (currentUser.getRole() == UserRole.ADMIN
+					|| currentUser.getRole() == UserRole.SUPER_ADMIN
+					|| currentUser.getRole() == UserRole.TEACHER) {
+				return;
+			}
+
+			boolean allowed = scormAssignmentRepository
+					.findByScormContentIdAndLearnerId(scormContentId, currentUser.getId())
+					.map(assignment -> Boolean.TRUE.equals(assignment.getCanDownload()) && !Boolean.TRUE.equals(assignment.getAccessRevoked()))
+					.orElse(false);
+
+			if (!allowed) {
+				throw new ForbiddenException("You do not have permission to download this SCORM package");
 			}
 		}
 }

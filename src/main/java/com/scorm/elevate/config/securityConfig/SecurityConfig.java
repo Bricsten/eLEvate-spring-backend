@@ -178,6 +178,9 @@ public class SecurityConfig {
 							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content")
 							                                 .permitAll()
 
+							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/download")
+							                                 .authenticated()
+
 							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*")
 							                                 .permitAll()
 

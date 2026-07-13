@@ -1,0 +1,5 @@
+ALTER TABLE course_assignments
+    ADD COLUMN IF NOT EXISTS access_revoked BOOLEAN NOT NULL DEFAULT FALSE;
+
+ALTER TABLE scorm_assignments
+    ADD COLUMN IF NOT EXISTS access_revoked BOOLEAN NOT NULL DEFAULT FALSE;

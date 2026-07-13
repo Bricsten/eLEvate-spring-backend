@@ -12,4 +12,5 @@ public interface CourseAssignmentRepository extends JpaRepository<CourseAssignme
 	List<CourseAssignment> findByLearnerIdOrderByCreatedAtDesc(UUID learnerId);
 	List<CourseAssignment> findByCourseIdOrderByCreatedAtDesc(UUID courseId);
 	List<CourseAssignment> findAllByOrderByCreatedAtDesc();
+	List<CourseAssignment> findByLearnerIdAndAccessRevokedTrueOrderByCreatedAtDesc(UUID learnerId);
 }
