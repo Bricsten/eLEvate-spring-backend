@@ -2,6 +2,7 @@ package com.scorm.elevate.repository.scormContentRepository;
 import com.scorm.elevate.entity.scormContent.ScormContent;
 import com.scorm.elevate.enums.CategoryType;
 import com.scorm.elevate.enums.DifficultyType;
+import com.scorm.elevate.enums.ContentVisibilityType;
 import com.scorm.elevate.enums.LanguageType;
 import com.scorm.elevate.enums.ScormStatus;
 import org.springframework.data.domain.Page;
@@ -27,6 +28,7 @@ public interface ScormContentRepository  extends JpaRepository < ScormContent, U
 		      AND (:category   IS NULL OR s.category   = :category)
 		      AND (:difficulty IS NULL OR s.difficulty = :difficulty)
 		      AND (:language   IS NULL OR s.language   = :language)
+		      AND (:visibility IS NULL OR s.visibility = :visibility)
 		      AND (:status     IS NULL OR s.status     = :status)
 		    """)
 		Page <ScormContent> searchWithFilters(
@@ -34,6 +36,7 @@ public interface ScormContentRepository  extends JpaRepository < ScormContent, U
 				@Param("category") CategoryType category,
 				@Param("difficulty") DifficultyType difficulty,
 				@Param("language") LanguageType language,
+				@Param("visibility") ContentVisibilityType visibility,
 				@Param("status") ScormStatus status,
 				Pageable pageable
 		);

@@ -1,0 +1,2 @@
+ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS invalidated_token_expires_at TIMESTAMP WITH TIME ZONE;

@@ -3,6 +3,7 @@ package com.scorm.elevate.dtos.course;
 import com.scorm.elevate.dtos.module.CreateModuleRequestDto;
 import com.scorm.elevate.enums.CategoryType;
 import com.scorm.elevate.enums.CompletionRuleType;
+import com.scorm.elevate.enums.ContentVisibilityType;
 import com.scorm.elevate.enums.LanguageType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Future;
@@ -25,6 +26,9 @@ public record CreateCourseRequestDto(
 		
 		@NotNull(message = "Category is required")
 		CategoryType category,
+
+		@NotBlank(message = "Difficulty is required")
+		String difficulty,
 		
 		@NotNull(message = "Language is required")
 		LanguageType language,
@@ -41,12 +45,13 @@ public record CreateCourseRequestDto(
 		@NotBlank(message = "Required lessons is required")
 		String requiredLessons,
 		
-		@NotNull
 		@Future(message = "Due date must be in the future")
 		Instant dueDate,
 		
 		@NotNull(message = "Completion rule is required")
 		CompletionRuleType completionRule,
+
+		ContentVisibilityType visibility,
 		
 		@NotNull(message = "Price must be provided")
 		BigDecimal price,

@@ -1,6 +1,7 @@
 package com.scorm.elevate.controller.scormContentController;
 import com.scorm.elevate.config.customSuccessResponseMessage.CustomSuccessResponseMessage;
 import com.scorm.elevate.dtos.scormContent.*;
+import com.scorm.elevate.enums.ContentVisibilityType;
 import com.scorm.elevate.enums.CategoryType;
 import com.scorm.elevate.enums.DifficultyType;
 import com.scorm.elevate.enums.LanguageType;
@@ -253,6 +254,9 @@ public class ScormContentController {
 				
 				@Parameter(description = "Filter by language")
 				@RequestParam(required = false) LanguageType language,
+
+				@Parameter(description = "Filter by visibility")
+				@RequestParam(required = false) ContentVisibilityType visibility,
 				
 				@Parameter(description = "Filter by SCORM status")
 				@RequestParam(required = false) ScormStatus status,
@@ -271,7 +275,7 @@ public class ScormContentController {
 		
 		) {
 			ScormContentFilterDto filterDto = new ScormContentFilterDto(
-					keyword, category, difficulty, language, status, sortBy, sortDirection, page, size
+					keyword, category, difficulty, language, visibility, status, sortBy, sortDirection, page, size
 			);
 			
 			PagedResponseDto<CreateScormContentResponseDto> response =

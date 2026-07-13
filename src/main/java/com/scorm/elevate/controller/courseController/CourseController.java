@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scorm.elevate.config.customSuccessResponseMessage.CustomSuccessResponseMessage;
 import com.scorm.elevate.dtos.course.*;
 import com.scorm.elevate.enums.CategoryType;
+import com.scorm.elevate.enums.ContentVisibilityType;
 import com.scorm.elevate.enums.LanguageType;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.service.courseService.CourseService;
@@ -299,6 +300,9 @@ public class CourseController {
 				
 				@Parameter(description = "Filter by language")
 				@RequestParam(required = false) LanguageType language,
+
+				@Parameter(description = "Filter by visibility")
+				@RequestParam(required = false) ContentVisibilityType visibility,
 				
 				@RequestParam(defaultValue = "0")         int    page,
 				@RequestParam(defaultValue = "10")        int    size,
@@ -306,7 +310,7 @@ public class CourseController {
 				@RequestParam(defaultValue = "desc")      String sortDir
 		) {
 			CourseSearchRequestDto req = new CourseSearchRequestDto(
-					keyword, category, language, page, size, sortBy, sortDir
+					keyword, category, language, visibility, page, size, sortBy, sortDir
 			);
 			CoursePageResponseDto response = courseService.searchCourses(req);
 			return ResponseEntity.ok(

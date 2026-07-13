@@ -7,8 +7,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -36,40 +39,51 @@ public class AiChatService {
 		
 		public ChatResponse chat(String userMessage) {
 			log.info("Chatbot REST request received");
-			
-			Map<String, Object> requestBody = Map.of(
-					"model",      model,
-					"max_tokens", maxTokens,
-					"messages",   List.of(
-							Map.of("role", "system", "content", SYSTEM_PROMPT),
-							Map.of("role", "user",   "content", userMessage)
+			String reply = generateReply(
+					SYSTEM_PROMPT,
+					List.of(
+							Map.of("role", "user", "content", userMessage)
 					)
 			);
 			
-			Map<?, ?> response = groqWebClient.post()
-					                     .uri("/chat/completions")
-					                     .bodyValue(requestBody)
-					                     .retrieve()
-					                     .bodyToMono(Map.class)
-					                     .block();
-			
-			String reply = extractReply(response);
-			
 			return new ChatResponse(UUID.randomUUID().toString(), reply, Instant.now());
+		}
+
+		public String generateReply(String systemPrompt, List<Map<String, String>> messages) {
+			Map<String, Object> requestBody = new LinkedHashMap<>();
+			requestBody.put("model", model);
+			requestBody.put("max_tokens", maxTokens);
+			requestBody.put("messages", buildGroqMessages(systemPrompt, messages));
+
+			try {
+				Map<?, ?> response = groqWebClient.post()
+						                     .uri("/chat/completions")
+						                     .bodyValue(requestBody)
+						                     .retrieve()
+						                     .bodyToMono(Map.class)
+						                     .block();
+
+				return extractReply(response);
+			} catch (WebClientResponseException.Unauthorized error) {
+				log.error("Groq unauthorized response: {}", error.getResponseBodyAsString());
+				throw new IllegalStateException("Groq rejected the API key. Check GROQ_API_KEY in elevate_scorm_backend/.env.properties.", error);
+			} catch (WebClientResponseException error) {
+				log.error("Groq request failed: {}", error.getResponseBodyAsString());
+				throw new IllegalStateException("Groq request failed: " + error.getStatusCode(), error);
+			}
 		}
 		
 		public void streamReply(String userEmail, String userMessage) {
 			log.info("WebSocket stream request for user: {}", userEmail);
-			
-			Map<String, Object> requestBody = Map.of(
-					"model",      model,
-					"max_tokens", maxTokens,
-					"stream",     true,
-					"messages",   List.of(
-							Map.of("role", "system", "content", SYSTEM_PROMPT),
-							Map.of("role", "user",   "content", userMessage)
-					)
-			);
+
+			Map<String, Object> requestBody = new LinkedHashMap<>();
+			requestBody.put("model", model);
+			requestBody.put("max_tokens", maxTokens);
+			requestBody.put("stream", true);
+			requestBody.put("messages", buildGroqMessages(
+					SYSTEM_PROMPT,
+					List.of(Map.of("role", "user", "content", userMessage))
+			));
 			
 			groqWebClient.post()
 					.uri("/chat/completions")
@@ -91,7 +105,7 @@ public class AiChatService {
 								messagingTemplate.convertAndSendToUser(
 										userEmail,
 										"/queue/chat.response",
-										new ChatTokenResponse("[Error occurred]", true)
+										new ChatTokenResponse("Groq rejected the API key. Check GROQ_API_KEY.", true)
 								);
 							},
 							() -> messagingTemplate.convertAndSendToUser(
@@ -104,9 +118,19 @@ public class AiChatService {
 		
 		@SuppressWarnings("unchecked")
 		private String extractReply(Map<?, ?> response) {
+			if (response == null) {
+				return "Sorry, I couldn't generate a reply right now.";
+			}
 			List<Map<?, ?>> choices = (List<Map<?, ?>>) response.get("choices");
 			Map<?, ?> message = (Map<?, ?>) choices.get(0).get("message");
 			return (String) message.get("content");
+		}
+
+		private List<Map<String, String>> buildGroqMessages(String systemPrompt, List<Map<String, String>> messages) {
+			List<Map<String, String>> groqMessages = new ArrayList<>();
+			groqMessages.add(Map.of("role", "system", "content", systemPrompt));
+			groqMessages.addAll(messages);
+			return groqMessages;
 		}
 		
 		private String extractStreamToken(String jsonChunk) {

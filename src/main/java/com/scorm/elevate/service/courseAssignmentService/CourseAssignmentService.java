@@ -4,6 +4,7 @@ import com.scorm.elevate.dtos.courseAssignment.AssignCourseRequestDto;
 import com.scorm.elevate.dtos.courseAssignment.CourseAssignmentResponseDto;
 import com.scorm.elevate.dtos.courseAssignment.UpdateCourseAssignmentProgressRequestDto;
 import com.scorm.elevate.entity.course.Course;
+import com.scorm.elevate.entity.profile.Profile;
 import com.scorm.elevate.entity.courseAssignment.CourseAssignment;
 import com.scorm.elevate.entity.user.User;
 import com.scorm.elevate.enums.CourseAssignmentStatus;
@@ -12,16 +13,20 @@ import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.repository.courseAssignmentRepository.CourseAssignmentRepository;
 import com.scorm.elevate.repository.courseRepository.CourseRepository;
+import com.scorm.elevate.repository.profileRepository.ProfileRepository;
 import com.scorm.elevate.repository.userRepository.UserRepository;
+import com.scorm.elevate.service.certificateService.CertificateService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.UUID;
 
 @Service
@@ -32,6 +37,8 @@ public class CourseAssignmentService {
 	private final CourseAssignmentRepository courseAssignmentRepository;
 	private final CourseRepository courseRepository;
 	private final UserRepository userRepository;
+	private final ProfileRepository profileRepository;
+	private final CertificateService certificateService;
 
 	@Transactional
 	public List<CourseAssignmentResponseDto> assignCourse(AssignCourseRequestDto request) {
@@ -150,6 +157,7 @@ public class CourseAssignmentService {
 				.orElseThrow(() -> new NotFoundException("Assigner not found with id: " + assignment.getAssignedById()));
 
 		CourseAssignment saved = courseAssignmentRepository.save(assignment);
+		issueCertificateIfCompleted(saved, course, learner);
 		return toDto(saved, course, learner, assigner);
 	}
 
@@ -192,5 +200,30 @@ public class CourseAssignmentService {
 		String email = SecurityContextHolder.getContext().getAuthentication().getName();
 		return userRepository.findByEmail(email)
 				.orElseThrow(() -> new NotFoundException("Authenticated user not found: " + email));
+	}
+
+	private void issueCertificateIfCompleted(CourseAssignment assignment, Course course, User learner) {
+		if (assignment.getStatus() != CourseAssignmentStatus.COMPLETED) {
+			return;
+		}
+
+		String recipientName = profileRepository.findByEmail(learner.getEmail())
+				.map(Profile::getFullName)
+				.map(String::trim)
+				.filter(name -> !name.isBlank())
+				.orElseGet(() -> (learner.getFirstName() + " " + learner.getLastName()).trim());
+
+		if (recipientName.isBlank()) {
+			log.warn("Skipping certificate issuance for learner {} because recipient name is blank", learner.getEmail());
+			return;
+		}
+
+		LocalDate issueDate = assignment.getCompletedAt() != null
+				? assignment.getCompletedAt().atZone(ZoneId.systemDefault()).toLocalDate()
+				: LocalDate.now();
+
+		// Idempotent: the certificate service returns the existing certificate if one already exists.
+		certificateService.issueCertificateForCompletion(recipientName, course.getTitle(), issueDate);
+		log.info("Certificate issued or already existed for learner '{}' and course '{}'", recipientName, course.getTitle());
 	}
 }

@@ -1,0 +1,326 @@
+package com.scorm.elevate.service.certificateService;
+
+import com.scorm.elevate.dtos.certificate.CertificateResponseDto;
+import com.scorm.elevate.dtos.certificate.CertificateTemplateResponseDto;
+import com.scorm.elevate.dtos.certificate.CreateCertificateRequestDto;
+import com.scorm.elevate.dtos.certificate.UpdateCertificateRequestDto;
+import com.scorm.elevate.dtos.certificate.UpdateCertificateTemplateRequestDto;
+import com.scorm.elevate.entity.certificate.Certificate;
+import com.scorm.elevate.entity.certificate.CertificateTemplate;
+import com.scorm.elevate.entity.profile.Profile;
+import com.scorm.elevate.exception.badRequestException.BadRequestException;
+import com.scorm.elevate.exception.notFoundException.NotFoundException;
+import com.scorm.elevate.mappers.certificateMapper.CertificateMapper;
+import com.scorm.elevate.repository.certificateRepository.CertificateRepository;
+import com.scorm.elevate.repository.certificateRepository.CertificateTemplateRepository;
+import com.scorm.elevate.repository.profileRepository.ProfileRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class CertificateService {
+
+    private static final DateTimeFormatter CERTIFICATE_NUMBER_DATE = DateTimeFormatter.BASIC_ISO_DATE;
+
+    private final CertificateRepository certificateRepository;
+    private final CertificateTemplateRepository certificateTemplateRepository;
+    private final ProfileRepository profileRepository;
+    private final CertificateMapper certificateMapper;
+
+    @Transactional(readOnly = true)
+    public List<CertificateTemplateResponseDto> listTemplates() {
+        return certificateTemplateRepository.findAllByOrderByDisplayNameAsc()
+                .stream()
+                .map(certificateMapper::toTemplateResponseDto)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public CertificateTemplateResponseDto fetchTemplateByKey(String templateKey) {
+        CertificateTemplate template = getTemplateEntity(templateKey);
+        return certificateMapper.toTemplateResponseDto(template);
+    }
+
+    @Transactional
+    public CertificateTemplateResponseDto updateTemplate(String templateKey, UpdateCertificateTemplateRequestDto request) {
+        CertificateTemplate template = getTemplateEntity(templateKey);
+
+        template.setDisplayName(request.displayName());
+        template.setTemplateImageUrl(request.templateImageUrl());
+        template.setCanvasWidth(request.canvasWidth());
+        template.setCanvasHeight(request.canvasHeight());
+        template.setCertificateTitleX(request.certificateTitleX());
+        template.setCertificateTitleY(request.certificateTitleY());
+        template.setCertificateTitleFontSize(request.certificateTitleFontSize());
+        template.setAwardedToX(request.awardedToX());
+        template.setAwardedToY(request.awardedToY());
+        template.setAwardedToFontSize(request.awardedToFontSize());
+        template.setRecipientNameX(request.recipientNameX());
+        template.setRecipientNameY(request.recipientNameY());
+        template.setRecipientRuleX(request.recipientRuleX());
+        template.setRecipientRuleY(request.recipientRuleY());
+        template.setRecipientRuleWidth(request.recipientRuleWidth());
+        template.setCompletionTextX(request.completionTextX());
+        template.setCompletionTextY(request.completionTextY());
+        template.setCompletionTextFontSize(request.completionTextFontSize());
+        template.setIssueDateX(request.issueDateX());
+        template.setIssueDateY(request.issueDateY());
+        template.setCourseNameX(request.courseNameX());
+        template.setCourseNameY(request.courseNameY());
+        template.setFontFamily(request.fontFamily());
+        template.setRecipientFontSize(request.recipientFontSize());
+        template.setIssueDateFontSize(request.issueDateFontSize());
+        template.setCourseFontSize(request.courseFontSize());
+        template.setFontColor(request.fontColor());
+        template.setTextAlign(request.textAlign());
+        if (request.active() != null) {
+            template.setActive(request.active());
+        }
+
+        CertificateTemplate saved = certificateTemplateRepository.save(template);
+        return certificateMapper.toTemplateResponseDto(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CertificateResponseDto> listCertificates() {
+        return certificateRepository.findAllByOrderByCreatedAtDesc()
+                .stream()
+                .map(certificateMapper::toResponseDto)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<CertificateResponseDto> listCertificatesForCurrentLearner() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || authentication.getName() == null || authentication.getName().isBlank()) {
+            return List.of();
+        }
+
+        Optional<Profile> profile = profileRepository.findByEmail(authentication.getName().trim());
+        if (profile.isEmpty()) {
+            return List.of();
+        }
+
+        String learnerFullName = Optional.ofNullable(profile.get().getFullName()).map(String::trim).orElse("");
+        if (learnerFullName.isBlank()) {
+            return List.of();
+        }
+
+        return certificateRepository.findAllByRecipientNameIgnoreCaseOrderByCreatedAtDesc(learnerFullName)
+                .stream()
+                .map(certificateMapper::toResponseDto)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public CertificateResponseDto fetchCertificateById(UUID id) {
+        Certificate certificate = certificateRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Certificate not found with ID: " + id));
+        return certificateMapper.toResponseDto(certificate);
+    }
+
+    @Transactional
+    public CertificateResponseDto createCertificate(CreateCertificateRequestDto request) {
+        CertificateTemplate template = getTemplateEntity(request.templateKey());
+        LocalDate issueDate = request.issueDate() != null ? request.issueDate() : LocalDate.now();
+
+        Certificate certificate = Certificate.builder()
+                .certificateNumber(generateCertificateNumber(issueDate))
+                .recipientName(request.recipientName().trim())
+                .courseName(request.courseName().trim())
+                .issueDate(issueDate)
+                .templateKey(template.getTemplateKey())
+                .templateImageUrl(template.getTemplateImageUrl())
+                .canvasWidth(template.getCanvasWidth())
+                .canvasHeight(template.getCanvasHeight())
+                .certificateTitleX(template.getCertificateTitleX())
+                .certificateTitleY(template.getCertificateTitleY())
+                .certificateTitleFontSize(template.getCertificateTitleFontSize())
+                .awardedToX(template.getAwardedToX())
+                .awardedToY(template.getAwardedToY())
+                .awardedToFontSize(template.getAwardedToFontSize())
+                .recipientNameX(template.getRecipientNameX())
+                .recipientNameY(template.getRecipientNameY())
+                .recipientRuleX(template.getRecipientRuleX())
+                .recipientRuleY(template.getRecipientRuleY())
+                .recipientRuleWidth(template.getRecipientRuleWidth())
+                .completionTextX(template.getCompletionTextX())
+                .completionTextY(template.getCompletionTextY())
+                .completionTextFontSize(template.getCompletionTextFontSize())
+                .issueDateX(template.getIssueDateX())
+                .issueDateY(template.getIssueDateY())
+                .courseNameX(template.getCourseNameX())
+                .courseNameY(template.getCourseNameY())
+                .fontFamily(template.getFontFamily())
+                .recipientFontSize(template.getRecipientFontSize())
+                .issueDateFontSize(template.getIssueDateFontSize())
+                .courseFontSize(template.getCourseFontSize())
+                .fontColor(template.getFontColor())
+                .textAlign(template.getTextAlign())
+                .build();
+
+        Certificate saved = certificateRepository.save(certificate);
+        return certificateMapper.toResponseDto(saved);
+    }
+
+    @Transactional
+    public CertificateResponseDto issueCertificateForCompletion(String recipientName, String courseName, LocalDate issueDate) {
+        String normalizedRecipient = Optional.ofNullable(recipientName).map(String::trim).orElse("");
+        String normalizedCourse = Optional.ofNullable(courseName).map(String::trim).orElse("");
+        LocalDate normalizedIssueDate = issueDate != null ? issueDate : LocalDate.now();
+
+        if (normalizedRecipient.isBlank()) {
+            throw new BadRequestException("Recipient name is required");
+        }
+        if (normalizedCourse.isBlank()) {
+            throw new BadRequestException("Course name is required");
+        }
+
+        Optional<Certificate> existingCertificate = certificateRepository
+                .findFirstByRecipientNameIgnoreCaseAndCourseNameIgnoreCaseAndIssueDateOrderByCreatedAtDesc(
+                        normalizedRecipient,
+                        normalizedCourse,
+                        normalizedIssueDate
+                );
+        if (existingCertificate.isPresent()) {
+            return certificateMapper.toResponseDto(existingCertificate.get());
+        }
+
+        CertificateTemplate template = resolveActiveTemplate();
+        Certificate certificate = Certificate.builder()
+                .certificateNumber(generateCertificateNumber(normalizedIssueDate))
+                .recipientName(normalizedRecipient)
+                .courseName(normalizedCourse)
+                .issueDate(normalizedIssueDate)
+                .templateKey(template.getTemplateKey())
+                .templateImageUrl(template.getTemplateImageUrl())
+                .canvasWidth(template.getCanvasWidth())
+                .canvasHeight(template.getCanvasHeight())
+                .certificateTitleX(template.getCertificateTitleX())
+                .certificateTitleY(template.getCertificateTitleY())
+                .certificateTitleFontSize(template.getCertificateTitleFontSize())
+                .awardedToX(template.getAwardedToX())
+                .awardedToY(template.getAwardedToY())
+                .awardedToFontSize(template.getAwardedToFontSize())
+                .recipientNameX(template.getRecipientNameX())
+                .recipientNameY(template.getRecipientNameY())
+                .recipientRuleX(template.getRecipientRuleX())
+                .recipientRuleY(template.getRecipientRuleY())
+                .recipientRuleWidth(template.getRecipientRuleWidth())
+                .completionTextX(template.getCompletionTextX())
+                .completionTextY(template.getCompletionTextY())
+                .completionTextFontSize(template.getCompletionTextFontSize())
+                .issueDateX(template.getIssueDateX())
+                .issueDateY(template.getIssueDateY())
+                .courseNameX(template.getCourseNameX())
+                .courseNameY(template.getCourseNameY())
+                .fontFamily(template.getFontFamily())
+                .recipientFontSize(template.getRecipientFontSize())
+                .issueDateFontSize(template.getIssueDateFontSize())
+                .courseFontSize(template.getCourseFontSize())
+                .fontColor(template.getFontColor())
+                .textAlign(template.getTextAlign())
+                .build();
+
+        Certificate saved = certificateRepository.save(certificate);
+        log.info("Issued certificate {} for recipient '{}' and course '{}'", saved.getCertificateNumber(), normalizedRecipient, normalizedCourse);
+        return certificateMapper.toResponseDto(saved);
+    }
+
+    @Transactional
+    public CertificateResponseDto updateCertificate(UUID id, UpdateCertificateRequestDto request) {
+        Certificate certificate = certificateRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Certificate not found with ID: " + id));
+
+        if (request.templateKey() != null && !request.templateKey().isBlank()) {
+            CertificateTemplate template = getTemplateEntity(request.templateKey());
+            certificate.setTemplateKey(template.getTemplateKey());
+            certificate.setTemplateImageUrl(template.getTemplateImageUrl());
+            certificate.setCanvasWidth(template.getCanvasWidth());
+            certificate.setCanvasHeight(template.getCanvasHeight());
+            certificate.setCertificateTitleX(template.getCertificateTitleX());
+            certificate.setCertificateTitleY(template.getCertificateTitleY());
+            certificate.setCertificateTitleFontSize(template.getCertificateTitleFontSize());
+            certificate.setAwardedToX(template.getAwardedToX());
+            certificate.setAwardedToY(template.getAwardedToY());
+            certificate.setAwardedToFontSize(template.getAwardedToFontSize());
+            certificate.setRecipientNameX(template.getRecipientNameX());
+            certificate.setRecipientNameY(template.getRecipientNameY());
+            certificate.setRecipientRuleX(template.getRecipientRuleX());
+            certificate.setRecipientRuleY(template.getRecipientRuleY());
+            certificate.setRecipientRuleWidth(template.getRecipientRuleWidth());
+            certificate.setCompletionTextX(template.getCompletionTextX());
+            certificate.setCompletionTextY(template.getCompletionTextY());
+            certificate.setCompletionTextFontSize(template.getCompletionTextFontSize());
+            certificate.setIssueDateX(template.getIssueDateX());
+            certificate.setIssueDateY(template.getIssueDateY());
+            certificate.setCourseNameX(template.getCourseNameX());
+            certificate.setCourseNameY(template.getCourseNameY());
+            certificate.setFontFamily(template.getFontFamily());
+            certificate.setRecipientFontSize(template.getRecipientFontSize());
+            certificate.setIssueDateFontSize(template.getIssueDateFontSize());
+            certificate.setCourseFontSize(template.getCourseFontSize());
+            certificate.setFontColor(template.getFontColor());
+            certificate.setTextAlign(template.getTextAlign());
+        }
+
+        if (request.recipientName() != null && !request.recipientName().isBlank()) {
+            certificate.setRecipientName(request.recipientName().trim());
+        }
+        if (request.courseName() != null && !request.courseName().isBlank()) {
+            certificate.setCourseName(request.courseName().trim());
+        }
+        if (request.issueDate() != null) {
+            certificate.setIssueDate(request.issueDate());
+        }
+
+        Certificate saved = certificateRepository.save(certificate);
+        return certificateMapper.toResponseDto(saved);
+    }
+
+    @Transactional
+    public void deleteCertificate(UUID id) {
+        Certificate certificate = certificateRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Certificate not found with ID: " + id));
+        certificateRepository.delete(certificate);
+    }
+
+    private CertificateTemplate getTemplateEntity(String templateKey) {
+        String normalizedKey = templateKey == null ? "" : templateKey.trim();
+        if (normalizedKey.isBlank()) {
+            throw new BadRequestException("Template key is required");
+        }
+
+        return certificateTemplateRepository.findByTemplateKey(normalizedKey)
+                .orElseThrow(() -> new NotFoundException("Certificate template not found with key: " + normalizedKey));
+    }
+
+    private CertificateTemplate resolveActiveTemplate() {
+        return certificateTemplateRepository.findFirstByActiveTrueOrderByUpdatedAtDesc()
+                .or(() -> certificateTemplateRepository.findFirstByOrderByUpdatedAtDesc())
+                .orElseThrow(() -> new NotFoundException("No certificate template is available"));
+    }
+
+    private String generateCertificateNumber(LocalDate issueDate) {
+        String prefix = "CERT-" + CERTIFICATE_NUMBER_DATE.format(issueDate);
+        String candidate;
+
+        do {
+            candidate = prefix + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        } while (certificateRepository.existsByCertificateNumber(candidate));
+
+        return candidate;
+    }
+}

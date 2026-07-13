@@ -6,6 +6,7 @@ import com.scorm.elevate.entity.module.Module;
 import com.scorm.elevate.entity.question.Question;
 import com.scorm.elevate.entity.quiz.Quiz;
 import com.scorm.elevate.entity.user.User;
+import com.scorm.elevate.enums.ContentVisibilityType;
 import com.scorm.elevate.enums.UserRole;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
@@ -81,6 +82,12 @@ public class CourseService {
 			Course course = courseMapper.toEntity(dto);
 			course.setTeacher(owner);
 			course.setThumbnail(dto.thumbnail());
+			if (course.getDifficulty() == null || course.getDifficulty().isBlank()) {
+				course.setDifficulty("Beginner");
+			}
+			if (course.getVisibility() == null) {
+				course.setVisibility(ContentVisibilityType.PRIVATE);
+			}
 			
 			boolean hasVideo = uploadVideo != null && !uploadVideo.isEmpty();
 			boolean hasQuiz  = uploadQuiz != null && !uploadQuiz.isEmpty();
@@ -274,6 +281,7 @@ public class CourseService {
 			if (dto.title()             != null) course.setTitle(dto.title());
 			if (dto.description()       != null) course.setDescription(dto.description());
 			if (dto.category()          != null) course.setCategory(dto.category());
+			if (dto.difficulty()        != null) course.setDifficulty(dto.difficulty());
 			if (dto.language()          != null) course.setLanguage(dto.language());
 			if (dto.estimatedDuration() != null) course.setEstimatedDuration(dto.estimatedDuration());
 			if (dto.thumbnail()         != null) course.setThumbnail(dto.thumbnail());
@@ -281,6 +289,7 @@ public class CourseService {
 			if (dto.requiredLessons()   != null) course.setRequiredLessons(dto.requiredLessons());
 			if (dto.dueDate()           != null) course.setDueDate(dto.dueDate());
 			if (dto.completionRule()    != null) course.setCompletionRule(dto.completionRule());
+			if (dto.visibility()        != null) course.setVisibility(dto.visibility());
 			
 			boolean hasVideo = dto.uploadVideo() != null && !dto.uploadVideo().isEmpty();
 			boolean hasQuiz  = dto.uploadQuiz()  != null && !dto.uploadQuiz().isEmpty();
@@ -426,7 +435,7 @@ public class CourseService {
 			Pageable pageable = PageRequest.of(req.page(), req.size(), sort);
 			
 			Page<Course> page = courseRepository.findAll(
-					CourseSpecification.withFilters(req.keyword(), req.category(), req.language()),
+					CourseSpecification.withFilters(req.keyword(), req.category(), req.language(), req.visibility()),
 					pageable
 			);
 			

@@ -239,6 +239,7 @@ public class SecurityConfig {
 							                                 // ─── Feedback Management Endpoints ─────────────────────────────────────────────
 							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/feedback")
 							                                 .hasAnyRole("ADMIN", "STUDENT")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/learner/certificates").hasRole("STUDENT")
 							                                 
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/feedback")
 							                                 .hasAnyRole("ADMIN", "STUDENT")
@@ -257,6 +258,8 @@ public class SecurityConfig {
 							                                 
 							                                 // ─── AI Chat Endpoints ────────────────────────────────────────────────────
 							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/chat").hasRole("STUDENT")
+							                                 .requestMatchers("/api/" + apiVersion + "/ai/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers("/api/" + apiVersion + "/ai/learner/**").hasRole("STUDENT")
 							                                 
 							                                 .requestMatchers("/ws/chat/**").permitAll()
 															 

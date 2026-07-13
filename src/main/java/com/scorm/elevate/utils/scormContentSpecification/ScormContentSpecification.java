@@ -3,6 +3,7 @@ package com.scorm.elevate.utils.scormContentSpecification;
 import com.scorm.elevate.entity.scormContent.ScormContent;
 import com.scorm.elevate.enums.CategoryType;
 import com.scorm.elevate.enums.DifficultyType;
+import com.scorm.elevate.enums.ContentVisibilityType;
 import com.scorm.elevate.enums.LanguageType;
 import com.scorm.elevate.enums.ScormStatus;
 import jakarta.persistence.criteria.Predicate;
@@ -18,6 +19,7 @@ public class ScormContentSpecification {
 				CategoryType category,
 				DifficultyType difficulty,
 				LanguageType language,
+				ContentVisibilityType visibility,
 				ScormStatus status
 		) {
 			return (root, query, cb) -> {
@@ -37,6 +39,7 @@ public class ScormContentSpecification {
 				if (category   != null) predicates.add(cb.equal(root.get("category"),   category));
 				if (difficulty != null) predicates.add(cb.equal(root.get("difficulty"), difficulty));
 				if (language   != null) predicates.add(cb.equal(root.get("language"),   language));
+				if (visibility != null) predicates.add(cb.equal(root.get("visibility"), visibility));
 				if (status     != null) predicates.add(cb.equal(root.get("status"),     status));
 				
 				return cb.and(predicates.toArray(new Predicate[0]));

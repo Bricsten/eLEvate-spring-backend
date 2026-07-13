@@ -27,6 +27,7 @@ public record CreateScormContentResponseDto(
 		LanguageType language,
 		String keywords,
 		String thumbnail,
+		ContentVisibilityType visibility,
 		ScormStatus status,
 		Instant createdAt,
 		Instant updatedAt
