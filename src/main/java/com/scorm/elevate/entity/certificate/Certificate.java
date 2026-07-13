@@ -41,6 +41,15 @@ public class Certificate {
     @Column(name = "course_name", nullable = false)
     private String courseName;
 
+    @Column(name = "learner_id")
+    private UUID learnerId;
+
+    @Column(name = "source_type")
+    private String sourceType;
+
+    @Column(name = "source_id")
+    private UUID sourceId;
+
     @Column(name = "issue_date", nullable = false)
     private LocalDate issueDate;
 

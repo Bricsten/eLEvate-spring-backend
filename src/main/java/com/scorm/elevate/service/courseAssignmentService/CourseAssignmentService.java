@@ -254,7 +254,14 @@ public class CourseAssignmentService {
 				: LocalDate.now();
 
 		// Idempotent: the certificate service returns the existing certificate if one already exists.
-		certificateService.issueCertificateForCompletion(recipientName, course.getTitle(), issueDate);
+		certificateService.issueCertificateForCompletion(
+				recipientName,
+				course.getTitle(),
+				issueDate,
+				learner.getId(),
+				"COURSE_ASSIGNMENT",
+				assignment.getId()
+		);
 		log.info("Certificate issued or already existed for learner '{}' and course '{}'", recipientName, course.getTitle());
 	}
 }

@@ -8,12 +8,14 @@ import com.scorm.elevate.dtos.certificate.UpdateCertificateTemplateRequestDto;
 import com.scorm.elevate.entity.certificate.Certificate;
 import com.scorm.elevate.entity.certificate.CertificateTemplate;
 import com.scorm.elevate.entity.profile.Profile;
+import com.scorm.elevate.entity.user.User;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.mappers.certificateMapper.CertificateMapper;
 import com.scorm.elevate.repository.certificateRepository.CertificateRepository;
 import com.scorm.elevate.repository.certificateRepository.CertificateTemplateRepository;
 import com.scorm.elevate.repository.profileRepository.ProfileRepository;
+import com.scorm.elevate.repository.userRepository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -37,6 +39,7 @@ public class CertificateService {
     private final CertificateRepository certificateRepository;
     private final CertificateTemplateRepository certificateTemplateRepository;
     private final ProfileRepository profileRepository;
+    private final UserRepository userRepository;
     private final CertificateMapper certificateMapper;
 
     @Transactional(readOnly = true)
@@ -108,7 +111,20 @@ public class CertificateService {
             return List.of();
         }
 
-        Optional<Profile> profile = profileRepository.findByEmail(authentication.getName().trim());
+        String email = authentication.getName().trim();
+        Optional<User> learner = userRepository.findByEmail(email);
+        if (learner.isPresent()) {
+            List<CertificateResponseDto> learnerCertificates = certificateRepository
+                    .findAllByLearnerIdOrderByCreatedAtDesc(learner.get().getId())
+                    .stream()
+                    .map(certificateMapper::toResponseDto)
+                    .toList();
+            if (!learnerCertificates.isEmpty()) {
+                return learnerCertificates;
+            }
+        }
+
+        Optional<Profile> profile = profileRepository.findByEmail(email);
         if (profile.isEmpty()) {
             return List.of();
         }
@@ -177,15 +193,37 @@ public class CertificateService {
 
     @Transactional
     public CertificateResponseDto issueCertificateForCompletion(String recipientName, String courseName, LocalDate issueDate) {
+        return issueCertificateForCompletion(recipientName, courseName, issueDate, null, null, null);
+    }
+
+    @Transactional
+    public CertificateResponseDto issueCertificateForCompletion(
+            String recipientName,
+            String courseName,
+            LocalDate issueDate,
+            UUID learnerId,
+            String sourceType,
+            UUID sourceId
+    ) {
         String normalizedRecipient = Optional.ofNullable(recipientName).map(String::trim).orElse("");
         String normalizedCourse = Optional.ofNullable(courseName).map(String::trim).orElse("");
         LocalDate normalizedIssueDate = issueDate != null ? issueDate : LocalDate.now();
+        String normalizedSourceType = Optional.ofNullable(sourceType).map(String::trim).filter(value -> !value.isBlank())
+                .map(String::toUpperCase)
+                .orElse("");
 
         if (normalizedRecipient.isBlank()) {
             throw new BadRequestException("Recipient name is required");
         }
         if (normalizedCourse.isBlank()) {
             throw new BadRequestException("Course name is required");
+        }
+
+        if (!normalizedSourceType.isBlank() && sourceId != null) {
+            Optional<Certificate> existingCertificate = certificateRepository.findFirstBySourceTypeAndSourceId(normalizedSourceType, sourceId);
+            if (existingCertificate.isPresent()) {
+                return certificateMapper.toResponseDto(existingCertificate.get());
+            }
         }
 
         Optional<Certificate> existingCertificate = certificateRepository
@@ -203,6 +241,9 @@ public class CertificateService {
                 .certificateNumber(generateCertificateNumber(normalizedIssueDate))
                 .recipientName(normalizedRecipient)
                 .courseName(normalizedCourse)
+                .learnerId(learnerId)
+                .sourceType(normalizedSourceType.isBlank() ? null : normalizedSourceType)
+                .sourceId(sourceId)
                 .issueDate(normalizedIssueDate)
                 .templateKey(template.getTemplateKey())
                 .templateImageUrl(template.getTemplateImageUrl())
@@ -235,7 +276,13 @@ public class CertificateService {
                 .build();
 
         Certificate saved = certificateRepository.save(certificate);
-        log.info("Issued certificate {} for recipient '{}' and course '{}'", saved.getCertificateNumber(), normalizedRecipient, normalizedCourse);
+        log.info(
+                "Issued certificate {} for recipient '{}' and course '{}'{}",
+                saved.getCertificateNumber(),
+                normalizedRecipient,
+                normalizedCourse,
+                normalizedSourceType.isBlank() || sourceId == null ? "" : " from " + normalizedSourceType + " " + sourceId
+        );
         return certificateMapper.toResponseDto(saved);
     }
 

@@ -76,7 +76,14 @@ public class CertificateCompletionBackfillService {
 					: LocalDate.now();
 
 			try {
-				certificateService.issueCertificateForCompletion(recipientName, course.getTitle(), issueDate);
+				certificateService.issueCertificateForCompletion(
+						recipientName,
+						course.getTitle(),
+						issueDate,
+						learner.getId(),
+						"COURSE_ASSIGNMENT",
+						assignment.getId()
+				);
 				issued++;
 			} catch (Exception error) {
 				log.warn("Failed to backfill native course certificate for learner '{}' and course '{}': {}",
@@ -114,7 +121,14 @@ public class CertificateCompletionBackfillService {
 					: LocalDate.now();
 
 			try {
-				certificateService.issueCertificateForCompletion(recipientName, content.getTitle(), issueDate);
+				certificateService.issueCertificateForCompletion(
+						recipientName,
+						content.getTitle(),
+						issueDate,
+						learner.getId(),
+						"SCORM_SESSION",
+						session.getId()
+				);
 				issued++;
 			} catch (Exception error) {
 				log.warn("Failed to backfill SCORM certificate for learner '{}' and content '{}': {}",

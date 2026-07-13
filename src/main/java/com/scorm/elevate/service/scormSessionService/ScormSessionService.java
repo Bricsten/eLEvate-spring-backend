@@ -337,7 +337,14 @@ public class ScormSessionService {
 				? session.getCompletedAt().atZone(ZoneId.systemDefault()).toLocalDate()
 				: LocalDate.now();
 
-		certificateService.issueCertificateForCompletion(recipientName, content.getTitle(), issueDate);
+		certificateService.issueCertificateForCompletion(
+				recipientName,
+				content.getTitle(),
+				issueDate,
+				session.getLearnerId(),
+				"SCORM_SESSION",
+				session.getId()
+		);
 		log.info("SCORM certificate issued or already existed for learner '{}' and content '{}'", recipientName, content.getTitle());
 	}
 }

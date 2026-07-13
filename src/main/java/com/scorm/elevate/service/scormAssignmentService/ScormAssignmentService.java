@@ -333,7 +333,14 @@ public class ScormAssignmentService {
 				? assignment.getCompletedAt().atZone(ZoneId.systemDefault()).toLocalDate()
 				: LocalDate.now();
 
-		certificateService.issueCertificateForCompletion(recipientName, content.getTitle(), issueDate);
+		certificateService.issueCertificateForCompletion(
+				recipientName,
+				content.getTitle(),
+				issueDate,
+				learner.getId(),
+				"SCORM_ASSIGNMENT",
+				assignment.getId()
+		);
 		log.info("Certificate issued or already existed for learner '{}' and SCORM '{}'", recipientName, content.getTitle());
 	}
 }
