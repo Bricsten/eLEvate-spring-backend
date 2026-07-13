@@ -1,5 +1,5 @@
 package com.scorm.elevate.service.courseService;
-import com.scorm.elevate.config.cloudinaryConfig.CloudinaryConfig;
+import com.scorm.elevate.config.minioConfig.MinioConfig;
 import com.scorm.elevate.dtos.course.*;
 import com.scorm.elevate.entity.course.Course;
 import com.scorm.elevate.entity.module.Module;
@@ -42,7 +42,7 @@ public class CourseService {
 		private final ModuleMapper moduleMapper;
 		private final QuizMapper quizMapper;
 		private final QuestionMapper questionMapper;
-		private final CloudinaryConfig    cloudinaryConfig;
+		private final MinioConfig minioConfig;
 		private final LocalStorageService localStorageService;
 		private final Executor            fileUploadExecutor;
 		
@@ -53,7 +53,7 @@ public class CourseService {
 				ModuleMapper moduleMapper,
 				QuizMapper quizMapper,
 				QuestionMapper questionMapper,
-				CloudinaryConfig cloudinaryConfig,
+				MinioConfig minioConfig,
 				LocalStorageService localStorageService,
 				@Qualifier("fileUploadExecutor") Executor fileUploadExecutor
 		) {
@@ -63,7 +63,7 @@ public class CourseService {
 			this.moduleMapper        = moduleMapper;
 			this.quizMapper          = quizMapper;
 			this.questionMapper      = questionMapper;
-			this.cloudinaryConfig    = cloudinaryConfig;
+			this.minioConfig          = minioConfig;
 			this.localStorageService = localStorageService;
 			this.fileUploadExecutor  = fileUploadExecutor;
 		}
@@ -94,7 +94,7 @@ public class CourseService {
 			
 			if (hasVideo) {
 				CompletableFuture<String> cloudinaryVideoFuture = CompletableFuture.supplyAsync(
-						() -> cloudinaryConfig.uploadVideo(
+						() -> minioConfig.uploadVideo(
 								uploadVideo, "courses/videos", "video_" + UUID.randomUUID()
 						), fileUploadExecutor
 				);
@@ -112,7 +112,7 @@ public class CourseService {
 			
 			if (hasQuiz) {
 				CompletableFuture<String> cloudinaryQuizFuture = CompletableFuture.supplyAsync(
-						() -> cloudinaryConfig.uploadDocument(
+						() -> minioConfig.uploadDocument(
 								uploadQuiz, "courses/quizzes", "quiz_" + UUID.randomUUID()
 						), fileUploadExecutor
 				);
@@ -180,8 +180,8 @@ public class CourseService {
 			}
 
 			String url = isVideo
-					? cloudinaryConfig.uploadVideo(file, "courses/module-media/videos", "module_video")
-					: cloudinaryConfig.uploadDocument(file, "courses/module-media/documents", "module_document");
+					? minioConfig.uploadVideo(file, "courses/module-media/videos", "module_video")
+					: minioConfig.uploadDocument(file, "courses/module-media/documents", "module_document");
 
 			return new ModuleMediaUploadResponseDto(
 					url,
@@ -202,7 +202,7 @@ public class CourseService {
 				throw new BadRequestException("Course thumbnail must be an image");
 			}
 
-			String url = cloudinaryConfig.uploadImage(file, "courses/thumbnails", "course_thumbnail", "Course thumbnail");
+			String url = minioConfig.uploadImage(file, "courses/thumbnails", "course_thumbnail", "Course thumbnail");
 			return new CourseThumbnailUploadResponseDto(
 					url,
 					file.getOriginalFilename(),
@@ -301,10 +301,10 @@ public class CourseService {
 				
 				CompletableFuture<String> videoFuture = CompletableFuture.supplyAsync(
 						() -> {
-							cloudinaryConfig.deleteByUrl(oldVideoUrl);
+							minioConfig.deleteByUrl(oldVideoUrl);
 							localStorageService.delete(oldVideoUrl);
 							localStorageService.saveVideoOrAudio(dto.uploadVideo(), "courses/videos");
-							return cloudinaryConfig.uploadVideo(
+							return minioConfig.uploadVideo(
 									dto.uploadVideo(), "courses/videos", "video_" + id
 							);
 						}, fileUploadExecutor
@@ -312,10 +312,10 @@ public class CourseService {
 				
 				CompletableFuture<String> quizFuture = CompletableFuture.supplyAsync(
 						() -> {
-							cloudinaryConfig.deleteByUrl(oldQuizUrl);
+							minioConfig.deleteByUrl(oldQuizUrl);
 							localStorageService.delete(oldQuizUrl);
 							localStorageService.saveDocument(dto.uploadQuiz(), "courses/quizzes");
-							return cloudinaryConfig.uploadDocument(
+							return minioConfig.uploadDocument(
 									dto.uploadQuiz(), "courses/quizzes", "quiz_" + id
 							);
 						}, fileUploadExecutor
@@ -328,18 +328,18 @@ public class CourseService {
 			} else {
 				// Handle individually if only one file is being replaced
 				if (hasVideo) {
-					cloudinaryConfig.deleteByUrl(course.getUploadVideo());
+					minioConfig.deleteByUrl(course.getUploadVideo());
 					localStorageService.delete(course.getUploadVideo());
 					localStorageService.saveVideoOrAudio(dto.uploadVideo(), "courses/videos");
-					course.setUploadVideo(cloudinaryConfig.uploadVideo(
+					course.setUploadVideo(minioConfig.uploadVideo(
 							dto.uploadVideo(), "courses/videos", "video_" + id
 					));
 				}
 				if (hasQuiz) {
-					cloudinaryConfig.deleteByUrl(course.getUploadQuiz());
+					minioConfig.deleteByUrl(course.getUploadQuiz());
 					localStorageService.delete(course.getUploadQuiz());
 					localStorageService.saveDocument(dto.uploadQuiz(), "courses/quizzes");
-					course.setUploadQuiz(cloudinaryConfig.uploadDocument(
+					course.setUploadQuiz(minioConfig.uploadDocument(
 							dto.uploadQuiz(), "courses/quizzes", "quiz_" + id
 					));
 				}
@@ -366,14 +366,14 @@ public class CourseService {
 			
 			CompletableFuture<Void> deleteVideo = CompletableFuture.runAsync(
 					() -> {
-						cloudinaryConfig.deleteByUrl(videoCloudUrl);
+						minioConfig.deleteByUrl(videoCloudUrl);
 						localStorageService.delete(videoLocalPath);
 					}, fileUploadExecutor
 			);
 			
 			CompletableFuture<Void> deleteQuiz = CompletableFuture.runAsync(
 					() -> {
-						cloudinaryConfig.deleteByUrl(quizCloudUrl);
+						minioConfig.deleteByUrl(quizCloudUrl);
 						localStorageService.delete(quizLocalPath);
 					}, fileUploadExecutor
 			);
@@ -397,7 +397,7 @@ public class CourseService {
 					String videoUrl = course.getUploadVideo();
 					CompletableFuture.allOf(
 							CompletableFuture.runAsync(
-									() -> cloudinaryConfig.deleteByUrl(videoUrl), fileUploadExecutor),
+									() -> minioConfig.deleteByUrl(videoUrl), fileUploadExecutor),
 							CompletableFuture.runAsync(
 									() -> localStorageService.delete(videoUrl), fileUploadExecutor)
 					).join();
@@ -411,7 +411,7 @@ public class CourseService {
 					String quizUrl = course.getUploadQuiz();
 					CompletableFuture.allOf(
 							CompletableFuture.runAsync(
-									() -> cloudinaryConfig.deleteByUrl(quizUrl), fileUploadExecutor),
+									() -> minioConfig.deleteByUrl(quizUrl), fileUploadExecutor),
 							CompletableFuture.runAsync(
 									() -> localStorageService.delete(quizUrl), fileUploadExecutor)
 					).join();

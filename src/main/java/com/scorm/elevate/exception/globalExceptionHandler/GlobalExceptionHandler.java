@@ -241,9 +241,8 @@ public class GlobalExceptionHandler {
 		@ExceptionHandler(RuntimeException.class)
 		public ResponseEntity< Map <String, Object> > handleRuntimeException(
 				RuntimeException ex, HttpServletRequest request) {
-			
-			int status = ex.getMessage().contains("quota") ? 503 : 500;
-			
+			String message = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+			int status = message.toLowerCase().contains("quota") ? 503 : 500;
 			return ResponseEntity.status(status).body(Map.of(
 					"status",    status,
 					"error",     status == 503 ? "Service Unavailable" : "Internal Server Error",

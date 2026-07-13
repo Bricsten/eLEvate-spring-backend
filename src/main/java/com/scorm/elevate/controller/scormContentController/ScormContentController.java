@@ -380,6 +380,29 @@ public class ScormContentController {
 		}
 
 		@Operation(
+				summary = "Preview SCORM package in browser",
+				description = """
+				Returns a responsive, self-contained HTML page (no external dependencies)
+				that presents the package professionally in any browser — desktop, mobile,
+				or an embedded WebView — without requiring a download or an LMS.
+				"""
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "Rendered HTML preview"),
+				@ApiResponse(responseCode = "404", description = "SCORM package not found")
+		})
+		@GetMapping(value = "/{id}/preview", produces = MediaType.TEXT_HTML_VALUE)
+		public ResponseEntity<String> previewScormPackage(
+				@Parameter(description = "UUID of the SCORM package", required = true)
+				@PathVariable UUID id
+		) {
+			String html = scormContentService.previewScormPackage(id);
+			return ResponseEntity.ok()
+					.contentType(MediaType.TEXT_HTML)
+					.body(html);
+		}
+
+		@Operation(
 				summary = "Launch SCORM package",
 				description = """
 		                Returns a backend-generated HTML launch page for the SCORM package.
@@ -401,4 +424,28 @@ public class ScormContentController {
 					.header("X-Content-Type-Options", "nosniff")
 					.body(html);
 		}
+
+	@Operation(
+			summary = "Upload a SCORM package ZIP",
+			description = """
+                Uploads a raw SCORM ZIP package (HTML/CSS/JS/quizzes + imsmanifest.xml).
+                All metadata — title, description, SCORM version, launch file, and resource
+                list — is auto-derived from the manifest. Only .zip files are accepted;
+                anything else is rejected with 400.
+                """
+	)
+	@ApiResponses({
+			@ApiResponse(responseCode = "201", description = "SCORM package uploaded successfully"),
+			@ApiResponse(responseCode = "400", description = "Missing file, non-ZIP file, or invalid SCORM package", content = @Content)
+	})
+	@PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	public ResponseEntity<CustomSuccessResponseMessage<CreateScormContentResponseDto>> uploadScormPackage(
+			@Parameter(description = "SCORM package ZIP file", required = true)
+			@RequestPart("packageFile") MultipartFile packageFile
+	) {
+		CreateScormContentResponseDto response = scormContentService.uploadScormPackage(packageFile);
+		return ResponseEntity.status(HttpStatus.CREATED).body(
+				new CustomSuccessResponseMessage<>("SCORM package uploaded successfully", 201, response)
+		);
+	}
 }

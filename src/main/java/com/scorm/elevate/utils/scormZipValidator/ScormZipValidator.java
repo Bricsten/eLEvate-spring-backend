@@ -1,5 +1,4 @@
 package com.scorm.elevate.utils.scormZipValidator;
-
 import com.scorm.elevate.dtos.scormContent.ScormZipValidationResponseDto;
 import com.scorm.elevate.enums.ScormVersionType;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
@@ -10,7 +9,6 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
-
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayInputStream;
@@ -23,7 +21,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
-
 @Slf4j
 @Component
 public class ScormZipValidator {

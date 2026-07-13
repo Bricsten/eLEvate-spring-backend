@@ -1,5 +1,5 @@
 package com.scorm.elevate.service.scormContentService;
-import com.scorm.elevate.config.cloudinaryConfig.CloudinaryConfig;
+import com.scorm.elevate.config.minioConfig.MinioConfig;
 import com.scorm.elevate.dtos.scormContent.*;
 import com.scorm.elevate.dtos.scormSession.CreateScormSessionRequestDto;
 import com.scorm.elevate.dtos.scormSession.ScormSessionResponseDto;
@@ -8,15 +8,11 @@ import com.scorm.elevate.entity.scormManifest.ScormManifest;
 import com.scorm.elevate.entity.scormPackageVersion.ScormPackageVersion;
 import com.scorm.elevate.entity.scormPackageFile.ScormPackageFile;
 import com.scorm.elevate.entity.scormResource.ScormResource;
-import com.scorm.elevate.entity.scormAssignment.ScormAssignment;
-import com.scorm.elevate.entity.user.User;
 import com.scorm.elevate.enums.*;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
-import com.scorm.elevate.exception.forbiddenException.ForbiddenException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.mappers.scormContentMapper.ScormContentMapper;
 import com.scorm.elevate.repository.scormContentRepository.ScormContentRepository;
-import com.scorm.elevate.repository.scormAssignmentRepository.ScormAssignmentRepository;
 import com.scorm.elevate.repository.scormEnrollmentRepository.ScormEnrollmentRepository;
 import com.scorm.elevate.repository.scormManifestRepository.ScormManifestRepository;
 import com.scorm.elevate.repository.scormPackageVersionRepository.ScormPackageVersionRepository;
@@ -24,12 +20,13 @@ import com.scorm.elevate.repository.scormPackageFileRepository.ScormPackageFileR
 import com.scorm.elevate.repository.scormProgressRepository.ScormProgressRepository;
 import com.scorm.elevate.repository.scormSessionRepository.ScormSessionRepository;
 import com.scorm.elevate.repository.scormResourceRepository.ScormResourceRepository;
-import com.scorm.elevate.repository.userRepository.UserRepository;
 import com.scorm.elevate.service.scormDraftService.ScormDraftService;
 import com.scorm.elevate.service.scormSessionService.ScormSessionService;
 import com.scorm.elevate.utils.scormContentSpecification.ScormContentSpecification;
 import com.scorm.elevate.utils.scormManifestParser.ScormManifestParser;
 import com.scorm.elevate.utils.scormPackageBuilder.ScormPackageBuilder;
+import com.scorm.elevate.utils.scormViewPageBuilder.ScormViewerPageBuilder;
+import com.scorm.elevate.utils.scormZipInjector.ScormZipInjector;
 import com.scorm.elevate.utils.scormZipValidator.ScormZipValidator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -37,100 +34,100 @@ import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
-
 @Service
 @Slf4j
 public class ScormContentService {
 
 	private final ScormContentRepository scormContentRepository;
 	private final ScormContentMapper scormContentMapper;
-	private final CloudinaryConfig cloudinaryConfig;
+	private final MinioConfig minioConfig;
 	private final ScormManifestRepository scormManifestRepository;
 	private final ScormResourceRepository scormResourceRepository;
 	private final ScormPackageVersionRepository scormPackageVersionRepository;
 	private final ScormPackageFileRepository scormPackageFileRepository;
 	private final ScormSessionRepository scormSessionRepository;
 	private final ScormEnrollmentRepository scormEnrollmentRepository;
-	private final ScormAssignmentRepository scormAssignmentRepository;
 	private final ScormProgressRepository scormProgressRepository;
-	private final UserRepository userRepository;
 	private final ScormSessionService scormSessionService;
 	private final ScormDraftService scormDraftService;
 	private final Executor fileUploadExecutor;
 	private final ScormPackageBuilder scormPackageBuilder;
 	private final ScormZipValidator scormZipValidator;
 	private final ScormManifestParser scormManifestParser;
-		
-		public ScormContentService(
+	private final ScormViewerPageBuilder scormViewerPageBuilder;
+	private final ScormZipInjector scormZipInjector;
+
+	public ScormContentService(
 				ScormContentRepository scormContentRepository,
 				ScormContentMapper scormContentMapper,
-				CloudinaryConfig cloudinaryConfig,
+				MinioConfig minioConfig,
 				ScormManifestRepository scormManifestRepository,
 				ScormResourceRepository scormResourceRepository,
 				ScormPackageVersionRepository scormPackageVersionRepository,
 				ScormPackageFileRepository scormPackageFileRepository,
 				ScormSessionRepository scormSessionRepository,
 				ScormEnrollmentRepository scormEnrollmentRepository,
-				ScormAssignmentRepository scormAssignmentRepository,
 				ScormProgressRepository scormProgressRepository,
-				UserRepository userRepository,
 				ScormPackageBuilder scormPackageBuilder,
 				ScormZipValidator scormZipValidator,
 				ScormManifestParser scormManifestParser,
 				ScormSessionService scormSessionService,
 				ScormDraftService scormDraftService,
+				ScormViewerPageBuilder scormViewerPageBuilder,
+				ScormZipInjector scormZipInjector,
 				@Qualifier("fileUploadExecutor") Executor fileUploadExecutor
 		) {
 			this.scormContentRepository = scormContentRepository;
 			this.scormContentMapper     = scormContentMapper;
-			this.cloudinaryConfig       = cloudinaryConfig;
+			this.minioConfig             = minioConfig;
 			this.scormManifestRepository = scormManifestRepository;
 			this.scormResourceRepository = scormResourceRepository;
 			this.scormPackageVersionRepository = scormPackageVersionRepository;
 			this.scormPackageFileRepository = scormPackageFileRepository;
 			this.scormSessionRepository = scormSessionRepository;
 			this.scormEnrollmentRepository = scormEnrollmentRepository;
-			this.scormAssignmentRepository = scormAssignmentRepository;
 			this.scormProgressRepository = scormProgressRepository;
-			this.userRepository = userRepository;
 			this.scormSessionService = scormSessionService;
 			this.scormPackageBuilder    = scormPackageBuilder;
 			this.scormZipValidator      = scormZipValidator;
 			this.scormManifestParser    = scormManifestParser;
 			this.fileUploadExecutor     = fileUploadExecutor;
 			this.scormDraftService      = scormDraftService;
-		}
-		
+			this.scormViewerPageBuilder = scormViewerPageBuilder;   // NEW
+			this.scormZipInjector       = scormZipInjector;
+	}
+
 		@Transactional
 		public CreateScormContentResponseDto createScormPackage(
 				CreateScormContentRequestDto requestDto
 		) {
 			log.info("Creating SCORM package: {}", requestDto.title());
-			
+
 			CompletableFuture<String> thumbnailFuture = CompletableFuture.supplyAsync(
-					() -> cloudinaryConfig.uploadImage(
+					() -> minioConfig.uploadImage(
 							requestDto.thumbnail(),
 							"scorm-content/thumbnails",
 							"scorm_thumb",
 							"Thumbnail"
 					), fileUploadExecutor
 			);
-			
+
 			CompletableFuture<String> packageFuture = CompletableFuture.supplyAsync(
 					() -> uploadPackageFile(requestDto.uploadPackages(), UUID.randomUUID()),
 					fileUploadExecutor
 			);
-			
+
 			joinAndUnwrap(thumbnailFuture, packageFuture);
-			
+
 			ScormContent entity = scormContentMapper.toEntity(requestDto);
 			entity.setThumbnail(thumbnailFuture.join());
 			entity.setUploadPackages(packageFuture.join());
@@ -141,14 +138,14 @@ public class ScormContentService {
 				entity.setVisibility(ContentVisibilityType.PRIVATE);
 			}
 			ScormManifestMetadataDto manifest = applyManifestMetadataIfZip(entity, requestDto.uploadPackages());
-			
+
 			ScormContent saved = scormContentRepository.save(entity);
 			persistScormStructure(saved, manifest, thumbnailFuture.join(), packageFuture.join(), requestDto.uploadPackages(), "CREATE", null);
 			log.info("SCORM package created with id: {}", saved.getId());
-			
+
 			return scormContentMapper.toDto(saved);
 		}
-		
+
 		@Transactional(readOnly = true)
 		public List<CreateScormContentResponseDto> getAllScormPackages() {
 			log.info("Fetching all SCORM packages");
@@ -157,7 +154,7 @@ public class ScormContentService {
 					       .map(scormContentMapper::toDto)
 					       .toList();
 		}
-		
+
 	@Transactional(readOnly = true)
 	public CreateScormContentResponseDto getScormPackageById(UUID id) {
 		log.info("Fetching SCORM package with id: {}", id);
@@ -241,7 +238,7 @@ public class ScormContentService {
 				))
 				.toList();
 	}
-		
+
 		@Transactional
 		public CreateScormContentResponseDto updateScormPackage(
 				UUID id,
@@ -249,18 +246,18 @@ public class ScormContentService {
 		) {
 			log.info("Updating SCORM package with id: {}", id);
 			ScormContent entity = findOrThrow(id);
-			
+
 			boolean hasThumbnail = requestDto.thumbnail() != null && !requestDto.thumbnail().isEmpty();
 			boolean hasPackage   = requestDto.uploadPackages() != null && !requestDto.uploadPackages().isEmpty();
-			
+
 			if (hasThumbnail && hasPackage) {
 				String oldThumbnail = entity.getThumbnail();
 				String oldPackage   = entity.getUploadPackages();
-				
+
 				CompletableFuture<String> thumbnailFuture = CompletableFuture.supplyAsync(
 						() -> {
-							cloudinaryConfig.deleteByUrl(oldThumbnail);
-							return cloudinaryConfig.uploadImage(
+							minioConfig.deleteByUrl(oldThumbnail);
+							return minioConfig.uploadImage(
 									requestDto.thumbnail(),
 									"scorm-content/thumbnails",
 									"scorm_thumb",
@@ -268,22 +265,22 @@ public class ScormContentService {
 							);
 						}, fileUploadExecutor
 				);
-				
+
 				CompletableFuture<String> packageFuture = CompletableFuture.supplyAsync(
 						() -> {
-							cloudinaryConfig.deleteByUrl(oldPackage);
+							minioConfig.deleteByUrl(oldPackage);
 							return uploadPackageFile(requestDto.uploadPackages(), id);
 						}, fileUploadExecutor
 				);
-				
+
 				joinAndUnwrap(thumbnailFuture, packageFuture);
 				entity.setThumbnail(thumbnailFuture.join());
 				entity.setUploadPackages(packageFuture.join());
-				
+
 			} else {
 				if (hasThumbnail) {
-					cloudinaryConfig.deleteByUrl(entity.getThumbnail());
-					entity.setThumbnail(cloudinaryConfig.uploadImage(
+					minioConfig.deleteByUrl(entity.getThumbnail());
+					entity.setThumbnail(minioConfig.uploadImage(
 							requestDto.thumbnail(),
 							"scorm-content/thumbnails",
 							"scorm_thumb",
@@ -291,11 +288,11 @@ public class ScormContentService {
 					));
 				}
 				if (hasPackage) {
-					cloudinaryConfig.deleteByUrl(entity.getUploadPackages());
+					minioConfig.deleteByUrl(entity.getUploadPackages());
 					entity.setUploadPackages(uploadPackageFile(requestDto.uploadPackages(), id));
 				}
 			}
-			
+
 			if (requestDto.title() != null)             entity.setTitle(requestDto.title());
 			if (requestDto.description() != null)       entity.setDescription(requestDto.description());
 			if (requestDto.packageVersion() != null)    entity.setPackageVersion(requestDto.packageVersion());
@@ -311,7 +308,7 @@ public class ScormContentService {
 			if (requestDto.visibility() != null)        entity.setVisibility(requestDto.visibility());
 			if (requestDto.status() != null)            entity.setStatus(requestDto.status());
 			ScormManifestMetadataDto manifest = hasPackage ? applyManifestMetadataIfZip(entity, requestDto.uploadPackages()) : null;
-			
+
 			ScormContent updated = scormContentRepository.save(entity);
 			if (hasPackage) {
 				persistScormStructure(updated, manifest, entity.getThumbnail(), entity.getUploadPackages(), requestDto.uploadPackages(), "UPDATE", null);
@@ -319,25 +316,25 @@ public class ScormContentService {
 				recordPackageSnapshot(updated, null, entity.getThumbnail(), entity.getUploadPackages(), null, "UPDATE", null);
 			}
 			log.info("SCORM package updated: {}", updated.getId());
-			
+
 			return scormContentMapper.toDto(updated);
 		}
-		
+
 		@Transactional
 		public void deleteScormPackage(UUID id) {
 			log.info("Deleting SCORM package with id: {}", id);
 			ScormContent entity = findOrThrow(id);
-			
+
 			String thumbnailUrl = entity.getThumbnail();
 			String packageUrl   = entity.getUploadPackages();
-			
+
 			CompletableFuture<Void> deleteThumbnail = CompletableFuture.runAsync(
-					() -> cloudinaryConfig.deleteByUrl(thumbnailUrl), fileUploadExecutor
+					() -> minioConfig.deleteByUrl(thumbnailUrl), fileUploadExecutor
 			);
 			CompletableFuture<Void> deletePackage = CompletableFuture.runAsync(
-					() -> cloudinaryConfig.deleteByUrl(packageUrl), fileUploadExecutor
+					() -> minioConfig.deleteByUrl(packageUrl), fileUploadExecutor
 			);
-			
+
 			CompletableFuture.allOf(deleteThumbnail, deletePackage).join();
 			List<UUID> sessionIds = scormSessionRepository.findByScormContentId(id)
 					.stream()
@@ -352,7 +349,7 @@ public class ScormContentService {
 			scormResourceRepository.deleteByScormContentId(id);
 			scormPackageVersionRepository.deleteByScormContentId(id);
 			scormPackageFileRepository.deleteByScormContentId(id);
-			
+
 			scormContentRepository.delete(entity);
 			log.info("SCORM package deleted: {}", id);
 		}
@@ -362,13 +359,13 @@ public class ScormContentService {
 				ScormContentFilterDto filterDto
 		) {
 			log.info("Searching SCORM packages with filters: {}", filterDto);
-			
+
 			Sort sort = filterDto.sortDirection().equalsIgnoreCase("ASC")
 					            ? Sort.by(filterDto.sortBy()).ascending()
 					            : Sort.by(filterDto.sortBy()).descending();
-			
+
 			Pageable pageable = PageRequest.of(filterDto.page(), filterDto.size(), sort);
-			
+
 			Specification <ScormContent> spec = ScormContentSpecification.withFilters(
 					filterDto.keyword(),
 					filterDto.category(),
@@ -377,14 +374,14 @@ public class ScormContentService {
 					filterDto.visibility(),
 					filterDto.status()
 			);
-			
+
 			Page<ScormContent> page = scormContentRepository.findAll(spec, pageable);
-			
+
 			List<CreateScormContentResponseDto> content = page.getContent()
 					                                              .stream()
 					                                              .map(scormContentMapper::toDto)
 					                                              .toList();
-			
+
 			return new PagedResponseDto<>(
 					content,
 					page.getNumber(),
@@ -402,16 +399,16 @@ public class ScormContentService {
 			List<MultipartFile> packages   = requestDto.uploadPackages();
 			List<MultipartFile> thumbnails = requestDto.thumbnails();
 			int count = packages.size();
-			
+
 			log.info("Bulk creating {} SCORM packages", count);
-			
+
 			if (count == 0) {
 				throw new BadRequestException("At least one SCORM package is required for bulk upload");
 			}
 			if (count > 20) {
 				throw new BadRequestException("Bulk upload limit exceeded. Maximum 20 packages allowed per request");
 			}
-			
+
 			if (thumbnails.size() != count    ||
 					    requestDto.titles().size() != count ||
 					    requestDto.authorNames().size() != count) {
@@ -419,7 +416,7 @@ public class ScormContentService {
 						"All lists must have the same number of items. Got " + count + " packages."
 				);
 			}
-			
+
 			List<CreateScormContentRequestDto> requestDtos = new ArrayList <> ();
 			for (int i = 0; i < count; i++) {
 				requestDtos.add(new CreateScormContentRequestDto(
@@ -441,13 +438,13 @@ public class ScormContentService {
 						null
 				));
 			}
-			
+
 			List<CompletableFuture<CreateScormContentResponseDto>> futures = requestDtos.stream()
 					                                                                 .map(dto -> CompletableFuture.supplyAsync(
 							                                                                 () -> processSingleBulkItem(dto), fileUploadExecutor
 					                                                                 ))
 					                                                                 .toList();
-			
+
 			List<CreateScormContentResponseDto> results = futures.stream()
 					                                              .map(future -> {
 						                                              try {
@@ -458,15 +455,15 @@ public class ScormContentService {
 						                                              }
 					                                              })
 					                                              .toList();
-			
+
 			log.info("Bulk upload completed. {} packages created successfully", results.size());
 			return results;
 		}
-		
+
 		@Transactional(readOnly = true)
 		public ScormContentCountDto countScormPackages() {
 			log.info("Counting SCORM packages");
-			
+
 			CompletableFuture<Long> totalFuture     = CompletableFuture.supplyAsync(
 					scormContentRepository::count, fileUploadExecutor);
 			CompletableFuture<Long> draftFuture     = CompletableFuture.supplyAsync(
@@ -475,32 +472,93 @@ public class ScormContentService {
 					() -> scormContentRepository.countByStatus(ScormStatus.PUBLISHED), fileUploadExecutor);
 			CompletableFuture<Long> archivedFuture  = CompletableFuture.supplyAsync(
 					() -> scormContentRepository.countByStatus(ScormStatus.ARCHIVED), fileUploadExecutor);
-			
+
 			CompletableFuture.allOf(totalFuture, draftFuture, publishedFuture, archivedFuture).join();
-			
+
 			long total     = totalFuture.join();
 			long draft     = draftFuture.join();
 			long published = publishedFuture.join();
 			long archived  = archivedFuture.join();
-			
+
 			log.info("SCORM package counts — total: {}, draft: {}, published: {}, archived: {}",
 					total, draft, published, archived);
-			
+
 			return new ScormContentCountDto(total, draft, published, archived);
 		}
-		
+
+	@Transactional
+	public CreateScormContentResponseDto uploadScormPackage(MultipartFile packageFile) {
+		log.info("Uploading SCORM package: {}", packageFile != null ? packageFile.getOriginalFilename() : "null");
+
+		ensureZipFile(packageFile);
+
+		ScormZipValidationResponseDto validation = scormZipValidator.validate(packageFile);
+		if (!validation.valid()) {
+			throw new BadRequestException("Invalid SCORM package: " + String.join("; ", validation.errors()));
+		}
+
+		ScormManifestMetadataDto manifest = scormManifestParser.parse(packageFile);
+
+		String packageUrl = minioConfig.uploadArchive(
+				packageFile, "scorm-content/packages/scorm-zips", "scorm_zip_" + UUID.randomUUID()
+		);
+		String thumbnailUrl = resolveThumbnailUrl(null, manifest.title());
+
+		ScormContent entity = new ScormContent();
+		entity.setSourceType("UPLOAD");
+		entity.setTitle(resolveText(null, manifest.title(), fallbackFileName(packageFile), "Untitled SCORM Package"));
+		entity.setDescription(resolveText(null, manifest.description(), null, "SCORM package uploaded from ZIP"));
+		entity.setPackageVersion(1);
+		entity.setScormVersion(manifest.scormVersion());
+		entity.setCategory(CategoryType.OTHERS);
+		entity.setDifficulty(DifficultyType.BEGINNER);
+		entity.setEstimatedDuration(30L);
+		entity.setTags(resolveText(null, manifest.launchFile(), null, "scorm,uploaded"));
+		entity.setUploadPackages(packageUrl);
+		entity.setManifestIdentifier(manifest.identifier());
+		entity.setLaunchFile(manifest.launchFile());
+		entity.setResourceCount(manifest.resourceCount());
+		entity.setAuthorName("Unknown Author");
+		entity.setOrganization("Unknown Organization");
+		entity.setLanguage(LanguageType.ENGLISH);
+		entity.setKeywords(resolveText(null, manifest.identifier(), null, "scorm"));
+		entity.setThumbnail(thumbnailUrl);
+		entity.setStatus(ScormStatus.DRAFT);
+
+		ScormContent saved = scormContentRepository.save(entity);
+		persistScormStructure(saved, manifest, thumbnailUrl, packageUrl, packageFile, "UPLOAD", "Uploaded SCORM ZIP package");
+		log.info("SCORM package uploaded with id: {}", saved.getId());
+
+		return scormContentMapper.toDto(saved);
+	}
+
+	private void ensureZipFile(MultipartFile file) {
+		if (file == null || file.isEmpty()) {
+			throw new BadRequestException("A SCORM package ZIP file is required");
+		}
+		String mimeType = file.getContentType() != null ? file.getContentType().toLowerCase() : "";
+		String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename().toLowerCase() : "";
+		boolean isZip = mimeType.contains("zip") || originalName.endsWith(".zip");
+		if (!isZip) {
+			throw new BadRequestException(
+					"Only ZIP files are accepted for SCORM package upload. Got: " +
+							(mimeType.isBlank() ? "unknown type" : mimeType)
+			);
+		}
+	}
+
 		private ScormContent findOrThrow(UUID id) {
 			return scormContentRepository.findById(id)
 					       .orElseThrow(() -> new NotFoundException(
 							       "SCORM package not found with id: " + id
 					       ));
 		}
-		
+
 		private CreateScormContentResponseDto processSingleBulkItem(CreateScormContentRequestDto dto) {
 			log.info("Processing bulk upload item: {}", dto.title());
-			
+
 			CompletableFuture<String> thumbnailFuture = CompletableFuture.supplyAsync(
-					() -> cloudinaryConfig.uploadImage(
+					() -> minioConfig.uploadImage(
 							dto.thumbnail(),
 							"scorm-content/thumbnails",
 							"scorm_thumb",
@@ -511,84 +569,123 @@ public class ScormContentService {
 					() -> uploadPackageFile(dto.uploadPackages(), UUID.randomUUID()),
 					fileUploadExecutor
 			);
-			
+
 			joinAndUnwrap(thumbnailFuture, packageFuture);
-			
+
 			ScormContent entity = scormContentMapper.toEntity(dto);
 			entity.setThumbnail(thumbnailFuture.join());
 			entity.setUploadPackages(packageFuture.join());
 			entity.setSourceType("AUTHORED");
 			entity.setStatus(ScormStatus.DRAFT);
 			ScormManifestMetadataDto manifest = applyManifestMetadataIfZip(entity, dto.uploadPackages());
-			
+
 			ScormContent saved = scormContentRepository.save(entity);
 			persistScormStructure(saved, manifest, thumbnailFuture.join(), packageFuture.join(), dto.uploadPackages(), "BULK", null);
 			log.info("Bulk item saved with id: {}", saved.getId());
-			
+
 			return scormContentMapper.toDto(saved);
 		}
-		
+
 	private String uploadPackageFile(MultipartFile file, UUID referenceId) {
 			if (file == null || file.isEmpty()) {
 				throw new BadRequestException("Package file cannot be empty");
 			}
-			
+
 			String mimeType = file.getContentType() != null
 					                  ? file.getContentType().toLowerCase()
 					                  : "";
 			String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename().toLowerCase() : "";
 			boolean isZip = mimeType.contains("zip") || originalName.endsWith(".zip");
-			
+
 			log.info("Uploading package file with MIME type: {}", mimeType);
-			
+
 			if (isZip) {
 				scormZipValidator.ensureValid(file);
-				return cloudinaryConfig.uploadArchive(
+				return minioConfig.uploadArchive(
 						file, "scorm-content/packages/scorm-zips", "scorm_zip_" + referenceId
 				);
 			}
-			if (CloudinaryConfig.ALLOWED_VIDEO_TYPES.contains(mimeType)) {
-				return cloudinaryConfig.uploadVideo(
+			if (MinioConfig.ALLOWED_VIDEO_TYPES.contains(mimeType)) {
+				return minioConfig.uploadVideo(
 						file, "scorm-content/packages/videos", "scorm_video_" + referenceId
 				);
 			}
-			if (CloudinaryConfig.ALLOWED_DOCUMENT_TYPES.contains(mimeType)) {
-				return cloudinaryConfig.uploadDocument(
+			if (MinioConfig.ALLOWED_DOCUMENT_TYPES.contains(mimeType)) {
+				return minioConfig.uploadDocument(
 						file, "scorm-content/packages/documents", "scorm_doc_" + referenceId
 				);
 			}
-			
+
 			List<String> audioTypes = List.of(
 					"audio/mpeg", "audio/mp3", "audio/wav",
 					"audio/ogg", "audio/aac", "audio/x-wav"
 			);
 			if (audioTypes.contains(mimeType)) {
-				return cloudinaryConfig.uploadDocument(
+				return minioConfig.uploadDocument(
 						file, "scorm-content/packages/audio", "scorm_audio_" + referenceId
 				);
 			}
-			
+
 			throw new BadRequestException(
 					"Unsupported file type: " + mimeType +
 							". Allowed: ZIP, PDF, Excel, Word, MP4, MPEG, MOV, WEBM, MP3, WAV, OGG, AAC"
 			);
 		}
+	public byte[] downloadScormPackage(UUID id) {
+		log.info("Building SCORM ZIP for package id: {}", id);
+		ScormContent content = findOrThrow(id);
 
-		public byte[] downloadScormPackage(UUID id) {
-			log.info("Building SCORM ZIP for package id: {}", id);
-			ScormContent content = findOrThrow(id);
-			ensureDownloadAllowed(id);
-			if ("AUTHORED".equalsIgnoreCase(content.getSourceType()) && content.getDraftId() != null) {
-				return scormDraftService.exportDraft(content.getDraftId());
-			}
-			return scormPackageBuilder.buildScormZip(content);
+		byte[] rawZip;
+		boolean isFullCourse;
+
+		if ("AUTHORED".equalsIgnoreCase(content.getSourceType()) && content.getDraftId() != null) {
+			rawZip = scormDraftService.exportDraft(content.getDraftId());
+			isFullCourse = true;
+		} else {
+			rawZip = scormPackageBuilder.buildScormZip(content);
+			isFullCourse = content.getLaunchFile() != null;
 		}
+
+		ScormManifestResponseDto manifest = tryGetManifest(id);
+
+		if (isFullCourse) {
+			String previewHtml = scormViewerPageBuilder.buildViewerHtml(
+					content, manifest, "./" + content.getLaunchFile(),
+					ScormViewerPageBuilder.ContentKind.SCORM_COURSE
+			);
+			return scormZipInjector.injectOrOverwrite(rawZip, Map.of("preview.html", previewHtml.getBytes(StandardCharsets.UTF_8)));
+		}
+		ScormViewerPageBuilder.ContentKind kind = resolveContentKind(content);
+		String assetFileName = resolveOriginalFileName(id, content);
+		String viewerHtml = scormViewerPageBuilder.buildViewerHtml(
+				content, null, "./" + assetFileName, kind
+		);
+
+		byte[] assetBytes = minioConfig.downloadBytes(content.getUploadPackages());
+
+		return scormZipInjector.wrapSingleFileAsZip(assetFileName, assetBytes, viewerHtml);
+	}
+
+	@Transactional(readOnly = true)
+	public String previewScormPackage(UUID id) {
+		ScormContent content = findOrThrow(id);
+		ScormManifestResponseDto manifest = tryGetManifest(id);
+
+		if (content.getLaunchFile() != null) {
+			return scormViewerPageBuilder.buildViewerHtml(
+					content, manifest, "/api/v1/scorm-content/" + id + "/launch",
+					ScormViewerPageBuilder.ContentKind.SCORM_COURSE
+			);
+		}
+
+		ScormViewerPageBuilder.ContentKind kind = resolveContentKind(content);
+		return scormViewerPageBuilder.buildViewerHtml(content, null, content.getUploadPackages(), kind);
+	}
 
 		@Transactional(readOnly = true)
 		public String launchScormPackage(UUID id) {
 			log.info("Building SCORM launch page for package id: {}", id);
 			ScormContent content = findOrThrow(id);
-			ensureLaunchAllowed(id);
 			ScormManifestResponseDto manifest = null;
 			com.scorm.elevate.dtos.scormDraft.ScormDraftResponseDto draft = null;
 			try {
@@ -610,7 +707,6 @@ public class ScormContentService {
 		@Transactional
 		public ScormLaunchContextResponseDto getLaunchContext(UUID scormContentId, ScormLaunchContextRequestDto requestDto) {
 			ScormContent content = findOrThrow(scormContentId);
-			ensureLaunchAllowed(scormContentId);
 			ScormManifestResponseDto manifest = null;
 			try {
 				manifest = getScormManifest(scormContentId);
@@ -878,7 +974,7 @@ public class ScormContentService {
 
 		private String resolveThumbnailUrl(MultipartFile thumbnail, String packageTitle) {
 			if (thumbnail != null && !thumbnail.isEmpty()) {
-				return cloudinaryConfig.uploadImage(
+				return minioConfig.uploadImage(
 						thumbnail,
 						"scorm-content/thumbnails",
 						"scorm_thumb",
@@ -889,7 +985,7 @@ public class ScormContentService {
 			String safeTitle = packageTitle != null && !packageTitle.isBlank() ? packageTitle : "SCORM Package";
 			return "https://placehold.co/1200x630/png?text=" + safeTitle.replace(" ", "+");
 		}
-		
+
 		private void joinAndUnwrap(CompletableFuture<?>... futures) {
 			try {
 				CompletableFuture.allOf(futures).join();
@@ -902,57 +998,35 @@ public class ScormContentService {
 			}
 		}
 
-		private void ensureLaunchAllowed(UUID scormContentId) {
-			String email = SecurityContextHolder.getContext().getAuthentication() != null
-					? SecurityContextHolder.getContext().getAuthentication().getName()
-					: null;
-			if (email == null || email.isBlank()) {
-				return;
-			}
-
-			User currentUser = userRepository.findByEmail(email)
-					.orElseThrow(() -> new NotFoundException("Authenticated user not found: " + email));
-
-			if (currentUser.getRole() == UserRole.ADMIN
-					|| currentUser.getRole() == UserRole.SUPER_ADMIN
-					|| currentUser.getRole() == UserRole.TEACHER) {
-				return;
-			}
-
-			boolean revoked = scormAssignmentRepository
-					.findByScormContentIdAndLearnerId(scormContentId, currentUser.getId())
-					.map(assignment -> Boolean.TRUE.equals(assignment.getAccessRevoked()))
-					.orElse(false);
-
-			if (revoked) {
-				throw new ForbiddenException("Access revoked. Please contact an administrator.");
-			}
+	private ScormManifestResponseDto tryGetManifest(UUID id) {
+		try {
+			return getScormManifest(id);
+		} catch (NotFoundException ex) {
+			return null;
 		}
+	}
 
-		private void ensureDownloadAllowed(UUID scormContentId) {
-			String email = SecurityContextHolder.getContext().getAuthentication() != null
-					? SecurityContextHolder.getContext().getAuthentication().getName()
-					: null;
-			if (email == null || email.isBlank()) {
-				throw new ForbiddenException("You are not allowed to download this SCORM package");
-			}
+	private ScormViewerPageBuilder.ContentKind resolveContentKind(ScormContent content) {
+		String url = content.getUploadPackages() != null ? content.getUploadPackages().toLowerCase() : "";
+		if (url.endsWith(".mp4") || url.endsWith(".webm") || url.endsWith(".mov")) return ScormViewerPageBuilder.ContentKind.VIDEO;
+		if (url.endsWith(".pdf")) return ScormViewerPageBuilder.ContentKind.PDF;
+		if (url.endsWith(".mp3") || url.endsWith(".wav") || url.endsWith(".ogg") || url.endsWith(".aac")) return ScormViewerPageBuilder.ContentKind.AUDIO;
+		if (url.endsWith(".doc") || url.endsWith(".docx") || url.endsWith(".xls") || url.endsWith(".xlsx")) return ScormViewerPageBuilder.ContentKind.DOCUMENT;
+		return ScormViewerPageBuilder.ContentKind.UNKNOWN;
+	}
 
-			User currentUser = userRepository.findByEmail(email)
-					.orElseThrow(() -> new NotFoundException("Authenticated user not found: " + email));
+	private String fileExtensionFromUrl(String url) {
+		if (url == null) return "";
+		String clean = url.split("\\?")[0];
+		int dot = clean.lastIndexOf('.');
+		return dot > 0 ? clean.substring(dot) : "";
+	}
 
-			if (currentUser.getRole() == UserRole.ADMIN
-					|| currentUser.getRole() == UserRole.SUPER_ADMIN
-					|| currentUser.getRole() == UserRole.TEACHER) {
-				return;
-			}
-
-			boolean allowed = scormAssignmentRepository
-					.findByScormContentIdAndLearnerId(scormContentId, currentUser.getId())
-					.map(assignment -> Boolean.TRUE.equals(assignment.getCanDownload()) && !Boolean.TRUE.equals(assignment.getAccessRevoked()))
-					.orElse(false);
-
-			if (!allowed) {
-				throw new ForbiddenException("You do not have permission to download this SCORM package");
-			}
-		}
+	private String resolveOriginalFileName(UUID id, ScormContent content) {
+		return scormPackageFileRepository.findByScormContentIdOrderByVersionNumberDesc(id)
+				.stream()
+				.findFirst()
+				.map(ScormPackageFile::getFileName)
+				.orElseGet(() -> "content" + fileExtensionFromUrl(content.getUploadPackages()));
+	}
 }

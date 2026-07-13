@@ -58,7 +58,6 @@ spring:
       show-sql: true
       open-in-view: false
 
-
     jdbc:
       batch_size: 25
       fetch_size: 50
@@ -86,7 +85,7 @@ spring:
     from-name: ${MAIL_FROM_NAME}
 
 server:
-  port: ${SERVER_PORT}
+  port: ${SERVER_PORT:8070}
   tomcat:
     max-swallow-size: 60MB
     max-http-form-post-size: 60MB
@@ -125,6 +124,13 @@ jwt:
   access-token-expiration-ms: ${JWT_ACCESS_TOKEN_EXPIRATION_MS}
   refresh-token-expiration-ms: ${JWT_REFRESH_TOKEN_EXPIRATION_MS}
   magic-link-expiration-ms: ${JWT_MAGIC_LINK_EXPIRATION_TOKEN_MS}
+
+minio:
+  endpoint: ${MINIO_ENDPOINT}
+  access-key: ${MINIO_ADMIN_USERNAME}
+  secret-key: ${MINIO_ADMIN_PASSWORD}
+  bucket-name: ${MINIO_BUCKET_NAME}
+  public-url: ${MINIO_PUBLIC_URL}
 
 stripe:
   api-key: ${STRIPE_API_KEY}

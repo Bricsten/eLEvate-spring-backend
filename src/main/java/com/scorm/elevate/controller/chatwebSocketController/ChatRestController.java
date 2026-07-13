@@ -11,7 +11,6 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/${api.version}/chat")
 @RequiredArgsConstructor
 public class ChatRestController {
-
 private final AiChatService aiChatService;
 
 @PostMapping

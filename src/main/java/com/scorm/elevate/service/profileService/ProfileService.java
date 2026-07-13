@@ -1,5 +1,5 @@
 package com.scorm.elevate.service.profileService;
-import com.scorm.elevate.config.cloudinaryConfig.CloudinaryConfig;
+import com.scorm.elevate.config.minioConfig.MinioConfig;
 import com.scorm.elevate.dtos.profile.*;
 import com.scorm.elevate.entity.profile.Profile;
 import com.scorm.elevate.enums.GenderType;
@@ -26,7 +26,7 @@ public class ProfileService {
 
 		private final ProfileRepository    profileRepository;
 		private final ProfileMapper        profileMapper;
-		private final CloudinaryConfig     cloudinaryConfig;
+		private final MinioConfig minioConfig;
 		
 		// ─── Student ─────────────────────────────────────────────────────────────────
 		
@@ -42,7 +42,7 @@ public class ProfileService {
 			Profile profile = profileMapper.toEntity(dto);
 			
 			if (image != null && !image.isEmpty()) {
-				String imageUrl = cloudinaryConfig.uploadProfilePicture(image, UUID.randomUUID());
+				String imageUrl = minioConfig.uploadProfilePicture(image, UUID.randomUUID());
 				profile.setImageURL(imageUrl);
 			}
 			
@@ -75,9 +75,9 @@ public class ProfileService {
 			
 			if (image != null && !image.isEmpty()) {
 				if (profile.getImageURL() != null) {
-					cloudinaryConfig.deleteByUrl(profile.getImageURL());
+					minioConfig.deleteByUrl(profile.getImageURL());
 				}
-				String imageUrl = cloudinaryConfig.uploadProfilePicture(image, id);
+				String imageUrl = minioConfig.uploadProfilePicture(image, id);
 				profile.setImageURL(imageUrl);
 			}
 			
@@ -91,7 +91,7 @@ public class ProfileService {
 			Profile profile = findProfileById(id);
 			
 			if (profile.getImageURL() != null) {
-				cloudinaryConfig.deleteByUrl(profile.getImageURL());
+				minioConfig.deleteByUrl(profile.getImageURL());
 			}
 			
 			profileRepository.delete(profile);
@@ -136,7 +136,7 @@ public class ProfileService {
 			Profile profile = profileMapper.toEntity(dto);
 			
 			if (image != null && !image.isEmpty()) {
-				String imageUrl = cloudinaryConfig.uploadProfilePicture(image, UUID.randomUUID());
+				String imageUrl = minioConfig.uploadProfilePicture(image, UUID.randomUUID());
 				profile.setImageURL(imageUrl);
 			}
 			
@@ -168,9 +168,9 @@ public class ProfileService {
 			
 			if (image != null && !image.isEmpty()) {
 				if (profile.getImageURL() != null) {
-					cloudinaryConfig.deleteByUrl(profile.getImageURL());
+					minioConfig.deleteByUrl(profile.getImageURL());
 				}
-				String imageUrl = cloudinaryConfig.uploadProfilePicture(image, id);
+				String imageUrl = minioConfig.uploadProfilePicture(image, id);
 				profile.setImageURL(imageUrl);
 			}
 			
@@ -184,7 +184,7 @@ public class ProfileService {
 			Profile profile = findProfileById(id);
 			
 			if (profile.getImageURL() != null) {
-				cloudinaryConfig.deleteByUrl(profile.getImageURL());
+				minioConfig.deleteByUrl(profile.getImageURL());
 			}
 			
 			profileRepository.delete(profile);
