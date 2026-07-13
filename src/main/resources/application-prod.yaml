@@ -40,7 +40,6 @@ spring:
       ddl-auto: update
       open-in-view: false
 
-
   flyway:
       baseline-on-migrate: false
       repair-on-migrate: false
@@ -103,89 +102,6 @@ firebase:
   private-key: ${FIREBASE_PRIVATE_KEY}
   client-email: ${FIREBASE_CLIENT_EMAIL}
   client-id: ${FIREBASE_CLIENT_ID}
-
-seed:
-  admin:
-    email: ${SEED_ADMIN_EMAIL}
-    password: ${SEED_ADMIN_PASSWORD}
-  super-admin:
-    email: ${SEED_SUPER_ADMIN_EMAIL}
-    password: ${SEED_SUPER_ADMIN_PASSWORD}
-  principal:
-    email: ${SEED_PRINCIPAL_EMAIL}
-    password: ${SEED_PRINCIPAL_PASSWORD}
-  vice-principal:
-    email: ${SEED_VICE_PRINCIPAL_EMAIL}
-    password: ${SEED_VICE_PRINCIPAL_PASSWORD}
-  school-director:
-    email: ${SEED_SCHOOL_DIRECTOR_EMAIL}
-    password: ${SEED_SCHOOL_DIRECTOR_PASSWORD}
-  secretary:
-    email: ${SEED_SECRETARY_EMAIL}
-    password: ${SEED_SECRETARY_PASSWORD}
-  receptionist:
-    email: ${SEED_RECEPTIONIST_EMAIL}
-    password: ${SEED_RECEPTIONIST_PASSWORD}
-  teacher:
-    email: ${SEED_TEACHER_EMAIL}
-    password: ${SEED_TEACHER_PASSWORD}
-  professor:
-    email: ${SEED_PROFESSOR_EMAIL}
-    password: ${SEED_PROFESSOR_PASSWORD}
-  head-of-department:
-    email: ${SEED_HEAD_OF_DEPARTMENT_EMAIL}
-    password: ${SEED_HEAD_OF_DEPARTMENT_PASSWORD}
-  class-teacher:
-    email: ${SEED_CLASS_TEACHER_EMAIL}
-    password: ${SEED_CLASS_TEACHER_PASSWORD}
-  substitute-teacher:
-    email: ${SEED_SUBSTITUTE_TEACHER_EMAIL}
-    password: ${SEED_SUBSTITUTE_TEACHER_PASSWORD}
-  teaching-assistant:
-    email: ${SEED_TEACHING_ASSISTANT_EMAIL}
-    password: ${SEED_TEACHING_ASSISTANT_PASSWORD}
-  tutor:
-    email: ${SEED_TUTOR_EMAIL}
-    password: ${SEED_TUTOR_PASSWORD}
-  counselor:
-    email: ${SEED_COUNSELOR_EMAIL}
-    password: ${SEED_COUNSELOR_PASSWORD}
-  librarian:
-    email: ${SEED_LIBRARIAN_EMAIL}
-    password: ${SEED_LIBRARIAN_PASSWORD}
-  accountant:
-    email: ${SEED_ACCOUNTANT_EMAIL}
-    password: ${SEED_ACCOUNTANT_PASSWORD}
-  cashier:
-    email: ${SEED_CASHIER_EMAIL}
-    password: ${SEED_CASHIER_PASSWORD}
-  it-staff:
-    email: ${SEED_IT_STAFF_EMAIL}
-    password: ${SEED_IT_STAFF_PASSWORD}
-  security:
-    email: ${SEED_SECURITY_EMAIL}
-    password: ${SEED_SECURITY_PASSWORD}
-  nurse:
-    email: ${SEED_NURSE_EMAIL}
-    password: ${SEED_NURSE_PASSWORD}
-  janitor:
-    email: ${SEED_JANITOR_EMAIL}
-    password: ${SEED_JANITOR_PASSWORD}
-  driver:
-    email: ${SEED_DRIVER_EMAIL}
-    password: ${SEED_DRIVER_PASSWORD}
-  canteen-staff:
-    email: ${SEED_CANTEEN_STAFF_EMAIL}
-    password: ${SEED_CANTEEN_STAFF_PASSWORD}
-  auditor:
-    email: ${SEED_AUDITOR_EMAIL}
-    password: ${SEED_AUDITOR_PASSWORD}
-  examiner:
-    email: ${SEED_EXAMINER_EMAIL}
-    password: ${SEED_EXAMINER_PASSWORD}
-  guest:
-    email: ${SEED_GUEST_EMAIL}
-    password: ${SEED_GUEST_PASSWORD}
 
 cloudinary:
   cloud-name: ${CLOUDINARY_CLOUD_NAME}

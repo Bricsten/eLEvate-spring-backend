@@ -1,5 +1,4 @@
 package com.scorm.elevate.service.aiChatService;
-
 import com.scorm.elevate.dtos.chat.ChatResponse;
 import com.scorm.elevate.dtos.chat.ChatTokenResponse;
 import lombok.RequiredArgsConstructor;

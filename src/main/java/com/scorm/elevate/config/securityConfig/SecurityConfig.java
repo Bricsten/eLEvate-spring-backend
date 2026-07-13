@@ -137,7 +137,7 @@ public class SecurityConfig {
 							                                .sessionCreationPolicy ( SessionCreationPolicy.STATELESS )
 					)
 					.authorizeHttpRequests ( auth -> auth
-							                                 .requestMatchers ( publicEndpoints ( ) ).permitAll ( )
+							                                 .requestMatchers ( publicEndpoints ( ) ).permitAll ()
 							                                 
 							                                 // ─── Authentication and Authorization Management endpoints ─────────────────────────────────────────────────────
 							                                 
@@ -189,7 +189,13 @@ public class SecurityConfig {
 
 							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/scorm-content/*")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN")
-							                                 
+															 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/preview")
+															 .hasRole("ADMIN")
+                                                             .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/download")
+                                                             .permitAll()
+                                                             .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/preview")
+                                                             .permitAll()
+
 							                                 // ─── Profile Management Endpoints ────────────────────────────────────────────
 							                                 
 							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/profile/student").hasAnyRole("ADMIN", "SUPER_ADMIN", "STUDENT")
@@ -264,6 +270,6 @@ public class SecurityConfig {
 					.addFilterBefore ( firebaseAuthenticationFilter , UsernamePasswordAuthenticationFilter.class )
 					.addFilterBefore ( jwtAuthenticationFilter , FirebaseAuthenticationFilter.class );
 			
-			return http.build ( );
+			return http.build ();
 		}
 }

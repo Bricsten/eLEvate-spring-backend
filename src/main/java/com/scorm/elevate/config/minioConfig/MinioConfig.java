@@ -1,0 +1,244 @@
+package com.scorm.elevate.config.minioConfig;
+import com.scorm.elevate.exception.badRequestException.BadRequestException;
+import io.minio.*;
+import jakarta.annotation.PostConstruct;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class MinioConfig {
+
+	private final MinioClient minioClient;
+
+	@Value("${minio.bucket-name}")
+	private String bucketName;
+
+	@Value("${minio.public-url}")
+	private String publicBaseUrl;
+
+	@Value("${minio.endpoint}")
+	private String endpoint;
+
+	private static final String BASE_FOLDER = "student-fee-payment";
+
+	public static final long MAX_IMAGE_SIZE    = 5  * 1024 * 1024L;
+	public static final long MAX_DOCUMENT_SIZE = 10 * 1024 * 1024L;
+	public static final long MAX_VIDEO_SIZE    = 50 * 1024 * 1024L;
+	public static final long MAX_ARCHIVE_SIZE  = 200 * 1024 * 1024L;
+
+	public static final List<String> ALLOWED_IMAGE_TYPES = Arrays.asList(
+			"image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif", "application/pdf"
+	);
+	public static final List<String> ALLOWED_DOCUMENT_TYPES = Arrays.asList(
+			"application/pdf",
+			"application/msword",
+			"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+			"application/vnd.ms-excel",
+			"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	);
+	public static final List<String> ALLOWED_ARCHIVE_TYPES = Arrays.asList(
+			"application/zip", "application/x-zip-compressed", "application/octet-stream"
+	);
+	public static final List<String> ALLOWED_VIDEO_TYPES = Arrays.asList(
+			"video/mp4", "video/mpeg", "video/quicktime", "video/webm"
+	);
+
+	@PostConstruct
+	public void ensureBucketExists() {
+		try {
+			boolean exists = minioClient.bucketExists(
+					BucketExistsArgs.builder().bucket(bucketName).build()
+			);
+			if (!exists) {
+				minioClient.makeBucket(MakeBucketArgs.builder().bucket(bucketName).build());
+				log.info("Created MinIO bucket: {}", bucketName);
+			}
+		} catch (Exception e) {
+			log.error("Failed to verify/create MinIO bucket '{}': {}", bucketName, e.getMessage());
+			throw new BadRequestException("MinIO bucket initialization failed", e);
+		}
+	}
+
+	public String uploadProfilePicture(MultipartFile file, UUID entityId) {
+		validateImage(file, "Profile picture");
+		return upload(file, BASE_FOLDER + "/profile-pictures", "profile_" + entityId);
+	}
+
+	public String uploadCourseImage(MultipartFile file, UUID courseId) {
+		validateImage(file, "Course image");
+		return upload(file, BASE_FOLDER + "/course-images", "course_" + courseId);
+	}
+
+	public String uploadDocument(MultipartFile file, String subFolder, String publicIdPrefix) {
+		validateDocument(file);
+		return upload(file, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
+	}
+
+	public String uploadArchive(MultipartFile file, String subFolder, String publicIdPrefix) {
+		validateArchive(file);
+		return upload(file, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
+	}
+
+	public String uploadVideo(MultipartFile file, String subFolder, String publicIdPrefix) {
+		validateVideo(file);
+		return upload(file, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
+	}
+
+	public String uploadImage(MultipartFile file, String subFolder, String publicIdPrefix, String fieldName) {
+		validateImage(file, fieldName);
+		return upload(file, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
+	}
+
+	public void deleteByUrl(String fileUrl) {
+		if (fileUrl == null || fileUrl.isBlank()) return;
+		try {
+			String objectKey = extractObjectKey(fileUrl);
+			if (objectKey == null || objectKey.isBlank()) {
+				log.warn("Skipping MinIO delete — could not extract object key from: {}", fileUrl);
+				return;
+			}
+			minioClient.removeObject(
+					RemoveObjectArgs.builder().bucket(bucketName).object(objectKey).build()
+			);
+			log.info("Deleted from MinIO: {}", objectKey);
+		} catch (Exception e) {
+			log.warn("Failed to delete from MinIO: {}", e.getMessage());
+		}
+	}
+
+	public byte[] downloadBytes(String fileUrl) {
+		if (fileUrl == null || fileUrl.isBlank()) {
+			throw new BadRequestException("File URL cannot be empty");
+		}
+		String objectKey = extractObjectKey(fileUrl);
+		if (objectKey == null || objectKey.isBlank()) {
+			throw new BadRequestException("Could not resolve storage object for URL: " + fileUrl);
+		}
+		try (InputStream stream = minioClient.getObject(
+				GetObjectArgs.builder().bucket(bucketName).object(objectKey).build()
+		)) {
+			return stream.readAllBytes();
+		} catch (Exception e) {
+			log.error("MinIO download failed: {}", e.getMessage());
+			throw new BadRequestException("File download failed: " + e.getMessage());
+		}
+	}
+
+	private String upload(MultipartFile file, String folder, String publicId) {
+		String extension = extractExtension(file);
+		String objectKey = folder + "/" + publicId + (extension.isBlank() ? "" : "." + extension);
+
+		try (InputStream inputStream = file.getInputStream()) {
+			minioClient.putObject(
+					PutObjectArgs.builder()
+							.bucket(bucketName)
+							.object(objectKey)
+							.stream(inputStream, file.getSize(), -1L)
+							.contentType(file.getContentType())
+							.build()
+			);
+		} catch (IOException e) {
+			log.error("MinIO upload failed: {}", e.getMessage());
+			throw new BadRequestException("File upload failed: " + e.getMessage());
+		} catch (Exception e) {
+			log.error("MinIO upload failed: {}", e.getMessage());
+			throw new BadRequestException("File upload failed: " + e.getMessage());
+		}
+
+		String url = buildPublicUrl(objectKey);
+		log.info("Uploaded to MinIO: bucket={} object={}", bucketName, objectKey);
+		return url;
+	}
+
+	private String buildPublicUrl(String objectKey) {
+		String base = (publicBaseUrl != null && !publicBaseUrl.isBlank()) ? publicBaseUrl : endpoint;
+		return base.replaceAll("/$", "") + "/" + bucketName + "/" + objectKey;
+	}
+
+	private String extractObjectKey(String fileUrl) {
+		try {
+			String cleanUrl = fileUrl.split("\\?")[0];
+			String marker = "/" + bucketName + "/";
+			int bucketIndex = cleanUrl.indexOf(marker);
+			if (bucketIndex == -1) {
+				log.warn("Could not locate bucket segment in URL: {}", fileUrl);
+				return null;
+			}
+			return cleanUrl.substring(bucketIndex + marker.length());
+		} catch (Exception e) {
+			log.warn("Failed to extract object key from URL: {} — {}", fileUrl, e.getMessage());
+			return null;
+		}
+	}
+
+	public void validateImage(MultipartFile file, String fieldName) {
+		validateNotEmpty(file);
+		validateSize(file, MAX_IMAGE_SIZE, fieldName);
+		validateMimeType(file, ALLOWED_IMAGE_TYPES,
+				fieldName + " must be an image or PDF. Only JPEG, JPG, PNG, WEBP, GIF and PDF are allowed " +
+						"(received: " + (file.getContentType() != null ? file.getContentType() : "unknown") + ")"
+		);
+	}
+
+	public void validateDocument(MultipartFile file) {
+		validateNotEmpty(file);
+		validateSize(file, MAX_DOCUMENT_SIZE, "Document");
+		validateMimeType(file, ALLOWED_DOCUMENT_TYPES,
+				"Only PDF, Word (.doc/.docx) and Excel (.xls/.xlsx) files are allowed"
+		);
+	}
+
+	public void validateVideo(MultipartFile file) {
+		validateNotEmpty(file);
+		validateSize(file, MAX_VIDEO_SIZE, "Video");
+		validateMimeType(file, ALLOWED_VIDEO_TYPES,
+				"Only MP4, MPEG, MOV and WEBM videos are allowed"
+		);
+	}
+
+	public void validateArchive(MultipartFile file) {
+		validateNotEmpty(file);
+		validateSize(file, MAX_ARCHIVE_SIZE, "Archive");
+		validateMimeType(file, ALLOWED_ARCHIVE_TYPES,
+				"Only ZIP archives are allowed for SCORM package import"
+		);
+	}
+
+	private void validateNotEmpty(MultipartFile file) {
+		if (file == null || file.isEmpty()) {
+			throw new BadRequestException("File cannot be empty");
+		}
+	}
+
+	private void validateSize(MultipartFile file, long maxSize, String fileType) {
+		if (file.getSize() > maxSize) {
+			long mb = maxSize / (1024 * 1024);
+			throw new BadRequestException(fileType + " size must not exceed " + mb + "MB");
+		}
+	}
+
+	private void validateMimeType(MultipartFile file, List<String> allowed, String message) {
+		if (!allowed.contains(file.getContentType())) {
+			throw new BadRequestException(message);
+		}
+	}
+
+	private String extractExtension(MultipartFile file) {
+		String original = file.getOriginalFilename();
+		if (original != null && original.contains(".")) {
+			return original.substring(original.lastIndexOf('.') + 1);
+		}
+		return "";
+	}
+}

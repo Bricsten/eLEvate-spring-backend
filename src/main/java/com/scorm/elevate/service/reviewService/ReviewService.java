@@ -1,6 +1,5 @@
 package com.scorm.elevate.service.reviewService;
-
-import com.scorm.elevate.config.cloudinaryConfig.CloudinaryConfig;
+import com.scorm.elevate.config.minioConfig.MinioConfig;
 import com.scorm.elevate.dtos.review.CreateReviewRequestDto;
 import com.scorm.elevate.dtos.review.CreateReviewResponseDto;
 import com.scorm.elevate.entity.course.Course;
@@ -33,7 +32,7 @@ public class ReviewService {
 		private final ReviewMapper          reviewMapper;
 		private final ReviewRepository      reviewRepository;
 		private final UserRepository        userRepository;
-		private final CloudinaryConfig      cloudinaryConfig;
+		private final MinioConfig            minioConfig;
         private final CourseRepository courseRepository;
 
 
@@ -54,7 +53,7 @@ public class ReviewService {
 			review.setCourse(course);
 			
 			if (image != null && !image.isEmpty()) {
-				String imageUrl = cloudinaryConfig.uploadProfilePicture(image, UUID.randomUUID());
+				String imageUrl = minioConfig.uploadProfilePicture(image, UUID.randomUUID());
 				review.setImageURL(imageUrl);
 			}
 			
@@ -88,9 +87,9 @@ public class ReviewService {
 			
 			if (image != null && !image.isEmpty()) {
 				if (review.getImageURL() != null) {
-					cloudinaryConfig.deleteByUrl(review.getImageURL());
+					minioConfig.deleteByUrl(review.getImageURL());
 				}
-				String newImageUrl = cloudinaryConfig.uploadProfilePicture(image, UUID.randomUUID());
+				String newImageUrl = minioConfig.uploadProfilePicture(image, UUID.randomUUID());
 				review.setImageURL(newImageUrl);
 			}
 			
@@ -103,7 +102,7 @@ public class ReviewService {
 			Review review = findReviewById(id);
 			
 			if (review.getImageURL() != null) {
-				cloudinaryConfig.deleteByUrl(review.getImageURL());
+				minioConfig.deleteByUrl(review.getImageURL());
 			}
 			
 			reviewRepository.delete(review);
