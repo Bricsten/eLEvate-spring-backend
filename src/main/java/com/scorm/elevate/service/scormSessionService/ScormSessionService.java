@@ -336,11 +336,13 @@ public class ScormSessionService {
 		LocalDate issueDate = session.getCompletedAt() != null
 				? session.getCompletedAt().atZone(ZoneId.systemDefault()).toLocalDate()
 				: LocalDate.now();
+		Long completionDurationMinutes = content.getEstimatedDuration();
 
 		certificateService.issueCertificateForCompletion(
 				recipientName,
 				content.getTitle(),
 				issueDate,
+				completionDurationMinutes,
 				session.getLearnerId(),
 				"SCORM_SESSION",
 				session.getId()

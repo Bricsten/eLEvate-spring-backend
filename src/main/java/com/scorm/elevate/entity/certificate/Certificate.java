@@ -41,6 +41,9 @@ public class Certificate {
     @Column(name = "course_name", nullable = false)
     private String courseName;
 
+    @Column(name = "completion_duration_minutes")
+    private Long completionDurationMinutes;
+
     @Column(name = "learner_id")
     private UUID learnerId;
 

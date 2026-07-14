@@ -332,11 +332,13 @@ public class ScormAssignmentService {
 		LocalDate issueDate = assignment.getCompletedAt() != null
 				? assignment.getCompletedAt().atZone(ZoneId.systemDefault()).toLocalDate()
 				: LocalDate.now();
+		Long completionDurationMinutes = content.getEstimatedDuration();
 
 		certificateService.issueCertificateForCompletion(
 				recipientName,
 				content.getTitle(),
 				issueDate,
+				completionDurationMinutes,
 				learner.getId(),
 				"SCORM_ASSIGNMENT",
 				assignment.getId()

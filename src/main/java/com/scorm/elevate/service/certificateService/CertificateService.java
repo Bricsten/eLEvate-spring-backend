@@ -156,6 +156,7 @@ public class CertificateService {
                 .certificateNumber(generateCertificateNumber(issueDate))
                 .recipientName(request.recipientName().trim())
                 .courseName(request.courseName().trim())
+                .completionDurationMinutes(null)
                 .issueDate(issueDate)
                 .templateKey(template.getTemplateKey())
                 .templateImageUrl(template.getTemplateImageUrl())
@@ -193,7 +194,7 @@ public class CertificateService {
 
     @Transactional
     public CertificateResponseDto issueCertificateForCompletion(String recipientName, String courseName, LocalDate issueDate) {
-        return issueCertificateForCompletion(recipientName, courseName, issueDate, null, null, null);
+        return issueCertificateForCompletion(recipientName, courseName, issueDate, null, null, null, null);
     }
 
     @Transactional
@@ -201,6 +202,7 @@ public class CertificateService {
             String recipientName,
             String courseName,
             LocalDate issueDate,
+            Long completionDurationMinutes,
             UUID learnerId,
             String sourceType,
             UUID sourceId
@@ -222,7 +224,12 @@ public class CertificateService {
         if (!normalizedSourceType.isBlank() && sourceId != null) {
             Optional<Certificate> existingCertificate = certificateRepository.findFirstBySourceTypeAndSourceId(normalizedSourceType, sourceId);
             if (existingCertificate.isPresent()) {
-                return certificateMapper.toResponseDto(existingCertificate.get());
+                Certificate existing = existingCertificate.get();
+                if (existing.getCompletionDurationMinutes() == null && completionDurationMinutes != null) {
+                    existing.setCompletionDurationMinutes(completionDurationMinutes);
+                    return certificateMapper.toResponseDto(certificateRepository.save(existing));
+                }
+                return certificateMapper.toResponseDto(existing);
             }
         }
 
@@ -233,7 +240,12 @@ public class CertificateService {
                         normalizedIssueDate
                 );
         if (existingCertificate.isPresent()) {
-            return certificateMapper.toResponseDto(existingCertificate.get());
+            Certificate existing = existingCertificate.get();
+            if (existing.getCompletionDurationMinutes() == null && completionDurationMinutes != null) {
+                existing.setCompletionDurationMinutes(completionDurationMinutes);
+                return certificateMapper.toResponseDto(certificateRepository.save(existing));
+            }
+            return certificateMapper.toResponseDto(existing);
         }
 
         CertificateTemplate template = resolveActiveTemplate();
@@ -241,6 +253,7 @@ public class CertificateService {
                 .certificateNumber(generateCertificateNumber(normalizedIssueDate))
                 .recipientName(normalizedRecipient)
                 .courseName(normalizedCourse)
+                .completionDurationMinutes(completionDurationMinutes)
                 .learnerId(learnerId)
                 .sourceType(normalizedSourceType.isBlank() ? null : normalizedSourceType)
                 .sourceId(sourceId)

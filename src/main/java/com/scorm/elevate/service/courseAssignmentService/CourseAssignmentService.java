@@ -252,12 +252,16 @@ public class CourseAssignmentService {
 		LocalDate issueDate = assignment.getCompletedAt() != null
 				? assignment.getCompletedAt().atZone(ZoneId.systemDefault()).toLocalDate()
 				: LocalDate.now();
+		Long completionDurationMinutes = course.getTimeRequirement() != null && course.getTimeRequirement() > 0
+				? course.getTimeRequirement()
+				: course.getEstimatedDuration();
 
 		// Idempotent: the certificate service returns the existing certificate if one already exists.
 		certificateService.issueCertificateForCompletion(
 				recipientName,
 				course.getTitle(),
 				issueDate,
+				completionDurationMinutes,
 				learner.getId(),
 				"COURSE_ASSIGNMENT",
 				assignment.getId()

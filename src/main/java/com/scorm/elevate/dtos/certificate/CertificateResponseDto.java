@@ -9,6 +9,7 @@ public record CertificateResponseDto(
         String certificateNumber,
         String recipientName,
         String courseName,
+        Long completionDurationMinutes,
         UUID learnerId,
         String sourceType,
         UUID sourceId,

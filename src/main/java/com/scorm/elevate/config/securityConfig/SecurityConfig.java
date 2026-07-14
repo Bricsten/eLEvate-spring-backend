@@ -242,6 +242,36 @@ public class SecurityConfig {
 							                                 // ─── Feedback Management Endpoints ─────────────────────────────────────────────
 							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/feedback")
 							                                 .hasAnyRole("ADMIN", "STUDENT")
+
+															 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/feedback")
+							                                 .hasAnyRole("ADMIN", "STUDENT")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/learner/certificates").hasRole("STUDENT")
+							                                 
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/feedback")
+							                                 .hasAnyRole("ADMIN", "STUDENT")
+							                                 
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/feedback/count")
+							                                 .hasAnyRole("ADMIN")
+							                                 
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/feedback/*")
+							                                 .hasAnyRole("ADMIN", "STUDENT")
+							                                 
+							                                 .requestMatchers(HttpMethod.PUT,    "/api/" + apiVersion + "/feedback/*")
+							                                 .hasAnyRole("ADMIN", "STUDENT")
+							                                 
+							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/feedback/*")
+							                                 .hasAnyRole("ADMIN")
+
+															 // ─── Certificate Management Endpoints ─────────────────────────────────────────────
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/certificates/templates").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/certificates/templates/*").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.PUT,    "/api/" + apiVersion + "/certificates/templates/*").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/certificates").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/certificates/*").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/certificates").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.PATCH,  "/api/" + apiVersion + "/certificates/*").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/certificates/*").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/certificates/backfill-completions").hasAnyRole("ADMIN", "SUPER_ADMIN")
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/learner/certificates").hasRole("STUDENT")
 							                                 
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/feedback")
