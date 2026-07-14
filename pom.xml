@@ -24,6 +24,7 @@
         <stripe.version>31.0.0</stripe.version>
         <dom4j.version>2.1.4</dom4j.version>
         <minio.version>9.0.3</minio.version>
+        <resend.version>4.13.0</resend.version>
     </properties>
 
     <dependencies>
@@ -181,6 +182,11 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webflux</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.resend</groupId>
+            <artifactId>resend-java</artifactId>
+            <version>${resend.version}</version>
         </dependency>
     </dependencies>
 

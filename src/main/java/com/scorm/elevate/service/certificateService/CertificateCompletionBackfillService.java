@@ -1,5 +1,4 @@
 package com.scorm.elevate.service.certificateService;
-
 import com.scorm.elevate.entity.course.Course;
 import com.scorm.elevate.entity.courseAssignment.CourseAssignment;
 import com.scorm.elevate.entity.profile.Profile;
@@ -19,18 +18,15 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
-
 @Component
 @Slf4j
 @RequiredArgsConstructor
 public class CertificateCompletionBackfillService {
 
-	public record BackfillSummary(int nativeCourseCertificates, int scormCertificates) {
-	}
+	public record BackfillSummary(int nativeCourseCertificates, int scormCertificates) {}
 
 	private final CourseAssignmentRepository courseAssignmentRepository;
 	private final CourseRepository courseRepository;

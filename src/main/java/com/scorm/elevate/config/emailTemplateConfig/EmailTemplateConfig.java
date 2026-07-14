@@ -1,30 +1,55 @@
 package com.scorm.elevate.config.emailTemplateConfig;
+import com.resend.Resend;
+import com.resend.core.exception.ResendException;
+import com.resend.services.emails.model.CreateEmailOptions;
+import com.resend.services.emails.model.CreateEmailResponse;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
-import jakarta.mail.internet.MimeMessage;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
+
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class EmailTemplateConfig {
 
-		private final JavaMailSender mailSender;
-		
-		@Value("${mailtrap.from-email}")
-		private String fromEmail;
-		
-		@Value("${mailtrap.from-name}")
-		private String fromName;
+	private final Resend resend;
 
-		@Value("${app.frontend.base-url:http://localhost:3000}")
-		private String frontendBaseUrl;
+	@Value("${resend.sender-email}")
+	private String senderEmail;
 
-		public String buildInvitationHtml(String inviteUrl) {
-			return """
+	@Value("${resend.sender-name}")
+	private String senderName;
+
+	@Value("${app.frontend.base-url:http://localhost:3000}")
+	private String frontendBaseUrl;
+
+	public EmailTemplateConfig(@Value("${resend.api-key}") String resendApiKey) {
+		this.resend = new Resend(resendApiKey);
+	}
+
+	private String fromHeader() {
+		return "%s <%s>".formatted(senderName, senderEmail);
+	}
+
+	private void sendEmail(String toEmail, String subject, String htmlBody, String logContext) {
+		CreateEmailOptions params = CreateEmailOptions.builder()
+				.from(fromHeader())
+				.to(toEmail)
+				.subject(subject)
+				.html(htmlBody)
+				.build();
+
+		try {
+			CreateEmailResponse response = resend.emails().send(params);
+			log.info("{} sent to {} (resend id: {})", logContext, toEmail, response.getId());
+		} catch (ResendException e) {
+			log.error("Failed to send {} to {}: {}", logContext, toEmail, e.getMessage());
+			throw new BadRequestException("Failed to send " + logContext + " to: " + toEmail, e);
+		}
+	}
+
+	public String buildInvitationHtml(String inviteUrl) {
+		return """
 		                <!DOCTYPE html>
 		                <html lang="en">
 		                <head>
@@ -107,48 +132,20 @@ public class EmailTemplateConfig {
 		                </body>
 		                </html>
 		                """.formatted(inviteUrl);
-		}
+	}
 
-		public void sendInvitationEmail(String toEmail, String inviteUrl) {
-			try {
-				MimeMessage message = mailSender.createMimeMessage();
-				MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-				
-				helper.setFrom(fromEmail, fromName);
-				helper.setTo(toEmail);
-				helper.setSubject("You're invited to join Elevate");
-				helper.setText(buildInvitationHtml(inviteUrl), true);
-				
-				mailSender.send(message);
-				
-			} catch (Exception ex) {
-				throw new BadRequestException("Failed to send invitation to: " + toEmail, ex);
-			}
-		}
-		
-		public void sendMagicLinkEmail(String toEmail, String studentName, String token) {
-			try {
-				String magicLinkUrl = "http://localhost:3000/api/v1/auth/magic-link/verify?token=" + token;
-				
-				MimeMessage message = mailSender.createMimeMessage();
-				MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-				
-				helper.setFrom(fromEmail, fromName);
-				helper.setTo(toEmail);
-				helper.setSubject("✨ Your Magic Link Login – Elevate");
-				helper.setText(buildMagicLinkEmailBody(studentName, magicLinkUrl), true);
-				
-				mailSender.send(message);
-				log.info("Magic link email sent to {}", toEmail);
-				
-			} catch (Exception e) {
-				log.error("Failed to send magic link email to {}: {}", toEmail, e.getMessage());
-				throw new BadRequestException("Failed to send magic link email", e);
-			}
-		}
+	public void sendInvitationEmail(String toEmail, String inviteUrl) {
+		sendEmail(toEmail, "You're invited to join Elevate", buildInvitationHtml(inviteUrl), "invitation email");
+	}
 
-		private String buildSetPasswordEmailBody(String studentName, String setupUrl) {
-			return """
+	public void sendMagicLinkEmail(String toEmail, String studentName, String token) {
+		String magicLinkUrl = "http://localhost:3000/api/v1/auth/magic-link/verify?token=" + token;
+		sendEmail(toEmail, "✨ Your Magic Link Login – Elevate",
+				buildMagicLinkEmailBody(studentName, magicLinkUrl), "magic link email");
+	}
+
+	private String buildSetPasswordEmailBody(String studentName, String setupUrl) {
+		return """
 		        <!DOCTYPE html>
 		        <html lang="en">
 		        <head>
@@ -338,33 +335,16 @@ public class EmailTemplateConfig {
 		        </body>
 		        </html>
 		    """.formatted(studentName, setupUrl, setupUrl, setupUrl);
-		}
-		
-	   public void sendSetPasswordEmail(String toEmail, String studentName, String token) {
-		try {
-			
-			String setupUrl = frontendBaseUrl + "/api/v1/auth/create-password?token=" + token;
-			
-			MimeMessage message = mailSender.createMimeMessage();
-			MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-			
-			helper.setFrom(fromEmail, fromName);
-			helper.setTo(toEmail);
-			helper.setSubject("🔐 Set Your Password – Elevate");
-			helper.setText(buildSetPasswordEmailBody(studentName, setupUrl), true);
-			
-			mailSender.send(message);
-			
-			log.info("Set-password email sent to {}", toEmail);
-			
-		} catch (Exception e) {
-			log.error("Failed to send set-password email to {}: {}", toEmail, e.getMessage());
-			throw new BadRequestException("Failed to send set-password email", e);
-		}
 	}
-		
-	   private String buildMagicLinkEmailBody(String studentName, String magicLinkUrl) {
-			return """
+
+	public void sendSetPasswordEmail(String toEmail, String studentName, String token) {
+		String setupUrl = frontendBaseUrl + "/api/v1/auth/create-password?token=" + token;
+		sendEmail(toEmail, "🔐 Set Your Password – Elevate",
+				buildSetPasswordEmailBody(studentName, setupUrl), "set-password email");
+	}
+
+	private String buildMagicLinkEmailBody(String studentName, String magicLinkUrl) {
+		return """
 					                <!DOCTYPE html>
 					                <html lang="en">
 					                <head>
@@ -471,30 +451,16 @@ public class EmailTemplateConfig {
 					                </body>
 					                </html>
 					                """.formatted(studentName, magicLinkUrl, magicLinkUrl, magicLinkUrl);
-		}
+	}
 
-		public void sendPasswordResetEmail(String toEmail, String studentName, String token) {
-			try {
-				String resetUrl = frontendBaseUrl + "/reset-password?token=" + token;
-				
-				MimeMessage message = mailSender.createMimeMessage();
-				MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-				
-				helper.setFrom(fromEmail, fromName);
-				helper.setTo(toEmail);
-				helper.setSubject("🔐 Reset Your Password – Elevate");
-				helper.setText(buildPasswordResetLinkEmailBody(studentName, resetUrl), true);
-				mailSender.send(message);
-				log.info("Password reset email sent to {}", toEmail);
-				
-			} catch (Exception e) {
-				log.error("Failed to send password reset email to {}: {}", toEmail, e.getMessage());
-				throw new BadRequestException("Failed to send password reset email", e);
-			}
-		}
+	public void sendPasswordResetEmail(String toEmail, String studentName, String token) {
+		String resetUrl = frontendBaseUrl + "/reset-password?token=" + token;
+		sendEmail(toEmail, "🔐 Reset Your Password – Elevate",
+				buildPasswordResetLinkEmailBody(studentName, resetUrl), "password reset email");
+	}
 
-		private String buildPasswordResetLinkEmailBody(String studentName, String resetUrl) {
-			return """
+	private String buildPasswordResetLinkEmailBody(String studentName, String resetUrl) {
+		return """
 		        <!DOCTYPE html>
 		        <html lang="en">
 		        <head>
@@ -739,5 +705,5 @@ public class EmailTemplateConfig {
 		        </body>
 		        </html>
 		    """.formatted(studentName, resetUrl, resetUrl, resetUrl);
-		}
+	}
 }

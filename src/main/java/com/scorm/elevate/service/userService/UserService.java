@@ -1,5 +1,4 @@
 package com.scorm.elevate.service.userService;
-
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseToken;
 import com.scorm.elevate.config.emailTemplateConfig.EmailTemplateConfig;
@@ -11,6 +10,7 @@ import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.mappers.userMapper.UserMapper;
 import com.scorm.elevate.repository.userRepository.UserRepository;
+import com.scorm.elevate.service.tokenBlacklistService.TokenBlacklistService;
 import com.scorm.elevate.utils.invitationService.InvitationService;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,7 +18,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,8 +38,8 @@ public class UserService {
 		private final UserMapper                  userMapper;
 		private final JWTConfig                   jwtConfig;
 		private final EmailTemplateConfig         emailConfigTemplate;
-		private final RedisTemplate<String, String> redisTemplate;
-		private final FirebaseAuth                firebaseAuth;
+	    private final TokenBlacklistService tokenBlacklistService;
+	    private final FirebaseAuth                firebaseAuth;
 		private final Executor                    fileUploadExecutor;
         private final InvitationService invitationService;
 
@@ -51,7 +50,7 @@ public UserService(
 				UserMapper userMapper,
 				JWTConfig jwtConfig,
 				EmailTemplateConfig emailConfigTemplate,
-				RedisTemplate<String, String> redisTemplate,
+				TokenBlacklistService tokenBlacklistService,
 				FirebaseAuth firebaseAuth,
 				InvitationService invitationService,
 				@Qualifier("fileUploadExecutor") Executor fileUploadExecutor
@@ -61,7 +60,7 @@ public UserService(
 			this.userMapper          = userMapper;
 			this.jwtConfig           = jwtConfig;
 			this.emailConfigTemplate = emailConfigTemplate;
-			this.redisTemplate       = redisTemplate;
+			this.tokenBlacklistService = tokenBlacklistService;
 			this.firebaseAuth        = firebaseAuth;
 			this.invitationService =  invitationService;
 			this.fileUploadExecutor  = fileUploadExecutor;
@@ -136,7 +135,7 @@ public UserService(
 					log.info("Invitation dispatched → {}", email);
 					success++;
 					
-					Thread.sleep(3000);  // TODO: remove Thread.sleep before production — Mailtrap free tier only, real SMTP has no limit
+					Thread.sleep(3000);
 				} catch (InterruptedException e) {
 					Thread.currentThread().interrupt();
 					log.warn("Bulk invite interrupted after {} successes", success);
@@ -161,10 +160,10 @@ public UserService(
 				CreatePasswordRequestDto dto,
 				HttpServletResponse response
 		) {
-			if (isTokenInvalidated(token)) {
+			if (tokenBlacklistService.isTokenInvalidated(token)) {
 				throw new BadRequestException("Token has already been used");
 			}
-			
+
 			if (!jwtConfig.isAccountSetupToken(token)) {
 				throw new BadRequestException("Invalid or expired account setup token");
 			}
@@ -181,9 +180,9 @@ public UserService(
 			user.setAccountVerified(true);
 			user.setFailedLoginAttempts(0);
 			userRepository.save(user);
-			
-			invalidateToken( token, jwtConfig.getPasswordResetExpirationMs() / 1000);
-			
+
+			tokenBlacklistService.invalidateToken(token, jwtConfig.getPasswordResetExpirationMs() / 1000);
+
 			String accessToken  = jwtConfig.generateAccessToken(user.getEmail(), user.getRole().name());
 			String refreshToken = jwtConfig.generateRefreshToken(user.getEmail());
 			setTokenCookies(response, accessToken, refreshToken);
@@ -236,31 +235,27 @@ public UserService(
 					user.isAccountActive()
 			);
 		}
-		
+
 		public void logout(HttpServletRequest request, HttpServletResponse response) {
 			clearTokenCookies(response);
-			
+
 			String accessToken = extractTokenFromCookie(request, ACCESS_TOKEN_COOKIE);
 			if (accessToken != null) {
 				long   expirySeconds = jwtConfig.getAccessTokenExpirationSeconds();
 				String tokenToStore  = accessToken;
-				
+
 				CompletableFuture.runAsync(
 						() -> {
 							try {
-								redisTemplate.opsForValue().set(
-										"BLACKLIST:" + tokenToStore,
-										"true",
-										Duration.ofSeconds(expirySeconds)
-								);
-								log.info("Token blacklisted in Redis");
+								tokenBlacklistService.invalidateToken(tokenToStore, expirySeconds);
+								log.info("Token blacklisted");
 							} catch (Exception e) {
-								log.error("Failed to blacklist token in Redis: {}", e.getMessage());
+								log.error("Failed to blacklist token: {}", e.getMessage());
 							}
 						}, fileUploadExecutor
 				);
 			}
-			
+
 			log.info("User logged out successfully");
 		}
 		
@@ -365,7 +360,7 @@ public UserService(
 		@Transactional
 		public void resetPassword(String token, ResetPasswordRequestDto request) {
 			
-			if (isTokenInvalidated(token)) {
+			if (tokenBlacklistService.isTokenInvalidated(token)) {
 				throw new BadRequestException("Token has already been used");
 			}
 			
@@ -389,7 +384,7 @@ public UserService(
 			user.setPassword(passwordEncoder.encode(request.newPassword()));
 			userRepository.save(user);
 			
-			invalidateToken(
+			tokenBlacklistService.invalidateToken(
 					token,
 					jwtConfig.getPasswordResetExpirationMs() / 1000
 			);
@@ -616,19 +611,4 @@ public UserService(
 			log.info("New Google user created: {}", email);
 			return userRepository.save(user);
 		}
-
-		private void invalidateToken(String token, long expirationSeconds) {
-			redisTemplate.opsForValue().set(
-					"BLACKLIST:" + token,
-					"USED",
-					expirationSeconds,
-					TimeUnit.SECONDS
-			);
-		}
-		
-		private boolean isTokenInvalidated(String token) {
-			return Boolean.TRUE.equals(redisTemplate.hasKey("BLACKLIST:" + token));
-		}
-		
-		
 }
