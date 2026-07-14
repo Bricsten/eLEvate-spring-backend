@@ -1,5 +1,4 @@
 package com.scorm.elevate.service.certificateService;
-
 import com.scorm.elevate.dtos.certificate.CertificateResponseDto;
 import com.scorm.elevate.dtos.certificate.CertificateTemplateResponseDto;
 import com.scorm.elevate.dtos.certificate.CreateCertificateRequestDto;
@@ -56,7 +55,6 @@ public class CertificateService {
     @Transactional
     public CertificateTemplateResponseDto updateTemplate(String templateKey, UpdateCertificateTemplateRequestDto request) {
         CertificateTemplate template = getTemplateEntity(templateKey);
-
         template.setDisplayName(request.displayName());
         template.setTemplateImageUrl(request.templateImageUrl());
         template.setCanvasWidth(request.canvasWidth());

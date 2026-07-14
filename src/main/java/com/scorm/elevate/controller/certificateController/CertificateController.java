@@ -1,5 +1,4 @@
 package com.scorm.elevate.controller.certificateController;
-
 import com.scorm.elevate.config.customSuccessResponseMessage.CustomSuccessResponseMessage;
 import com.scorm.elevate.dtos.certificate.CertificateResponseDto;
 import com.scorm.elevate.dtos.certificate.CertificateTemplateResponseDto;
@@ -83,7 +82,9 @@ public class CertificateController {
             @Valid @RequestBody CreateCertificateRequestDto request
     ) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                new CustomSuccessResponseMessage<>("Certificate created successfully", HttpStatus.CREATED.value(), certificateService.createCertificate(request))
+                new CustomSuccessResponseMessage<>(
+                        "Certificate created successfully",
+                        HttpStatus.CREATED.value(), certificateService.createCertificate(request))
         );
     }
 
@@ -94,7 +95,10 @@ public class CertificateController {
             @RequestBody UpdateCertificateRequestDto request
     ) {
         return ResponseEntity.ok(
-                new CustomSuccessResponseMessage<>("Certificate updated successfully", HttpStatus.OK.value(), certificateService.updateCertificate(id, request))
+                new CustomSuccessResponseMessage<>(
+                        "Certificate updated successfully",
+                        HttpStatus.OK.value(),
+                        certificateService.updateCertificate(id, request))
         );
     }
 
