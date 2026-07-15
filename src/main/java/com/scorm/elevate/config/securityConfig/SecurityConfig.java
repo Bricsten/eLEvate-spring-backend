@@ -169,17 +169,15 @@ public class SecurityConfig {
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/bulk-import")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 .requestMatchers(HttpMethod.POST,  "/api" + apiVersion + "/xapi/statements").hasRole("ADMIN")
 							                                 .requestMatchers("/api/" + apiVersion + "/scorm-drafts/**")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
-							                                 
+							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/registrations").hasRole("ADMIN")
 							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/count")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 
 							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content")
 							                                 .permitAll()
-
-							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/download")
-							                                 .authenticated()
 
 							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*")
 							                                 .permitAll()
@@ -192,12 +190,10 @@ public class SecurityConfig {
 
 							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/scorm-content/*")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN")
-															 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/preview")
-															 .hasRole("ADMIN")
-                                                             .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/download")
-                                                             .permitAll()
-                                                             .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/preview")
-                                                             .permitAll()
+															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/download").hasRole("ADMIN")
+															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/preview").permitAll()
+															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/document").permitAll()
+
 
 							                                 // ─── Profile Management Endpoints ────────────────────────────────────────────
 							                                 

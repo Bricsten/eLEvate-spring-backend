@@ -175,7 +175,12 @@ public class MinioConfig {
 				log.warn("Could not locate bucket segment in URL: {}", fileUrl);
 				return null;
 			}
-			return cleanUrl.substring(bucketIndex + marker.length());
+			String key = cleanUrl.substring(bucketIndex + marker.length());
+			if (key.contains("/api/")) {
+				log.error("Rejecting suspicious object key resembling an API path: {}", key);
+				return null;
+			}
+			return key;
 		} catch (Exception e) {
 			log.warn("Failed to extract object key from URL: {} — {}", fileUrl, e.getMessage());
 			return null;

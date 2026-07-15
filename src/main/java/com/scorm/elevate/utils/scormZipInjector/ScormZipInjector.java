@@ -44,6 +44,9 @@ public class ScormZipInjector {
     }
 
     public byte[] wrapSingleFileAsZip(String assetFileName, byte[] assetBytes, String viewerHtml) {
+        String safeAssetName = "index.html".equalsIgnoreCase(assetFileName)
+                ? "asset_" + assetFileName
+                : assetFileName;
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream();
              ZipOutputStream zos = new ZipOutputStream(baos)) {
 
@@ -51,7 +54,7 @@ public class ScormZipInjector {
             zos.write(viewerHtml.getBytes(StandardCharsets.UTF_8));
             zos.closeEntry();
 
-            zos.putNextEntry(new ZipEntry(assetFileName));
+            zos.putNextEntry(new ZipEntry(safeAssetName));
             zos.write(assetBytes);
             zos.closeEntry();
 

@@ -2,11 +2,9 @@ package com.scorm.elevate.utils.scormViewPageBuilder;
 import com.scorm.elevate.dtos.scormContent.ScormManifestResponseDto;
 import com.scorm.elevate.entity.scormContent.ScormContent;
 import org.springframework.stereotype.Component;
-
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
-
 @Component
 public class ScormViewerPageBuilder {
 
@@ -14,38 +12,55 @@ public class ScormViewerPageBuilder {
 			DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.ENGLISH)
 					.withZone(ZoneId.systemDefault());
 
-    public enum ContentKind { SCORM_COURSE, VIDEO, PDF, DOCUMENT, AUDIO, UNKNOWN }
+	public enum ContentKind { SCORM_COURSE, VIDEO, PDF, DOCUMENT, AUDIO, UNKNOWN }
 
-    /**
-     * @param content        the SCORM content entity (title, author, org, tags, etc.)
-     * @param manifest       manifest info if this is a real SCORM zip, else null
-     * @param relativeAsset  path to the actual playable/viewable asset RELATIVE to this
-     *                       html file inside the zip (e.g. "./scorm_doc.pdf" or,
-     *                       for full SCORM courses, the manifest's launch file path)
-     * @param kind           what kind of asset we are wrapping, drives which embed markup is used
-     */
-    public String buildViewerHtml(
-            ScormContent content,
-            ScormManifestResponseDto manifest,
-            String relativeAsset,
-            ContentKind kind
-    ) {
-        String title = escape(safe(content.getTitle(), "Untitled Package"));
-        String description = escape(safe(content.getDescription(), ""));
-        String author = escape(safe(content.getAuthorName(), "Unknown"));
-        String org = escape(safe(content.getOrganization(), ""));
-        String category = content.getCategory() != null ? content.getCategory().toString() : "GENERAL";
-        String difficulty = content.getDifficulty() != null ? content.getDifficulty().toString() : "";
-        String scormVersion = content.getScormVersion() != null ? content.getScormVersion().toString() : "";
-        String duration = content.getEstimatedDuration() != null ? content.getEstimatedDuration() + " min" : "";
+	/**
+	 * Backwards-compatible overload — no xAPI tracker embedded.
+	 * Used by launch/preview paths that don't produce a downloadable zip.
+	 */
+	public String buildViewerHtml(
+			ScormContent content,
+			ScormManifestResponseDto manifest,
+			String relativeAsset,
+			ContentKind kind
+	) {
+		return buildViewerHtml(content, manifest, relativeAsset, kind, null);
+	}
+
+	/**
+	 * @param content              the SCORM content entity (title, author, org, tags, etc.)
+	 * @param manifest             manifest info if this is a real SCORM zip, else null
+	 * @param relativeAsset        path to the actual playable/viewable asset RELATIVE to this
+	 *                             html file inside the zip (e.g. "./scorm_doc.pdf" or,
+	 *                             for full SCORM courses, the manifest's launch file path)
+	 * @param kind                 what kind of asset we are wrapping, drives which embed markup is used
+	 * @param trackerScriptRelPath relative path (inside the zip) to an xAPI tracker script to embed,
+	 *                             e.g. "./xapi-tracker.js". Pass null to omit tracking entirely
+	 *                             (used for in-browser preview/launch where no exported zip exists).
+	 */
+	public String buildViewerHtml(
+			ScormContent content,
+			ScormManifestResponseDto manifest,
+			String relativeAsset,
+			ContentKind kind,
+			String trackerScriptRelPath
+	) {
+		String title = escape(safe(content.getTitle(), "Untitled Package"));
+		String description = escape(safe(content.getDescription(), ""));
+		String author = escape(safe(content.getAuthorName(), "Unknown"));
+		String org = escape(safe(content.getOrganization(), ""));
+		String category = content.getCategory() != null ? content.getCategory().toString() : "GENERAL";
+		String difficulty = content.getDifficulty() != null ? content.getDifficulty().toString() : "";
+		String scormVersion = content.getScormVersion() != null ? content.getScormVersion().toString() : "";
+		String duration = content.getEstimatedDuration() != null ? content.getEstimatedDuration() + " min" : "";
 		String updated = content.getUpdatedAt() != null ? DISPLAY_DATE.format(content.getUpdatedAt()) : "";
-        boolean isFullCourse = kind == ContentKind.SCORM_COURSE;
+		boolean isFullCourse = kind == ContentKind.SCORM_COURSE;
 
-        String badge = isFullCourse
-                ? "SCORM " + (scormVersion.isBlank() ? "" : scormVersion)
-                : kind.name().replace("_", " ");
+		String badge = isFullCourse
+				? "SCORM " + (scormVersion.isBlank() ? "" : scormVersion)
+				: kind.name().replace("_", " ");
 
-        return """
+		return """
 				<!DOCTYPE html>
 				<html lang="en">
 				<head>
@@ -87,33 +102,40 @@ public class ScormViewerPageBuilder {
 				    <span>Updated %s</span>
 				  </footer>
 				</div>
+				%s
 				</body>
 				</html>
 				""".formatted(
-                title,
-                css(),
-                initials(safe(content.getTitle(), "S")),
-                escape(badge),
-                title,
-                description.isBlank() ? "No description provided." : description,
-                fact("Author", author),
-                fact("Organization", org),
-                fact("Difficulty", difficulty),
-                fact("Duration", duration),
-                embedMarkup(kind, relativeAsset, manifest),
-                org.isBlank() ? "Elevate Learning" : org,
-                updated.isBlank() ? "recently" : updated
-        );
-    }
+				title,
+				css(),
+				initials(safe(content.getTitle(), "S")),
+				escape(badge),
+				title,
+				description.isBlank() ? "No description provided." : description,
+				fact("Author", author),
+				fact("Organization", org),
+				fact("Difficulty", difficulty),
+				fact("Duration", duration),
+				embedMarkup(kind, relativeAsset, manifest),
+				org.isBlank() ? "Elevate Learning" : org,
+				updated.isBlank() ? "recently" : updated,
+				trackerScript(trackerScriptRelPath)
+		);
+	}
 
-    private String fact(String label, String value) {
-        if (value == null || value.isBlank()) return "";
-        return "<div class=\"fact\"><dt>" + escape(label) + "</dt><dd>" + escape(value) + "</dd></div>";
-    }
+	private String trackerScript(String trackerScriptRelPath) {
+		if (trackerScriptRelPath == null || trackerScriptRelPath.isBlank()) return "";
+		return "<script src=\"" + escape(trackerScriptRelPath) + "\" defer></script>";
+	}
 
-    private String embedMarkup(ContentKind kind, String relativeAsset, ScormManifestResponseDto manifest) {
-        String asset = relativeAsset == null ? "" : escape(relativeAsset);
-        return switch (kind) {
+	private String fact(String label, String value) {
+		if (value == null || value.isBlank()) return "";
+		return "<div class=\"fact\"><dt>" + escape(label) + "</dt><dd>" + escape(value) + "</dd></div>";
+	}
+
+	private String embedMarkup(ContentKind kind, String relativeAsset, ScormManifestResponseDto manifest) {
+		String asset = relativeAsset == null ? "" : escape(relativeAsset);
+		return switch (kind) {
 			case SCORM_COURSE -> """
 					<div class="frame-shell">
 					  <iframe class="frame" src="%s" title="Course content" allow="autoplay" loading="lazy"></iframe>
@@ -121,71 +143,66 @@ public class ScormViewerPageBuilder {
 					<p class="hint">This preview launches the course exactly as it will appear in your LMS
 					(%s resources, entry: <code>%s</code>).</p>
 					""".formatted(asset, manifest != null ? manifest.resourceCount() : 0,
-								escape(manifest != null ? safe(manifest.launchFile(), asset) : asset));
-            case VIDEO -> """
+					escape(manifest != null ? safe(manifest.launchFile(), asset) : asset));
+			case VIDEO -> """
 					<video class="media" controls playsinline preload="metadata">
 					  <source src="%s">
 					  Your browser does not support embedded video. <a href="%s">Download the video</a> instead.
 					</video>
 					""".formatted(asset, asset);
-            case AUDIO -> """
+			case AUDIO -> """
 					<div class="audio-shell">
 					  <audio class="media-audio" controls preload="metadata">
 					    <source src="%s">
 					  </audio>
 					</div>
 					""".formatted(asset);
-            case PDF -> """
+			case PDF -> """
 					<div class="frame-shell">
 					  <iframe class="frame" src="%s" title="Document preview" loading="lazy"></iframe>
 					</div>
 					<p class="hint">If the preview does not render, <a href="%s">open the PDF directly</a>.</p>
 					""".formatted(asset, asset);
-            case DOCUMENT -> """
+			case DOCUMENT -> """
 					<div class="doc-card">
 					  <div class="doc-icon" aria-hidden="true">DOC</div>
 					  <p>This file type can't be embedded inline in a browser.</p>
 					  <a class="btn" href="%s" download>Open document</a>
 					</div>
 					""".formatted(asset);
-            default -> """
+			default -> """
 					<div class="doc-card">
 					  <p>Preview not available for this file type.</p>
 					  <a class="btn" href="%s" download>Download file</a>
 					</div>
 					""".formatted(asset);
-        };
-    }
+		};
+	}
 
-    private String initials(String title) {
-        String[] parts = title.trim().split("\\s+");
-        StringBuilder sb = new StringBuilder();
-        for (String p : parts) {
-            if (sb.length() >= 2) break;
-            if (!p.isEmpty()) sb.append(Character.toUpperCase(p.charAt(0)));
-        }
-        return sb.isEmpty() ? "S" : sb.toString();
-    }
+	private String initials(String title) {
+		String[] parts = title.trim().split("\\s+");
+		StringBuilder sb = new StringBuilder();
+		for (String p : parts) {
+			if (sb.length() >= 2) break;
+			if (!p.isEmpty()) sb.append(Character.toUpperCase(p.charAt(0)));
+		}
+		return sb.isEmpty() ? "S" : sb.toString();
+	}
 
-    private String safe(String v, String fallback) {
-        return v == null || v.isBlank() ? fallback : v;
-    }
+	private String safe(String v, String fallback) {
+		return v == null || v.isBlank() ? fallback : v;
+	}
 
-    private String escape(String v) {
-        if (v == null) return "";
-        return v.replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-                .replace("\"", "&quot;");
-    }
+	private String escape(String v) {
+		if (v == null) return "";
+		return v.replace("&", "&amp;")
+				.replace("<", "&lt;")
+				.replace(">", "&gt;")
+				.replace("\"", "&quot;");
+	}
 
-    /**
-     * Self-contained CSS. System font stack only (no network dependency).
-     * Palette: deep ink/navy surface, warm brass accent — a "study desk" tone
-     * rather than the generic AI-default cream+terracotta look.
-     */
-    private String css() {
-        return """
+	private String css() {
+		return """
 				:root{
 				  --ink:#14181f; --surface:#1b212b; --surface-2:#232b37;
 				  --line:#2e3745; --text:#e9edf2; --text-dim:#9aa7b8;
@@ -270,5 +287,5 @@ public class ScormViewerPageBuilder {
 				  .fact{min-width:100px;padding:7px 10px;}
 				}
 				""";
-    }
+	}
 }

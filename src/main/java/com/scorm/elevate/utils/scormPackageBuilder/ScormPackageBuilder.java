@@ -1,5 +1,5 @@
 package com.scorm.elevate.utils.scormPackageBuilder;
-
+import com.scorm.elevate.config.minioConfig.MinioConfig;
 import com.scorm.elevate.entity.scormContent.ScormContent;
 import com.scorm.elevate.dtos.scormContent.ScormManifestResponseDto;
 import com.scorm.elevate.dtos.scormContent.ScormManifestResourceResponseDto;
@@ -11,19 +11,20 @@ import com.scorm.elevate.enums.ScormVersionType;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 @Slf4j
 @Component
 public class ScormPackageBuilder {
+
+	private final MinioConfig minioConfig;
+
+	public ScormPackageBuilder(MinioConfig minioConfig) {
+		this.minioConfig = minioConfig;
+	}
 
 	public String buildLaunchPageHtml(ScormContent content) {
 		if (isZipFile(content.getUploadPackages())) {
@@ -778,7 +779,6 @@ public class ScormPackageBuilder {
 		        </html>
 		        """.formatted(
 				escapeXml(content.getTitle()),
-				escapeXml(content.getTitle()),
 				manifestTitle,
 				manifestDescription,
 				manifestId,
@@ -1059,18 +1059,9 @@ public class ScormPackageBuilder {
 
 	private byte[] downloadFromUrl(String url) {
 		try {
-			HttpClient client = HttpClient.newBuilder()
-					.followRedirects(HttpClient.Redirect.ALWAYS)
-					.build();
-			HttpRequest request = HttpRequest.newBuilder()
-					.uri(URI.create(url))
-					.GET()
-					.build();
-			HttpResponse<byte[]> response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
-			if (response.statusCode() < 200 || response.statusCode() >= 300) {
-				throw new BadRequestException("Failed to download content. HTTP status: " + response.statusCode());
-			}
-			return response.body();
+			return minioConfig.downloadBytes(url);
+		} catch ( BadRequestException e) {
+			throw  e;
 		} catch (Exception e) {
 			throw new BadRequestException("Failed to download content from Cloudinary: " + e.getMessage());
 		}
