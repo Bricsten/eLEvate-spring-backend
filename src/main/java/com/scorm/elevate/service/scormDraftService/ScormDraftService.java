@@ -18,6 +18,8 @@ import com.scorm.elevate.repository.scormLessonRepository.ScormLessonRepository;
 import com.scorm.elevate.repository.scormQuizAnswerRepository.ScormQuizAnswerRepository;
 import com.scorm.elevate.repository.scormQuizQuestionRepository.ScormQuizQuestionRepository;
 import com.scorm.elevate.repository.scormQuizRepository.ScormQuizRepository;
+import com.scorm.elevate.enums.ScormVersionType;
+import com.scorm.elevate.utils.scormPortableRuntime.ScormPortableRuntime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,8 +30,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -46,6 +50,7 @@ public class ScormDraftService {
 	private final ScormQuizAnswerRepository answerRepository;
 	private final ScormAssetRepository assetRepository;
 	private final ObjectMapper objectMapper;
+	private final ScormPortableRuntime scormPortableRuntime;
 
 	@Transactional
 	public ScormDraftResponseDto createDraft(CreateScormDraftRequestDto request) {
@@ -127,18 +132,41 @@ public class ScormDraftService {
 	public byte[] exportDraft(UUID id) {
 		ScormPackageDraft draft = loadDraftGraph(id);
 		ScormDraftResponseDto snapshot = toResponse(draft);
+		ScormVersionType scormVersion = snapshot.scormVersion() != null ? snapshot.scormVersion() : ScormVersionType.SCORM_12;
 
 		try (ByteArrayOutputStream baos = new ByteArrayOutputStream();
 		     ZipOutputStream zos = new ZipOutputStream(baos)) {
-			addTextEntry(zos, "imsmanifest.xml", buildManifestXml(snapshot));
+			List<String> packageFiles = new ArrayList<>();
+			packageFiles.add("content/index.html");
+			packageFiles.add("content/styles.css");
+			packageFiles.add("content/scorm_api.js");
+			packageFiles.add("content/course.json");
+
+			addTextEntry(zos, "content/styles.css", scormPortableRuntime.buildStyles());
+			addTextEntry(zos, "content/scorm_api.js", scormPortableRuntime.buildApiJs(scormVersion));
 			addTextEntry(zos, "content/index.html", buildIndexHtml(snapshot));
 			addTextEntry(zos, "content/course.json", objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(snapshot));
 
 			for (int i = 0; i < snapshot.lessons().size(); i++) {
 				ScormDraftLessonRequestDto lesson = snapshot.lessons().get(i);
 				String lessonFile = "content/lessons/lesson-" + (i + 1) + ".html";
-				addTextEntry(zos, lessonFile, buildLessonHtml(lesson, i + 1));
+				packageFiles.add(lessonFile);
+				addTextEntry(zos, lessonFile, buildLessonHtml(lesson, i + 1, snapshot.lessons().size(), snapshot.quizzes().size()));
 			}
+
+			for (int i = 0; i < snapshot.quizzes().size(); i++) {
+				ScormDraftQuizRequestDto quiz = snapshot.quizzes().get(i);
+				String quizFile = "content/quizzes/quiz-" + (i + 1) + ".html";
+				packageFiles.add(quizFile);
+				addTextEntry(zos, quizFile, buildQuizHtml(quiz, i + 1, snapshot));
+			}
+
+			if (!snapshot.assets().isEmpty()) {
+				packageFiles.add("content/assets/index.html");
+				addTextEntry(zos, "content/assets/index.html", buildAssetsHtml(snapshot));
+			}
+
+			addTextEntry(zos, "imsmanifest.xml", buildManifestXml(snapshot, packageFiles));
 
 			zos.finish();
 			return baos.toByteArray();
@@ -429,33 +457,117 @@ public class ScormDraftService {
 		zos.closeEntry();
 	}
 
-	private String buildManifestXml(ScormDraftResponseDto draft) {
-		String title = escapeXml(draft.title());
-		String launchFile = escapeXml(draft.launchFile() != null ? draft.launchFile() : "content/index.html");
+	private String buildManifestXml(ScormDraftResponseDto draft, List<String> packageFiles) {
+		String identifier = "ELEVATE_" + draft.id().toString().replace("-", "").toUpperCase();
+		String title = escapeXml(draft.title() != null ? draft.title() : "eLEvate Course");
+		String description = escapeXml(draft.description() != null ? draft.description() : "");
+		String language = draft.language() != null ? draft.language().name().toLowerCase() : "en";
+		String version = draft.packageVersion() != null ? String.valueOf(draft.packageVersion()) : "1";
+		String author = escapeXml(draft.authorName() != null ? draft.authorName() : "eLEvate Author");
+		int masteryScore = draft.passingScore() != null ? draft.passingScore() : 80;
+		String launchFile = "content/index.html";
+
+		StringBuilder itemNodes = new StringBuilder();
+		itemNodes.append("""
+		                    <item identifier="ITEM_LAUNCH" identifierref="RES_SCO">
+		                        <title>%s</title>
+		                        <adlcp:masteryscore>%d</adlcp:masteryscore>
+		                    </item>
+		                """.formatted(title, masteryScore));
+
+		for (int i = 0; i < draft.lessons().size(); i++) {
+			ScormDraftLessonRequestDto lesson = draft.lessons().get(i);
+			itemNodes.append("""
+			                    <item identifier="ITEM_LESSON_%d" identifierref="RES_SCO">
+			                        <title>%s</title>
+			                    </item>
+			                """.formatted(
+					i + 1,
+					escapeXml(lesson.title() != null ? lesson.title() : "Lesson " + (i + 1))
+			));
+		}
+
+		for (int i = 0; i < draft.quizzes().size(); i++) {
+			ScormDraftQuizRequestDto quiz = draft.quizzes().get(i);
+			itemNodes.append("""
+			                    <item identifier="ITEM_QUIZ_%d" identifierref="RES_SCO">
+			                        <title>%s</title>
+			                    </item>
+			                """.formatted(
+					i + 1,
+					escapeXml(quiz.title() != null ? quiz.title() : "Quiz " + (i + 1))
+			));
+		}
+
+		Set<String> files = new LinkedHashSet<>(packageFiles);
+		files.add(launchFile);
+		StringBuilder fileNodes = new StringBuilder();
+		for (String file : files) {
+			fileNodes.append("                    <file href=\"")
+					.append(escapeXml(file))
+					.append("\"/>\n");
+		}
+
 		return """
 				<?xml version="1.0" encoding="UTF-8"?>
-				<manifest identifier="draft-%s" version="%s">
-				  <organizations default="ORG-1">
-				    <organization identifier="ORG-1">
-				      <title>%s</title>
-				      <item identifier="ITEM-1" identifierref="RES-1">
-				        <title>%s</title>
-				      </item>
-				    </organization>
-				  </organizations>
-				  <resources>
-				    <resource identifier="RES-1" type="webcontent" adlcp:scormtype="sco" href="%s" xmlns:adlcp="http://www.adlnet.org/xsd/adlcp_v1p3">
-				      <file href="%s" />
-				    </resource>
-				  </resources>
+				<manifest identifier="%s"
+				          version="%s"
+				          xmlns="http://www.imsproject.org/xsd/imscp_rootv1p1p2"
+				          xmlns:adlcp="http://www.adlnet.org/xsd/adlcp_rootv1p2"
+				          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+				          xsi:schemaLocation="http://www.imsproject.org/xsd/imscp_rootv1p1p2 imscp_rootv1p1p2.xsd http://www.adlnet.org/xsd/adlcp_rootv1p2 adlcp_rootv1p2.xsd">
+				    <metadata>
+				        <schema>ADL SCORM</schema>
+				        <schemaversion>1.2</schemaversion>
+				        <lom xmlns="http://ltsc.ieee.org/xsd/LOM">
+				            <general>
+				                <title><string language="%s">%s</string></title>
+				                <description><string language="%s">%s</string></description>
+				                <language>%s</language>
+				            </general>
+				            <lifecycle>
+				                <version><string>%s</string></version>
+				                <contribute>
+				                    <role><source>LOMv1.0</source><value>Author</value></role>
+				                    <entity>%s</entity>
+				                </contribute>
+				            </lifecycle>
+				            <technical>
+				                <format>text/html</format>
+				            </technical>
+				        </lom>
+				    </metadata>
+				    <organizations default="ORG_%s">
+				        <organization identifier="ORG_%s" structure="hierarchical">
+				            <title>%s</title>
+				%s
+				        </organization>
+				    </organizations>
+				    <resources>
+				        <resource identifier="RES_SCO"
+				                  type="webcontent"
+				                  adlcp:scormtype="sco"
+				                  href="%s">
+				%s
+				        </resource>
+				    </resources>
 				</manifest>
 				""".formatted(
-				draft.id(),
-				escapeXml(draft.packageVersion() != null ? draft.packageVersion().toString() : "1"),
+				identifier,
+				escapeXml(version),
+				language,
 				title,
+				language,
+				description,
+				language,
+				escapeXml(version),
+				author,
+				identifier,
+				identifier,
 				title,
+				itemNodes,
 				launchFile,
-				launchFile
+				fileNodes
 		);
 	}
 
@@ -465,24 +577,37 @@ public class ScormDraftService {
 			ScormDraftLessonRequestDto lesson = draft.lessons().get(i);
 			lessonsHtml.append("<li><a href=\"lessons/lesson-")
 					.append(i + 1)
-					.append(".html\">")
+					.append(".html\" data-track=\"lesson-")
+					.append(i + 1)
+					.append("\">")
 					.append(escapeHtml(lesson.title() != null ? lesson.title() : "Lesson " + (i + 1)))
 					.append("</a></li>");
 		}
 
 		StringBuilder quizzesHtml = new StringBuilder();
-		for (ScormDraftQuizRequestDto quiz : draft.quizzes()) {
-			quizzesHtml.append("<li>")
-					.append(escapeHtml(quiz.title() != null ? quiz.title() : "Quiz"))
-					.append("</li>");
+		for (int i = 0; i < draft.quizzes().size(); i++) {
+			ScormDraftQuizRequestDto quiz = draft.quizzes().get(i);
+			quizzesHtml.append("<li><a href=\"quizzes/quiz-")
+					.append(i + 1)
+					.append(".html\" data-track=\"quiz-")
+					.append(i + 1)
+					.append("\">")
+					.append(escapeHtml(quiz.title() != null ? quiz.title() : "Quiz " + (i + 1)))
+					.append("</a></li>");
 		}
 
-		StringBuilder assetsHtml = new StringBuilder();
-		for (ScormDraftAssetRequestDto asset : draft.assets()) {
-			assetsHtml.append("<li>")
-					.append(escapeHtml(asset.assetName() != null ? asset.assetName() : "Asset"))
-					.append("</li>");
-		}
+		String assetsPanel = draft.assets().isEmpty()
+				? ""
+				: """
+				    <div class="panel">
+				      <h2>Assets</h2>
+				      <ul class="list"><li><a href="assets/index.html" data-track="assets">Open course assets</a></li></ul>
+				    </div>
+				  """;
+
+		int lessonCount = draft.lessons().size();
+		int quizCount = draft.quizzes().size();
+		int passingScore = draft.passingScore() != null ? draft.passingScore() : 80;
 
 		return """
 				<!doctype html>
@@ -491,41 +616,163 @@ public class ScormDraftService {
 				    <meta charset="utf-8" />
 				    <meta name="viewport" content="width=device-width, initial-scale=1" />
 				    <title>%s</title>
-				    <style>
-				      body { font-family: Arial, sans-serif; padding: 32px; line-height: 1.5; color: #0f172a; }
-				      h1, h2 { margin-bottom: 0.5rem; }
-				      ul { padding-left: 1.25rem; }
-				      .panel { margin-top: 24px; padding: 16px; border: 1px solid #cbd5e1; border-radius: 12px; }
-				    </style>
+				    <link rel="stylesheet" href="styles.css" />
+				    <script src="scorm_api.js"></script>
 				  </head>
 				  <body>
-				    <h1>%s</h1>
-				    <p>%s</p>
-				    <div class="panel">
-				      <h2>Lessons</h2>
-				      <ul>%s</ul>
+				    <div class="shell">
+				      <div class="hero">
+				        <h1>%s</h1>
+				        <p>%s</p>
+				      </div>
+				      <div class="panel">
+				        <h2>Lessons (%d)</h2>
+				        <ul class="list">%s</ul>
+				      </div>
+				      <div class="panel">
+				        <h2>Quizzes (%d)</h2>
+				        <ul class="list">%s</ul>
+				      </div>
+				      %s
+				      <div class="actions">
+				        <button type="button" id="completeBtn">Mark Course Complete</button>
+				        <button type="button" id="exitBtn" class="secondary">Save &amp; Exit</button>
+				      </div>
+				      <div class="status" id="statusText">Initializing SCORM runtime...</div>
 				    </div>
-				    <div class="panel">
-				      <h2>Quizzes</h2>
-				      <ul>%s</ul>
-				    </div>
-				    <div class="panel">
-				      <h2>Assets</h2>
-				      <ul>%s</ul>
-				    </div>
+				    <script>
+				      (function () {
+				        var lessonCount = %d;
+				        var quizCount = %d;
+				        var passingScore = %d;
+				        var progress = { lessons: {}, quizzes: {}, score: null };
+
+				        function loadProgress() {
+				          try {
+				            var raw = SCORM_API.getSuspendData();
+				            if (raw) {
+				              progress = Object.assign(progress, JSON.parse(raw));
+				            }
+				          } catch (err) {}
+				          var location = SCORM_API.getLocation();
+				          if (location) {
+				            progress.lastLocation = location;
+				          }
+				        }
+
+				        function saveProgress() {
+				          SCORM_API.setSuspendData(progress);
+				          SCORM_API.setLocation(progress.lastLocation || "index");
+				          SCORM_API.commit();
+				        }
+
+				        function updateStatus(message) {
+				          document.getElementById("statusText").textContent = message;
+				        }
+
+				        function maybeCompleteFromProgress() {
+				          var lessonsDone = Object.keys(progress.lessons || {}).length;
+				          var quizzesDone = Object.keys(progress.quizzes || {}).length;
+				          if (lessonCount > 0 && lessonsDone >= lessonCount && (quizCount === 0 || quizzesDone >= quizCount)) {
+				            var score = progress.score != null ? progress.score : 100;
+				            SCORM_API.setScore(score, 0, 100);
+				            if (score >= passingScore) {
+				              SCORM_API.setStatus("passed");
+				            } else {
+				              SCORM_API.setStatus("completed");
+				            }
+				            SCORM_API.commit();
+				            updateStatus("Course progress saved. Status updated for LMS.");
+				          }
+				        }
+
+				        document.querySelectorAll("a[data-track]").forEach(function (link) {
+				          link.addEventListener("click", function () {
+				            var key = link.getAttribute("data-track");
+				            progress.lastLocation = key;
+				            if (key.indexOf("lesson-") === 0) {
+				              progress.lessons[key] = true;
+				            }
+				            if (key.indexOf("quiz-") === 0) {
+				              progress.quizzes[key] = true;
+				            }
+				            saveProgress();
+				            maybeCompleteFromProgress();
+				          });
+				        });
+
+				        document.getElementById("completeBtn").addEventListener("click", function () {
+				          var score = progress.score != null ? progress.score : 100;
+				          SCORM_API.setScore(score, 0, 100);
+				          SCORM_API.setStatus(score >= passingScore ? "passed" : "completed");
+				          saveProgress();
+				          updateStatus("Marked complete and reported to the LMS.");
+				        });
+
+				        document.getElementById("exitBtn").addEventListener("click", function () {
+				          saveProgress();
+				          SCORM_API.terminate("suspend");
+				          updateStatus("Progress saved. You can close this window.");
+				        });
+
+				        SCORM_API.initialize();
+				        loadProgress();
+				        SCORM_API.setStatus("incomplete");
+				        saveProgress();
+				        updateStatus("SCORM initialized. Learner: " + (SCORM_API.getStudentName() || "Guest"));
+				      })();
+				    </script>
 				  </body>
 				</html>
 				""".formatted(
 				escapeHtml(draft.title()),
 				escapeHtml(draft.title()),
-				escapeHtml(draft.description()),
-				lessonsHtml,
-				quizzesHtml,
-				assetsHtml
+				escapeHtml(draft.description() != null ? draft.description() : ""),
+				lessonCount,
+				lessonsHtml.length() == 0 ? "<li>No lessons authored yet.</li>" : lessonsHtml,
+				quizCount,
+				quizzesHtml.length() == 0 ? "<li>No quizzes authored yet.</li>" : quizzesHtml,
+				assetsPanel,
+				lessonCount,
+				quizCount,
+				passingScore
 		);
 	}
 
-	private String buildLessonHtml(ScormDraftLessonRequestDto lesson, int index) {
+	private String buildLessonHtml(
+			ScormDraftLessonRequestDto lesson,
+			int index,
+			int totalLessons,
+			int totalQuizzes
+	) {
+		StringBuilder blocksHtml = new StringBuilder();
+		if (lesson.blocks() != null) {
+			for (ScormDraftBlockRequestDto block : lesson.blocks()) {
+				blocksHtml.append("<section class=\"panel\">");
+				if (block.title() != null && !block.title().isBlank()) {
+					blocksHtml.append("<h2>").append(escapeHtml(block.title())).append("</h2>");
+				}
+				if (block.contentHtml() != null && !block.contentHtml().isBlank()) {
+					blocksHtml.append("<div>").append(block.contentHtml()).append("</div>");
+				}
+				if (block.assetUrl() != null && !block.assetUrl().isBlank()) {
+					blocksHtml.append("<p><a class=\"btn secondary\" href=\"")
+							.append(escapeHtml(block.assetUrl()))
+							.append("\" target=\"_blank\" rel=\"noopener noreferrer\">Open asset</a></p>");
+				}
+				blocksHtml.append("</section>");
+			}
+		}
+
+		String nextHref;
+		if (index < totalLessons) {
+			nextHref = "lesson-" + (index + 1) + ".html";
+		} else if (totalQuizzes > 0) {
+			nextHref = "../quizzes/quiz-1.html";
+		} else {
+			nextHref = "../index.html";
+		}
+
 		return """
 				<!doctype html>
 				<html lang="en">
@@ -533,16 +780,254 @@ public class ScormDraftService {
 				    <meta charset="utf-8" />
 				    <meta name="viewport" content="width=device-width, initial-scale=1" />
 				    <title>%s</title>
+				    <link rel="stylesheet" href="../styles.css" />
+				    <script src="../scorm_api.js"></script>
 				  </head>
-				  <body style="font-family: Arial, sans-serif; padding: 32px;">
-				    <h1>%s</h1>
-				    <div>%s</div>
+				  <body>
+				    <div class="shell">
+				      <div class="hero">
+				        <h1>%s</h1>
+				        <p>%s</p>
+				      </div>
+				      <div class="panel">
+				        <div>%s</div>
+				      </div>
+				      %s
+				      <div class="actions">
+				        <a class="btn secondary" href="../index.html">Course Home</a>
+				        <a class="btn" id="nextLink" href="%s">Continue</a>
+				      </div>
+				      <div class="status" id="statusText"></div>
+				    </div>
+				    <script>
+				      (function () {
+				        SCORM_API.initialize();
+				        var key = "lesson-%d";
+				        var progress = { lessons: {}, quizzes: {} };
+				        try {
+				          var raw = SCORM_API.getSuspendData();
+				          if (raw) progress = Object.assign(progress, JSON.parse(raw));
+				        } catch (err) {}
+				        progress.lessons[key] = true;
+				        progress.lastLocation = key;
+				        SCORM_API.setSuspendData(progress);
+				        SCORM_API.setLocation(key);
+				        SCORM_API.setStatus("incomplete");
+				        SCORM_API.commit();
+				        document.getElementById("statusText").textContent = "Lesson progress saved.";
+				      })();
+				    </script>
 				  </body>
 				</html>
 				""".formatted(
 				escapeHtml(lesson.title() != null ? lesson.title() : "Lesson " + index),
 				escapeHtml(lesson.title() != null ? lesson.title() : "Lesson " + index),
-				lesson.contentHtml() != null ? lesson.contentHtml() : ""
+				escapeHtml(lesson.summary() != null ? lesson.summary() : ""),
+				lesson.contentHtml() != null ? lesson.contentHtml() : "",
+				blocksHtml,
+				nextHref,
+				index
+		);
+	}
+
+	private String buildQuizHtml(ScormDraftQuizRequestDto quiz, int index, ScormDraftResponseDto draft) {
+		int passingScore = quiz.passingScore() != null
+				? quiz.passingScore()
+				: (draft.passingScore() != null ? draft.passingScore() : 80);
+
+		StringBuilder questionsHtml = new StringBuilder();
+		List<ScormDraftQuizQuestionRequestDto> questions = quiz.questions() != null ? quiz.questions() : List.of();
+		for (int q = 0; q < questions.size(); q++) {
+			ScormDraftQuizQuestionRequestDto question = questions.get(q);
+			int points = question.points() != null ? question.points() : 1;
+			String correct = question.correctAnswer() != null ? question.correctAnswer() : "";
+			if ((correct == null || correct.isBlank()) && question.answers() != null) {
+				correct = question.answers().stream()
+						.filter(answer -> Boolean.TRUE.equals(answer.correct()))
+						.map(ScormDraftQuizAnswerRequestDto::answerText)
+						.findFirst()
+						.orElse("");
+			}
+
+			questionsHtml.append("<div class=\"question\" data-points=\"")
+					.append(points)
+					.append("\" data-correct=\"")
+					.append(escapeHtml(correct))
+					.append("\">");
+			questionsHtml.append("<h3>")
+					.append(escapeHtml(question.prompt() != null ? question.prompt() : "Question " + (q + 1)))
+					.append("</h3>");
+
+			if (question.answers() != null && !question.answers().isEmpty()) {
+				for (int a = 0; a < question.answers().size(); a++) {
+					ScormDraftQuizAnswerRequestDto answer = question.answers().get(a);
+					String answerText = answer.answerText() != null ? answer.answerText() : ("Option " + (a + 1));
+					questionsHtml.append("<label class=\"option\"><input type=\"radio\" name=\"q")
+							.append(q)
+							.append("\" value=\"")
+							.append(escapeHtml(answerText))
+							.append("\" /> ")
+							.append(escapeHtml(answerText))
+							.append("</label>");
+				}
+			} else {
+				questionsHtml.append("<input type=\"text\" name=\"q")
+						.append(q)
+						.append("\" style=\"width:100%%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;\" />");
+			}
+			questionsHtml.append("</div>");
+		}
+
+		String nextHref = index < draft.quizzes().size()
+				? ("quiz-" + (index + 1) + ".html")
+				: "../index.html";
+
+		return """
+				<!doctype html>
+				<html lang="en">
+				  <head>
+				    <meta charset="utf-8" />
+				    <meta name="viewport" content="width=device-width, initial-scale=1" />
+				    <title>%s</title>
+				    <link rel="stylesheet" href="../styles.css" />
+				    <script src="../scorm_api.js"></script>
+				  </head>
+				  <body>
+				    <div class="shell">
+				      <div class="hero">
+				        <h1>%s</h1>
+				        <p>%s</p>
+				      </div>
+				      <form id="quizForm">
+				        %s
+				        <div class="actions">
+				          <button type="submit">Submit Quiz</button>
+				          <a class="btn secondary" href="../index.html">Course Home</a>
+				          <a class="btn secondary" href="%s">Continue</a>
+				        </div>
+				      </form>
+				      <div id="result" class="result" style="display:none;"></div>
+				      <div class="status" id="statusText"></div>
+				    </div>
+				    <script>
+				      (function () {
+				        var passingScore = %d;
+				        var quizKey = "quiz-%d";
+				        SCORM_API.initialize();
+				        SCORM_API.setLocation(quizKey);
+				        SCORM_API.setStatus("incomplete");
+				        SCORM_API.commit();
+
+				        document.getElementById("quizForm").addEventListener("submit", function (event) {
+				          event.preventDefault();
+				          var nodes = Array.prototype.slice.call(document.querySelectorAll(".question"));
+				          var earned = 0;
+				          var possible = 0;
+
+				          nodes.forEach(function (node, index) {
+				            var points = Number(node.getAttribute("data-points") || "1");
+				            var correct = String(node.getAttribute("data-correct") || "").trim().toLowerCase();
+				            possible += points;
+				            var selected = "";
+				            var checked = node.querySelector("input[type=radio]:checked");
+				            if (checked) {
+				              selected = checked.value;
+				            } else {
+				              var text = node.querySelector("input[type=text]");
+				              if (text) selected = text.value;
+				            }
+				            if (String(selected || "").trim().toLowerCase() === correct && correct !== "") {
+				              earned += points;
+				            }
+				          });
+
+				          var percent = possible > 0 ? Math.round((earned / possible) * 100) : 0;
+				          var passed = percent >= passingScore;
+
+				          var progress = { lessons: {}, quizzes: {}, score: percent };
+				          try {
+				            var raw = SCORM_API.getSuspendData();
+				            if (raw) progress = Object.assign(progress, JSON.parse(raw));
+				          } catch (err) {}
+				          progress.quizzes[quizKey] = true;
+				          progress.score = percent;
+				          progress.lastLocation = quizKey;
+
+				          SCORM_API.setSuspendData(progress);
+				          SCORM_API.setScore(percent, 0, 100);
+				          SCORM_API.setStatus(passed ? "passed" : "failed");
+				          SCORM_API.commit();
+
+				          var result = document.getElementById("result");
+				          result.style.display = "block";
+				          result.textContent = "Score: " + percent + "%% (passing score " + passingScore + "%%). Result reported to LMS.";
+				          document.getElementById("statusText").textContent = passed ? "Quiz passed." : "Quiz completed below passing score.";
+				        });
+				      })();
+				    </script>
+				  </body>
+				</html>
+				""".formatted(
+				escapeHtml(quiz.title() != null ? quiz.title() : "Quiz " + index),
+				escapeHtml(quiz.title() != null ? quiz.title() : "Quiz " + index),
+				escapeHtml(quiz.description() != null ? quiz.description() : "Answer all questions and submit to report your score."),
+				questionsHtml.length() == 0 ? "<div class=\"panel\">No questions authored for this quiz.</div>" : questionsHtml,
+				nextHref,
+				passingScore,
+				index
+		);
+	}
+
+	private String buildAssetsHtml(ScormDraftResponseDto draft) {
+		StringBuilder assetsHtml = new StringBuilder();
+		for (ScormDraftAssetRequestDto asset : draft.assets()) {
+			String name = escapeHtml(asset.assetName() != null ? asset.assetName() : "Asset");
+			String url = asset.assetUrl() != null ? escapeHtml(asset.assetUrl()) : "#";
+			String description = escapeHtml(asset.description() != null ? asset.description() : "");
+			assetsHtml.append("<li><a href=\"")
+					.append(url)
+					.append("\" target=\"_blank\" rel=\"noopener noreferrer\">")
+					.append(name)
+					.append("</a>");
+			if (!description.isBlank()) {
+				assetsHtml.append("<div>").append(description).append("</div>");
+			}
+			assetsHtml.append("</li>");
+		}
+
+		return """
+				<!doctype html>
+				<html lang="en">
+				  <head>
+				    <meta charset="utf-8" />
+				    <meta name="viewport" content="width=device-width, initial-scale=1" />
+				    <title>Course Assets</title>
+				    <link rel="stylesheet" href="../styles.css" />
+				    <script src="../scorm_api.js"></script>
+				  </head>
+				  <body>
+				    <div class="shell">
+				      <div class="hero">
+				        <h1>Course Assets</h1>
+				        <p>Supporting materials for %s</p>
+				      </div>
+				      <div class="panel">
+				        <ul class="list">%s</ul>
+				      </div>
+				      <div class="actions">
+				        <a class="btn secondary" href="../index.html">Course Home</a>
+				      </div>
+				    </div>
+				    <script>
+				      SCORM_API.initialize();
+				      SCORM_API.setLocation("assets");
+				      SCORM_API.commit();
+				    </script>
+				  </body>
+				</html>
+				""".formatted(
+				escapeHtml(draft.title()),
+				assetsHtml
 		);
 	}
 

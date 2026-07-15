@@ -15,6 +15,7 @@ public record CreateScormContentResponseDto(
 		CategoryType category,
 		DifficultyType difficulty,
 		Long estimatedDuration,
+		Long packageSizeBytes,
 		String tags,
 		String uploadPackages,
 		String sourceType,

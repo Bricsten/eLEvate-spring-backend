@@ -54,7 +54,7 @@ spring:
   jpa:
     hibernate:
       format_sql: true
-      ddl-auto: validate
+      ddl-auto: update
       show-sql: true
       open-in-view: false
 

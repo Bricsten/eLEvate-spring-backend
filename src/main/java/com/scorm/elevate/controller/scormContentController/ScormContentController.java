@@ -33,7 +33,7 @@ public class ScormContentController {
 		
 		@Operation(
 				summary = "Create a new SCORM package",
-				description = "Uploads a SCORM package ZIP or a supported legacy package file along with a thumbnail image. Files are stored on Cloudinary."
+				description = "Uploads a SCORM package ZIP or a supported legacy package file along with a thumbnail image. Files are stored on MinIO."
 		)
 		@ApiResponses({
 				@ApiResponse(responseCode = "201", description = "SCORM package created successfully"),
@@ -192,7 +192,7 @@ public class ScormContentController {
 		
 		@Operation(
 				summary = "Update a SCORM package",
-				description = "Partially updates a SCORM package. Only provided fields are updated. New files replace old ones on Cloudinary."
+				description = "Partially updates a SCORM package. Only provided fields are updated. New files replace old ones in MinIO."
 		)
 		@ApiResponses({
 				@ApiResponse(responseCode = "200", description = "SCORM package updated successfully"),
@@ -215,7 +215,7 @@ public class ScormContentController {
 
 		@Operation(
 				summary = "Delete a SCORM package",
-				description = "Deletes a SCORM package by ID and removes its associated files from Cloudinary."
+				description = "Deletes a SCORM package by ID and removes its associated files from MinIO."
 		)
 		@ApiResponses({
 				@ApiResponse(responseCode = "200", description = "SCORM package deleted successfully"),
@@ -423,6 +423,29 @@ public class ScormContentController {
 					.header(HttpHeaders.CONTENT_TYPE, MediaType.TEXT_HTML_VALUE)
 					.header("X-Content-Type-Options", "nosniff")
 					.body(html);
+		}
+
+		@Operation(
+				summary = "Get a file from inside a SCORM ZIP package",
+				description = "Serves an individual asset from a SCORM ZIP using its internal path so the package can render with the original folder structure."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "SCORM asset returned successfully"),
+				@ApiResponse(responseCode = "404", description = "SCORM asset not found", content = @Content)
+		})
+		@GetMapping("/{id}/assets/{*assetPath}")
+		public ResponseEntity<byte[]> getScormPackageAsset(
+				@Parameter(description = "UUID of the SCORM package", required = true)
+				@PathVariable UUID id,
+				@Parameter(description = "Path to the internal asset inside the ZIP", required = true)
+				@PathVariable String assetPath
+		) {
+			ScormPackageAssetResponseDto response = scormContentService.getScormPackageAsset(id, assetPath);
+			return ResponseEntity.ok()
+					.header(HttpHeaders.CONTENT_TYPE, response.contentType())
+					.header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + response.fileName() + "\"")
+					.header("X-Content-Type-Options", "nosniff")
+					.body(response.content());
 		}
 
 	@Operation(

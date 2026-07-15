@@ -46,6 +46,9 @@ public class ScormContent {
    @Column(nullable = false)
    private String uploadPackages; // Documents in PDF, EXCEL Format
 
+   @Column(name = "package_size_bytes")
+   private Long packageSizeBytes;
+
    @Column(name = "source_type", nullable = false)
    @Builder.Default
    private String sourceType = "IMPORT";

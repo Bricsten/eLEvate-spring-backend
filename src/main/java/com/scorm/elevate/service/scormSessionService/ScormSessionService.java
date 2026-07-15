@@ -239,13 +239,36 @@ public class ScormSessionService {
 				content.getManifestIdentifier(),
 				content.getLaunchFile(),
 				content.getResourceCount(),
-					"/api/" + "v1" + "/scorm-content/" + content.getId() + "/launch",
+					buildLaunchUrl(content),
 					session.getStartedAt(),
 					session.getLastAccessedAt(),
 					session.getCompletedAt(),
 				session.getCreatedAt(),
 				session.getUpdatedAt()
 		);
+	}
+
+	private String buildLaunchUrl(ScormContent content) {
+		if (content.getLaunchFile() != null && content.getUploadPackages() != null) {
+			String uploadPackages = content.getUploadPackages().toLowerCase();
+			if (uploadPackages.contains(".zip") || uploadPackages.contains("format=zip") || uploadPackages.contains("/zip/")) {
+				return "/api/v1/scorm-content/" + content.getId() + "/launch";
+			}
+		}
+
+		return "/api/v1/scorm-content/" + content.getId() + "/launch";
+	}
+
+	private String encodeLaunchPath(String path) {
+		if (path == null || path.isBlank()) {
+			return "";
+		}
+
+		return java.util.Arrays.stream(path.replace("\\", "/").replaceFirst("^/+", "").split("/"))
+				.filter(segment -> !segment.isBlank())
+				.map(segment -> java.net.URLEncoder.encode(segment, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20"))
+				.reduce((left, right) -> left + "/" + right)
+				.orElse("");
 	}
 
 	private void upsertEnrollment(UUID scormContentId, UUID learnerId, ScormSession session, boolean isNewSession) {
