@@ -512,21 +512,9 @@ public class ScormPackageBuilder {
 
 	// ZIP import launch page
 	private String buildZipLaunchHtml(ScormContent content, ScormManifestResponseDto manifest) {
-		String downloadUrl = "/api/v1/scorm-content/" + content.getId() + "/download";
-		String manifestId = manifest != null && manifest.identifier() != null
-				? escapeXml(manifest.identifier())
-				: content.getManifestIdentifier() != null ? escapeXml(content.getManifestIdentifier()) : "Not detected";
-		String launchFile = manifest != null && manifest.launchFile() != null
-				? escapeXml(manifest.launchFile())
-				: content.getLaunchFile() != null ? escapeXml(content.getLaunchFile()) : "Not detected";
-		String resourceCount = manifest != null && manifest.resourceCount() != null
-				? String.valueOf(manifest.resourceCount())
-				: content.getResourceCount() != null ? String.valueOf(content.getResourceCount()) : "0";
-		String scormVersion = content.getScormVersion() != null ? escapeXml(content.getScormVersion().name()) : "SCORM_12";
-		String manifestTitle = manifest != null && manifest.title() != null ? escapeXml(manifest.title()) : escapeXml(content.getTitle());
-		String manifestDescription = manifest != null && manifest.description() != null ? escapeXml(manifest.description()) : escapeXml(content.getDescription());
-		String rawManifest = manifest != null && manifest.rawManifestXml() != null ? escapeXml(manifest.rawManifestXml()) : "";
-		String resourceRows = renderResourceRows(manifest);
+		String launchDescription = manifest != null && manifest.description() != null && !manifest.description().isBlank()
+				? escapeXml(manifest.description())
+				: escapeXml(content.getDescription());
 		String launchAssetPath = manifest != null && manifest.launchFile() != null && !manifest.launchFile().isBlank()
 				? manifest.launchFile()
 				: content.getLaunchFile();
@@ -575,7 +563,7 @@ public class ScormPackageBuilder {
 		                    color: #0f172a;
 		                }
 		                .zip-shell {
-		                    max-width: 980px;
+		                    max-width: 1100px;
 		                    margin: 48px auto;
 		                    padding: 32px;
 		                    background: #fff;
@@ -596,63 +584,6 @@ public class ScormPackageBuilder {
 		                    letter-spacing: 0.08em;
 		                    text-transform: uppercase;
 		                }
-		                .zip-grid {
-		                    display: grid;
-		                    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-		                    gap: 16px;
-		                    margin: 24px 0;
-		                }
-		                .zip-card {
-		                    background: #f8fafc;
-		                    border: 1px solid #e2e8f0;
-		                    border-radius: 18px;
-		                    padding: 18px;
-		                }
-		                .zip-card h3 {
-		                    margin: 0 0 8px;
-		                    font-size: 13px;
-		                    letter-spacing: 0.08em;
-		                    text-transform: uppercase;
-		                    color: #64748b;
-		                }
-		                .zip-card p {
-		                    margin: 0;
-		                    color: #0f172a;
-		                    font-size: 15px;
-		                    line-height: 1.5;
-		                    word-break: break-word;
-		                }
-		                .zip-actions {
-		                    display: flex;
-		                    gap: 14px;
-		                    flex-wrap: wrap;
-		                    margin-top: 28px;
-		                }
-		                .primary-btn, .secondary-btn {
-		                    display: inline-flex;
-		                    align-items: center;
-		                    justify-content: center;
-		                    gap: 10px;
-		                    padding: 14px 22px;
-		                    border-radius: 999px;
-		                    text-decoration: none;
-		                    font-weight: 700;
-		                    transition: transform 0.2s ease, box-shadow 0.2s ease;
-		                }
-		                .primary-btn {
-		                    background: linear-gradient(135deg, #0f172a, #1d4ed8);
-		                    color: #fff;
-		                    box-shadow: 0 16px 32px rgba(29, 78, 216, 0.25);
-		                }
-		                .secondary-btn {
-		                    background: #f8fafc;
-		                    color: #0f172a;
-		                    border: 1px solid #cbd5e1;
-		                    cursor: pointer;
-		                }
-		                .primary-btn:hover, .secondary-btn:hover {
-		                    transform: translateY(-1px);
-		                }
 		                .notice {
 		                    margin-top: 18px;
 		                    padding: 16px 18px;
@@ -664,117 +595,84 @@ public class ScormPackageBuilder {
 		                .zip-shell iframe {
 		                    background: #fff;
 		                }
-		                .resource-table {
-		                    width: 100%%;
-		                    border-collapse: collapse;
-		                    margin-top: 16px;
-		                    overflow: hidden;
-		                    border-radius: 16px;
-		                    border: 1px solid #e2e8f0;
+		                .launch-header {
+		                    display: flex;
+		                    align-items: start;
+		                    justify-content: space-between;
+		                    gap: 18px;
+		                    flex-wrap: wrap;
 		                }
-		                .resource-table th, .resource-table td {
-		                    padding: 12px 14px;
-		                    text-align: left;
-		                    font-size: 14px;
-		                    vertical-align: top;
+		                .launch-title {
+		                    margin: 14px 0 8px;
+		                    font-size: 34px;
+		                    line-height: 1.1;
 		                }
-		                .resource-table th {
-		                    background: #f8fafc;
+		                .launch-copy {
+		                    margin: 0;
+		                    max-width: 880px;
 		                    color: #475569;
-		                    text-transform: uppercase;
-		                    letter-spacing: 0.06em;
-		                    font-size: 11px;
-		                }
-		                .resource-table tr + tr td {
-		                    border-top: 1px solid #e2e8f0;
-		                }
-		                .manifest-block {
-		                    margin-top: 18px;
-		                    background: #0f172a;
-		                    color: #e2e8f0;
-		                    border-radius: 18px;
-		                    padding: 18px;
-		                }
-		                .manifest-block summary {
-		                    cursor: pointer;
-		                    font-weight: 700;
-		                    list-style: none;
-		                }
-		                .manifest-block pre {
-		                    white-space: pre-wrap;
-		                    word-break: break-word;
-		                    margin-top: 14px;
-		                    font-size: 12px;
 		                    line-height: 1.7;
-		                    color: #cbd5e1;
+		                }
+		                .launch-link {
+		                    display: inline-flex;
+		                    align-items: center;
+		                    justify-content: center;
+		                    gap: 10px;
+		                    padding: 14px 22px;
+		                    border-radius: 999px;
+		                    text-decoration: none;
+		                    font-weight: 700;
+		                    background: #f8fafc;
+		                    color: #0f172a;
+		                    border: 1px solid #cbd5e1;
+		                    white-space: nowrap;
+		                }
+		                .secondary-btn {
+		                    display: inline-flex;
+		                    align-items: center;
+		                    justify-content: center;
+		                    gap: 10px;
+		                    padding: 14px 22px;
+		                    border-radius: 999px;
+		                    text-decoration: none;
+		                    font-weight: 700;
+		                    background: #f8fafc;
+		                    color: #0f172a;
+		                    border: 1px solid #cbd5e1;
+		                    white-space: nowrap;
+		                }
+		                .launch-preview {
+		                    margin-top: 24px;
+		                    padding: 16px;
+		                    border: 1px solid #e2e8f0;
+		                    border-radius: 24px;
+		                    background: #fff;
+		                }
+		                .launch-preview iframe {
+		                    width: 100%%;
+		                    height: 860px;
+		                    border: 0;
+		                    display: block;
+		                    background: #fff;
 		                }
 		            </style>
 		        </head>
 		        <body>
 		            <div class="zip-shell">
 		                <span class="zip-badge">SCORM ZIP Package</span>
-		                <h1 style="margin: 18px 0 10px; font-size: 34px; line-height: 1.1;">%s</h1>
-		                <p style="margin: 0; color: #475569; font-size: 16px; line-height: 1.7;">
-		                    This package was imported as a SCORM ZIP. Use the buttons below to download the package
-		                    for an external LMS or review the manifest metadata detected during import.
-		                </p>
-
-		                <div style="margin-top: 16px; padding: 16px 18px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 18px;">
-		                    <div style="font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b; font-weight: 700;">Detected Manifest Title</div>
-		                    <div style="margin-top: 6px; font-size: 18px; font-weight: 700; color: #0f172a;">%s</div>
-		                    <div style="margin-top: 8px; color: #475569; line-height: 1.7;">%s</div>
-		                </div>
-
-		                <div class="zip-grid">
-		                    <div class="zip-card">
-		                        <h3>Manifest</h3>
-		                        <p>%s</p>
-		                    </div>
-		                    <div class="zip-card">
-		                        <h3>Launch File</h3>
-		                        <p>%s</p>
-		                    </div>
-		                    <div class="zip-card">
-		                        <h3>Resources</h3>
-		                        <p>%s file(s)</p>
-		                    </div>
-		                    <div class="zip-card">
-		                        <h3>SCORM Version</h3>
-		                        <p>%s</p>
-		                    </div>
-		                </div>
-
-		                <div>
-		                    <h2 style="margin: 4px 0 0; font-size: 20px; color: #0f172a;">Package Resources</h2>
-		                    <p style="margin-top: 6px; color: #64748b;">These are the manifest resources detected in the uploaded archive.</p>
-		                    <table class="resource-table">
-		                        <thead>
-		                            <tr>
-		                                <th>Title</th>
-		                                <th>Href</th>
-		                                <th>Type</th>
-		                                <th>Status</th>
-		                            </tr>
-		                        </thead>
-		                        <tbody>
+		                <div class="launch-header">
+		                    <div>
+		                        <h1 class="launch-title">%s</h1>
+		                        <p class="launch-copy">
 		                            %s
-		                        </tbody>
-		                    </table>
-		                </div>
-
-		                <details class="manifest-block">
-		                    <summary>View raw manifest XML</summary>
-		                    <pre>%s</pre>
-		                </details>
-
-		                <div class="zip-actions">
-		                    <a class="primary-btn" href="%s">Download ZIP</a>
-		                    <button class="secondary-btn" type="button" onclick="markComplete()">Mark Complete</button>
+		                        </p>
+		                    </div>
+		                    <a class="launch-link" href="%s" target="_blank" rel="noopener noreferrer">Open launch file</a>
 		                </div>
 
 		                <div class="notice">
-		                    Imported packages are launched from the original archive layout so relative assets and multi-page
-		                    navigation behave like a standards-based SCORM player.
+		                    The package is being rendered from the original archive structure so relative assets and
+		                    multi-page navigation behave like a standards-based SCORM player.
 		                </div>
 
 		                %s
@@ -786,32 +684,19 @@ public class ScormPackageBuilder {
 		                    if (window.SCORM_API) {
 		                        SCORM_API.initialize();
 		                        SCORM_API.setStatus("incomplete");
+		                        SCORM_API.commit();
 		                    }
 		                };
-
-		                function markComplete() {
-		                    if (window.SCORM_API) {
-		                        SCORM_API.setScore(100, 0, 100);
-		                        SCORM_API.setStatus("passed");
-		                        SCORM_API.commit();
-		                        SCORM_API.terminate();
-		                    }
-		                }
 		            </script>
 		        </body>
 		        </html>
 		        """.formatted(
 				escapeXml(content.getTitle()),
 				escapeXml(content.getTitle()),
-				manifestTitle,
-				manifestDescription,
-				manifestId,
-				launchFile,
-				resourceCount,
-				scormVersion,
-				resourceRows,
-				rawManifest.isBlank() ? "Manifest XML not available." : rawManifest,
-				downloadUrl,
+				launchDescription != null && !launchDescription.isBlank()
+					? launchDescription
+					: "This package was imported as a SCORM ZIP and is rendered from its original archive structure.",
+				launchAssetUrl.isBlank() ? "#" : launchAssetUrl,
 				launchPreviewHtml,
 				buildScormApiJs(content.getScormVersion())
 		);
@@ -900,10 +785,12 @@ public class ScormPackageBuilder {
 			        </div>
 			        """.formatted(
 					escapeXml(lesson.title() != null ? lesson.title() : "Lesson " + (i + 1)),
-					escapeXml(lesson.summary() != null ? lesson.summary() : "No summary provided."),
-					lesson.contentHtml() != null && !lesson.contentHtml().isBlank()
-							? escapeHtml(lesson.contentHtml())
-							: "No body content provided."
+					escapeXml(normalizeMarkup(lesson.summary()).isBlank()
+							? "No summary provided."
+							: normalizeMarkup(lesson.summary())),
+					normalizeMarkup(lesson.contentHtml()).isBlank()
+							? "No body content provided."
+							: escapeXml(normalizeMarkup(lesson.contentHtml()))
 			));
 		}
 		return html.toString();
@@ -995,5 +882,28 @@ public class ScormPackageBuilder {
 
 	private String escapeHtml(String input) {
 		return escapeXml(input);
+	}
+
+	private String normalizeMarkup(String value) {
+		if (value == null || value.isBlank()) {
+			return "";
+		}
+		return decodeHtmlEntities(value)
+				.replaceAll("(?s)<[^>]*>", " ")
+				.replaceAll("\\s+", " ")
+				.trim();
+	}
+
+	private String decodeHtmlEntities(String value) {
+		if (value == null || value.isBlank()) {
+			return "";
+		}
+		return value
+				.replace("&nbsp;", " ")
+				.replace("&amp;", "&")
+				.replace("&lt;", "<")
+				.replace("&gt;", ">")
+				.replace("&quot;", "\"")
+				.replace("&#39;", "'");
 	}
 }

@@ -747,6 +747,24 @@ public class ScormContentService {
 		return normalizeAssetPath(content != null ? content.getLaunchFile() : "");
 	}
 
+	private String readPackageLaunchHtml(UUID id, ScormContent content, ScormManifestResponseDto manifest) {
+		String launchAssetPath = resolveLaunchAssetPath(content, manifest);
+		if (launchAssetPath.isBlank()) {
+			return null;
+		}
+
+		try {
+			ScormPackageAssetResponseDto asset = getScormPackageAsset(id, launchAssetPath);
+			if (asset.content() == null || asset.content().length == 0) {
+				return null;
+			}
+			return new String(asset.content(), StandardCharsets.UTF_8);
+		} catch (RuntimeException ex) {
+			log.warn("Unable to read launch HTML for package {} at {}: {}", id, launchAssetPath, ex.getMessage());
+			return null;
+		}
+	}
+
 		@Transactional(readOnly = true)
 		public String launchScormPackage(UUID id) {
 			log.info("Building SCORM launch page for package id: {}", id);
@@ -767,6 +785,10 @@ public class ScormContentService {
 						|| content.getUploadPackages().toLowerCase().contains("/zip/")
 						|| content.getUploadPackages().toLowerCase().contains("format=zip"));
 				if (hasZipPackage) {
+					String packageLaunchHtml = readPackageLaunchHtml(id, content, manifest);
+					if (packageLaunchHtml != null) {
+						return packageLaunchHtml;
+					}
 					return scormPackageBuilder.buildLaunchPageHtml(content, manifest);
 				}
 
@@ -775,6 +797,10 @@ public class ScormContentService {
 						draft = scormDraftService.getDraft(content.getDraftId());
 					} catch (Exception ex) {
 						log.warn("Unable to load authored draft {} for package {}: {}", content.getDraftId(), id, ex.getMessage());
+					}
+					String packageLaunchHtml = readPackageLaunchHtml(id, content, manifest);
+					if (packageLaunchHtml != null) {
+						return packageLaunchHtml;
 					}
 					return scormPackageBuilder.buildAuthoredLaunchPageHtml(content, manifest, draft);
 				}

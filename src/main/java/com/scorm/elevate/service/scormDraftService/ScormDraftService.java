@@ -487,44 +487,67 @@ public class ScormDraftService {
 		String launchFile = "content/index.html";
 
 		StringBuilder itemNodes = new StringBuilder();
+		StringBuilder resourceNodes = new StringBuilder();
+
 		itemNodes.append("""
-		                    <item identifier="ITEM_LAUNCH" identifierref="RES_SCO">
+		                    <item identifier="ITEM_LAUNCH" identifierref="RES_LAUNCH">
 		                        <title>%s</title>
 		                        <adlcp:masteryscore>%d</adlcp:masteryscore>
 		                    </item>
 		                """.formatted(title, masteryScore));
+		resourceNodes.append(buildManifestResourceXml(
+				"RES_LAUNCH",
+				launchFile,
+				List.of(
+						"content/index.html",
+						"content/styles.css",
+						"content/scorm_api.js",
+						"content/course.json"
+				)
+		));
 
 		for (int i = 0; i < draft.lessons().size(); i++) {
 			ScormDraftLessonRequestDto lesson = draft.lessons().get(i);
 			itemNodes.append("""
-			                    <item identifier="ITEM_LESSON_%d" identifierref="RES_SCO">
+			                    <item identifier="ITEM_LESSON_%d" identifierref="RES_LESSON_%d">
 			                        <title>%s</title>
 			                    </item>
 			                """.formatted(
 					i + 1,
+					i + 1,
 					escapeXml(lesson.title() != null ? lesson.title() : "Lesson " + (i + 1))
+			));
+			resourceNodes.append(buildManifestResourceXml(
+					"RES_LESSON_" + (i + 1),
+					"content/lessons/lesson-" + (i + 1) + ".html",
+					List.of(
+							"content/lessons/lesson-" + (i + 1) + ".html",
+							"content/styles.css",
+							"content/scorm_api.js"
+					)
 			));
 		}
 
 		for (int i = 0; i < draft.quizzes().size(); i++) {
 			ScormDraftQuizRequestDto quiz = draft.quizzes().get(i);
 			itemNodes.append("""
-			                    <item identifier="ITEM_QUIZ_%d" identifierref="RES_SCO">
+			                    <item identifier="ITEM_QUIZ_%d" identifierref="RES_QUIZ_%d">
 			                        <title>%s</title>
 			                    </item>
 			                """.formatted(
 					i + 1,
+					i + 1,
 					escapeXml(quiz.title() != null ? quiz.title() : "Quiz " + (i + 1))
 			));
-		}
-
-		Set<String> files = new LinkedHashSet<>(packageFiles);
-		files.add(launchFile);
-		StringBuilder fileNodes = new StringBuilder();
-		for (String file : files) {
-			fileNodes.append("                    <file href=\"")
-					.append(escapeXml(file))
-					.append("\"/>\n");
+			resourceNodes.append(buildManifestResourceXml(
+					"RES_QUIZ_" + (i + 1),
+					"content/quizzes/quiz-" + (i + 1) + ".html",
+					List.of(
+							"content/quizzes/quiz-" + (i + 1) + ".html",
+							"content/styles.css",
+							"content/scorm_api.js"
+					)
+			));
 		}
 
 		return """
@@ -563,12 +586,7 @@ public class ScormDraftService {
 				        </organization>
 				    </organizations>
 				    <resources>
-				        <resource identifier="RES_SCO"
-				                  type="webcontent"
-				                  adlcp:scormtype="sco"
-				                  href="%s">
 				%s
-				        </resource>
 				    </resources>
 				</manifest>
 				""".formatted(
@@ -585,8 +603,7 @@ public class ScormDraftService {
 				identifier,
 				title,
 				itemNodes,
-				launchFile,
-				fileNodes
+				resourceNodes
 		);
 	}
 
@@ -764,6 +781,21 @@ public class ScormDraftService {
 			int totalLessons,
 			int totalQuizzes
 	) {
+		String summaryHtml = renderRichTextHtml(lesson.summary());
+		String bodyHtml = renderRichTextHtml(lesson.contentHtml());
+		boolean sameBody = hasEquivalentText(summaryHtml, bodyHtml);
+
+		String heroIntroHtml = "";
+		String mainContentHtml = "";
+		if (!summaryHtml.isBlank() && !sameBody) {
+			heroIntroHtml = "<div class=\"hero-copy\">" + summaryHtml + "</div>";
+		}
+		if (!sameBody && !bodyHtml.isBlank()) {
+			mainContentHtml = "<div class=\"panel\"><div>" + bodyHtml + "</div></div>";
+		} else if (!summaryHtml.isBlank() || !bodyHtml.isBlank()) {
+			mainContentHtml = "<div class=\"panel\"><div>" + (!bodyHtml.isBlank() ? bodyHtml : summaryHtml) + "</div></div>";
+		}
+
 		StringBuilder blocksHtml = new StringBuilder();
 		if (lesson.blocks() != null) {
 			for (ScormDraftBlockRequestDto block : lesson.blocks()) {
@@ -772,7 +804,7 @@ public class ScormDraftService {
 					blocksHtml.append("<h2>").append(escapeHtml(block.title())).append("</h2>");
 				}
 				if (block.contentHtml() != null && !block.contentHtml().isBlank()) {
-					blocksHtml.append("<div>").append(block.contentHtml()).append("</div>");
+					blocksHtml.append("<div>").append(renderRichTextHtml(block.contentHtml())).append("</div>");
 				}
 				if (block.assetUrl() != null && !block.assetUrl().isBlank()) {
 					blocksHtml.append("<p><a class=\"btn secondary\" href=\"")
@@ -806,11 +838,9 @@ public class ScormDraftService {
 				    <div class="shell">
 				      <div class="hero">
 				        <h1>%s</h1>
-				        <p>%s</p>
+				        %s
 				      </div>
-				      <div class="panel">
-				        <div>%s</div>
-				      </div>
+				      %s
 				      %s
 				      <div class="actions">
 				        <a class="btn secondary" href="../index.html">Course Home</a>
@@ -841,8 +871,8 @@ public class ScormDraftService {
 				""".formatted(
 				escapeHtml(lesson.title() != null ? lesson.title() : "Lesson " + index),
 				escapeHtml(lesson.title() != null ? lesson.title() : "Lesson " + index),
-				escapeHtml(lesson.summary() != null ? lesson.summary() : ""),
-				lesson.contentHtml() != null ? lesson.contentHtml() : "",
+				heroIntroHtml,
+				mainContentHtml,
 				blocksHtml,
 				nextHref,
 				index
@@ -901,6 +931,11 @@ public class ScormDraftService {
 				? ("quiz-" + (index + 1) + ".html")
 				: "../index.html";
 
+		String descriptionHtml = renderRichTextHtml(quiz.description());
+		String heroDescriptionHtml = descriptionHtml.isBlank()
+				? "<p>Answer all questions and submit to report your score.</p>"
+				: "<div class=\"hero-copy\">" + descriptionHtml + "</div>";
+
 		return """
 				<!doctype html>
 				<html lang="en">
@@ -915,7 +950,7 @@ public class ScormDraftService {
 				    <div class="shell">
 				      <div class="hero">
 				        <h1>%s</h1>
-				        <p>%s</p>
+				        %s
 				      </div>
 				      <form id="quizForm">
 				        %s
@@ -989,7 +1024,7 @@ public class ScormDraftService {
 				""".formatted(
 				escapeHtml(quiz.title() != null ? quiz.title() : "Quiz " + index),
 				escapeHtml(quiz.title() != null ? quiz.title() : "Quiz " + index),
-				escapeHtml(quiz.description() != null ? quiz.description() : "Answer all questions and submit to report your score."),
+				heroDescriptionHtml,
 				questionsHtml.length() == 0 ? "<div class=\"panel\">No questions authored for this quiz.</div>" : questionsHtml,
 				nextHref,
 				passingScore,
@@ -1140,5 +1175,55 @@ public class ScormDraftService {
 
 	private String escapeXml(String value) {
 		return escapeHtml(value);
+	}
+
+	private String renderRichTextHtml(String value) {
+		return decodeHtmlEntities(value);
+	}
+
+	private String decodeHtmlEntities(String value) {
+		if (value == null || value.isBlank()) {
+			return "";
+		}
+
+		return value
+				.replace("&nbsp;", " ")
+				.replace("&amp;", "&")
+				.replace("&lt;", "<")
+				.replace("&gt;", ">")
+				.replace("&quot;", "\"")
+				.replace("&#39;", "'");
+	}
+
+	private String buildManifestResourceXml(String identifier, String href, List<String> files) {
+		StringBuilder fileNodes = new StringBuilder();
+		for (String file : files) {
+			fileNodes.append("		                    <file href=\"")
+					.append(escapeXml(file))
+					.append("\"/>\n");
+		}
+
+		return """
+		        <resource identifier="%s"
+		                  type="webcontent"
+		                  adlcp:scormtype="sco"
+		                  href="%s">
+		%s
+		        </resource>
+		        """.formatted(identifier, escapeXml(href), fileNodes);
+	}
+
+	private boolean hasEquivalentText(String first, String second) {
+		return normalizeMarkup(first).equals(normalizeMarkup(second));
+	}
+
+	private String normalizeMarkup(String value) {
+		if (value == null || value.isBlank()) {
+			return "";
+		}
+		return decodeHtmlEntities(value)
+				.replaceAll("(?s)<[^>]*>", " ")
+				.replaceAll("\\s+", " ")
+				.trim();
 	}
 }

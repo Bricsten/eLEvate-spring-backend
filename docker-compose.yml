@@ -55,15 +55,6 @@ services:
       MINIO_BUCKET_NAME: ${MINIO_BUCKET_NAME}
       MINIO_PUBLIC_URL: ${MINIO_PUBLIC_URL}
 
-      # ─── Mailtrap ─────────────────────────────────────────────
-      MAIL_TRAP_HOST: ${MAIL_TRAP_HOST}
-      MAIL_TRAP_PORT: ${MAIL_TRAP_PORT}
-      MAIL_TRAP_USERNAME: ${MAIL_TRAP_USERNAME}
-      MAIL_TRAP_PASSWORD: ${MAIL_TRAP_PASSWORD}
-      MAIL_FROM: ${MAIL_FROM}
-      MAIL_FROM_NAME: ${MAIL_FROM_NAME}
-      MAILTRAP_API_TOKEN: ${MAILTRAP_API_TOKEN:-}
-
       # ─── Firebase ─────────────────────────────────────────────
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
       FIREBASE_PRIVATE_KEY_ID: ${FIREBASE_PRIVATE_KEY_ID}

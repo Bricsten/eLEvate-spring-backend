@@ -249,14 +249,19 @@ public class ScormSessionService {
 	}
 
 	private String buildLaunchUrl(ScormContent content) {
-		if (content.getLaunchFile() != null && content.getUploadPackages() != null) {
-			String uploadPackages = content.getUploadPackages().toLowerCase();
-			if (uploadPackages.contains(".zip") || uploadPackages.contains("format=zip") || uploadPackages.contains("/zip/")) {
-				return "/api/v1/scorm-content/" + content.getId() + "/launch";
+		if (content.getUploadPackages() != null && isZipPackage(content.getUploadPackages())) {
+			String launchFile = content.getLaunchFile();
+			if (launchFile != null && !launchFile.isBlank()) {
+				return "/api/v1/scorm-content/" + content.getId() + "/assets/" + encodeLaunchPath(launchFile);
 			}
 		}
 
 		return "/api/v1/scorm-content/" + content.getId() + "/launch";
+	}
+
+	private boolean isZipPackage(String uploadPackages) {
+		String lower = uploadPackages.toLowerCase();
+		return lower.contains(".zip") || lower.contains("format=zip") || lower.contains("/zip/");
 	}
 
 	private String encodeLaunchPath(String path) {

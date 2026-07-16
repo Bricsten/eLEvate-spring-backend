@@ -363,6 +363,9 @@ public class ScormPortableRuntime {
 		        }
 		        .hero h1 { margin: 0 0 8px; font-size: 28px; }
 		        .hero p { margin: 0; color: rgba(255,255,255,0.85); }
+		        .hero-copy { margin: 0; color: rgba(255,255,255,0.85); }
+		        .hero-copy p { margin: 0 0 8px; }
+		        .hero-copy p:last-child { margin-bottom: 0; }
 		        .panel {
 		          background: #fff;
 		          border: 1px solid #e2e8f0;
