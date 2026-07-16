@@ -125,17 +125,9 @@ cors:
   allowed-methods: ${ALLOWED_METHODS}
 
 resend:
-    api-key: ${RESEND_API_KEY}
-    sender-email: ${RESEND_SENDER_EMAIL}
-    sender-name: ${RESEND_SENDER_NAME}
-    properties:
-      mail:
-        smtp:
-          auth: true
-          starttls:
-            enable: true
-            required: true
-        debug: false
+  api-key: ${RESEND_API_KEY}
+  sender-email: ${RESEND_SENDER_EMAIL}
+  sender-name: ${RESEND_SENDER_NAME}
 
 firebase:
   project-id: ${FIREBASE_PROJECT_ID}
@@ -244,4 +236,3 @@ openai:
   temperature: 0.4
   max-tokens: 2000
   base-url: https://api.groq.com/openai/v1
-

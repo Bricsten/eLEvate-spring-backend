@@ -83,11 +83,6 @@ cors:
   allowed-origins: ${FRONTEND_DOMAINS}
   allowed-methods: ${ALLOWED_METHODS}
 
-mailtrap:
-  api-token: ${MAILTRAP_API_TOKEN}
-  from-email: ${MAIL_FROM}
-  from-name: ${MAIL_FROM_NAME}
-
 firebase:
   project-id: ${FIREBASE_PROJECT_ID}
   private-key-id: ${FIREBASE_PRIVATE_KEY_ID}
