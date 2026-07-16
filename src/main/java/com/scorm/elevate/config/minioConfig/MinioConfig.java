@@ -13,6 +13,7 @@ import java.io.InputStream;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Service
@@ -32,10 +33,19 @@ public class MinioConfig {
 
 	private static final String BASE_FOLDER = "student-fee-payment";
 
+	private static final String PUBLIC_PREFIX = "public";
+
+	private static final String PRIVATE_PREFIX = "private";
+
 	public static final long MAX_IMAGE_SIZE    = 5  * 1024 * 1024L;
 	public static final long MAX_DOCUMENT_SIZE = 10 * 1024 * 1024L;
 	public static final long MAX_VIDEO_SIZE    = 50 * 1024 * 1024L;
 	public static final long MAX_ARCHIVE_SIZE  = 200 * 1024 * 1024L;
+
+	private static final int MAX_PRESIGNED_EXPIRY_SECONDS = 7 * 24 * 60 * 60; // 7 days
+
+	public static final int DEFAULT_DOCUMENT_EXPIRY_MINUTES = 30;
+	public static final int DEFAULT_VIDEO_EXPIRY_MINUTES    = 120;
 
 	public static final List<String> ALLOWED_IMAGE_TYPES = Arrays.asList(
 			"image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif", "application/pdf"
@@ -64,50 +74,110 @@ public class MinioConfig {
 				minioClient.makeBucket(MakeBucketArgs.builder().bucket(bucketName).build());
 				log.info("Created MinIO bucket: {}", bucketName);
 			}
+			applyPublicPrefixPolicy();
 		} catch (Exception e) {
 			log.error("Failed to verify/create MinIO bucket '{}': {}", bucketName, e.getMessage());
 			throw new BadRequestException("MinIO bucket initialization failed", e);
 		}
 	}
 
+	private void applyPublicPrefixPolicy() throws Exception {
+		String policyJson = """
+				{
+				  "Version": "2012-10-17",
+				  "Statement": [
+				    {
+				      "Effect": "Allow",
+				      "Principal": {"AWS": ["*"]},
+				      "Action": ["s3:GetObject"],
+				      "Resource": ["arn:aws:s3:::%s/%s/*"]
+				    }
+				  ]
+				}
+				""".formatted(bucketName, PUBLIC_PREFIX);
+
+		minioClient.setBucketPolicy(
+				SetBucketPolicyArgs.builder()
+						.bucket(bucketName)
+						.config(policyJson)
+						.build()
+		);
+		log.info("Applied public-read policy to '{}/{}/*'", bucketName, PUBLIC_PREFIX);
+	}
+
 	public String uploadProfilePicture(MultipartFile file, UUID entityId) {
 		validateImage(file, "Profile picture");
-		return upload(file, BASE_FOLDER + "/profile-pictures", "profile_" + entityId);
+		return uploadPublic(file, BASE_FOLDER + "/profile-pictures", "profile_" + entityId);
 	}
 
 	public String uploadCourseImage(MultipartFile file, UUID courseId) {
 		validateImage(file, "Course image");
-		return upload(file, BASE_FOLDER + "/course-images", "course_" + courseId);
-	}
-
-	public String uploadDocument(MultipartFile file, String subFolder, String publicIdPrefix) {
-		validateDocument(file);
-		return upload(file, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
-	}
-
-	public String uploadArchive(MultipartFile file, String subFolder, String publicIdPrefix) {
-		validateArchive(file);
-		return upload(file, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
-	}
-
-	public String uploadVideo(MultipartFile file, String subFolder, String publicIdPrefix) {
-		validateVideo(file);
-		return upload(file, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
+		return uploadPublic(file, BASE_FOLDER + "/course-images", "course_" + courseId);
 	}
 
 	public String uploadImage(MultipartFile file, String subFolder, String publicIdPrefix, String fieldName) {
 		validateImage(file, fieldName);
-		return upload(file, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
+		return uploadPublic(file, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
 	}
+
+	public String uploadDocument(MultipartFile file, String subFolder, String publicIdPrefix) {
+		validateDocument(file);
+		return uploadPrivate(file, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
+	}
+
+	public String uploadArchive(MultipartFile file, String subFolder, String publicIdPrefix) {
+		validateArchive(file);
+		return uploadPrivate(file, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
+	}
+
+	public String uploadVideo(MultipartFile file, String subFolder, String publicIdPrefix) {
+		validateVideo(file);
+		return uploadPrivate(file, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
+	}
+
+	public String getPresignedUrl(String objectKey, int expiryMinutes) {
+		if (objectKey == null || objectKey.isBlank()) {
+			throw new BadRequestException("Object key cannot be empty");
+		}
+		int clampedSeconds = (int) Math.min(
+				TimeUnit.MINUTES.toSeconds(expiryMinutes),
+				MAX_PRESIGNED_EXPIRY_SECONDS
+		);
+		try {
+			return minioClient.getPresignedObjectUrl(
+					GetPresignedObjectUrlArgs.builder()
+							.method(Http.Method.GET)
+							.bucket(bucketName)
+							.object(objectKey)
+							.expiry(clampedSeconds, TimeUnit.SECONDS)
+							.build()
+			);
+		} catch (Exception e) {
+			log.error("Failed to generate presigned URL for '{}': {}", objectKey, e.getMessage());
+			throw new BadRequestException("Could not generate file access URL");
+		}
+	}
+
+	public String getDocumentPresignedUrl(String objectKey) {
+		return getPresignedUrl(objectKey, DEFAULT_DOCUMENT_EXPIRY_MINUTES);
+	}
+
+	public String getVideoPresignedUrl(String objectKey) {
+		return getPresignedUrl(objectKey, DEFAULT_VIDEO_EXPIRY_MINUTES);
+	}
+
 
 	public void deleteByUrl(String fileUrl) {
 		if (fileUrl == null || fileUrl.isBlank()) return;
+		deleteByKey(extractObjectKey(fileUrl));
+	}
+
+	public void deleteByKey(String objectKey) {
+		if (objectKey == null || objectKey.isBlank()) {
+			log.warn("Skipping MinIO delete — empty object key");
+			return;
+		}
 		try {
-			String objectKey = extractObjectKey(fileUrl);
-			if (objectKey == null || objectKey.isBlank()) {
-				log.warn("Skipping MinIO delete — could not extract object key from: {}", fileUrl);
-				return;
-			}
 			minioClient.removeObject(
 					RemoveObjectArgs.builder().bucket(bucketName).object(objectKey).build()
 			);
@@ -117,13 +187,15 @@ public class MinioConfig {
 		}
 	}
 
-	public byte[] downloadBytes(String fileUrl) {
-		if (fileUrl == null || fileUrl.isBlank()) {
-			throw new BadRequestException("File URL cannot be empty");
+	public byte[] downloadBytes(String objectKeyOrUrl) {
+		if (objectKeyOrUrl == null || objectKeyOrUrl.isBlank()) {
+			throw new BadRequestException("File reference cannot be empty");
 		}
-		String objectKey = extractObjectKey(fileUrl);
+		String objectKey = objectKeyOrUrl.startsWith("http")
+				? extractObjectKey(objectKeyOrUrl)
+				: objectKeyOrUrl;
 		if (objectKey == null || objectKey.isBlank()) {
-			throw new BadRequestException("Could not resolve storage object for URL: " + fileUrl);
+			throw new BadRequestException("Could not resolve storage object for: " + objectKeyOrUrl);
 		}
 		try (InputStream stream = minioClient.getObject(
 				GetObjectArgs.builder().bucket(bucketName).object(objectKey).build()
@@ -135,7 +207,21 @@ public class MinioConfig {
 		}
 	}
 
-	private String upload(MultipartFile file, String folder, String publicId) {
+
+	private String uploadPublic(MultipartFile file, String folder, String publicId) {
+		String objectKey = putObject(file, PUBLIC_PREFIX + "/" + folder, publicId);
+		String url = buildPublicUrl(objectKey);
+		log.info("Uploaded PUBLIC to MinIO: bucket={} object={}", bucketName, objectKey);
+		return url;
+	}
+
+	private String uploadPrivate(MultipartFile file, String folder, String publicId) {
+		String objectKey = putObject(file, PRIVATE_PREFIX + "/" + folder, publicId);
+		log.info("Uploaded PRIVATE to MinIO: bucket={} object={}", bucketName, objectKey);
+		return objectKey;
+	}
+
+	private String putObject(MultipartFile file, String folder, String publicId) {
 		String extension = extractExtension(file);
 		String objectKey = folder + "/" + publicId + (extension.isBlank() ? "" : "." + extension);
 
@@ -155,10 +241,7 @@ public class MinioConfig {
 			log.error("MinIO upload failed: {}", e.getMessage());
 			throw new BadRequestException("File upload failed: " + e.getMessage());
 		}
-
-		String url = buildPublicUrl(objectKey);
-		log.info("Uploaded to MinIO: bucket={} object={}", bucketName, objectKey);
-		return url;
+		return objectKey;
 	}
 
 	private String buildPublicUrl(String objectKey) {
@@ -175,12 +258,7 @@ public class MinioConfig {
 				log.warn("Could not locate bucket segment in URL: {}", fileUrl);
 				return null;
 			}
-			String key = cleanUrl.substring(bucketIndex + marker.length());
-			if (key.contains("/api/")) {
-				log.error("Rejecting suspicious object key resembling an API path: {}", key);
-				return null;
-			}
-			return key;
+			return cleanUrl.substring(bucketIndex + marker.length());
 		} catch (Exception e) {
 			log.warn("Failed to extract object key from URL: {} — {}", fileUrl, e.getMessage());
 			return null;

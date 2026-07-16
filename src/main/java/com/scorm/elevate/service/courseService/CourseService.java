@@ -161,8 +161,8 @@ public class CourseService {
 			Course saved = courseRepository.save(course);
 			log.info("Course created — id: {}, owner: {}, modules: {}",
 					saved.getId(), owner.getEmail(), saved.getModules().size());
-			
-		return courseMapper.toResponseDto(saved);
+
+		return resolveMediaUrls(courseMapper.toResponseDto(saved));
 	}
 
 	@Transactional
@@ -179,12 +179,16 @@ public class CourseService {
 				throw new BadRequestException("Module media must be a video or PDF file");
 			}
 
-			String url = isVideo
+			String key = isVideo
 					? minioConfig.uploadVideo(file, "courses/module-media/videos", "module_video")
 					: minioConfig.uploadDocument(file, "courses/module-media/documents", "module_document");
 
+		    String resolvedUrl = isVideo
+				? minioConfig.getVideoPresignedUrl(key)
+				: minioConfig.getDocumentPresignedUrl(key);
+
 			return new ModuleMediaUploadResponseDto(
-					url,
+					resolvedUrl,
 					file.getOriginalFilename(),
 					file.getContentType(),
 					isVideo ? "VIDEO" : "PDF"
@@ -263,14 +267,15 @@ public class CourseService {
 			return courseRepository.findAll()
 					       .stream()
 					       .map(courseMapper::toResponseDto)
-					       .toList();
+					        .map(this::resolveMediaUrls)
+							.toList();
 		}
 		
 
 		@Transactional(readOnly = true)
 		public CreateCourseResponseDto fetchCourseById(UUID id) {
 			log.info("Fetching course with id: {}", id);
-			return courseMapper.toResponseDto(findOrThrow(id));
+			return resolveMediaUrls(courseMapper.toResponseDto(findOrThrow(id)));
 		}
 		
 		@Transactional
@@ -295,13 +300,12 @@ public class CourseService {
 			boolean hasQuiz  = dto.uploadQuiz()  != null && !dto.uploadQuiz().isEmpty();
 			
 			if (hasVideo && hasQuiz) {
-				// Both files being replaced — delete old + upload new in parallel
 				String oldVideoUrl = course.getUploadVideo();
 				String oldQuizUrl  = course.getUploadQuiz();
 				
 				CompletableFuture<String> videoFuture = CompletableFuture.supplyAsync(
 						() -> {
-							minioConfig.deleteByUrl(oldVideoUrl);
+							minioConfig.deleteByKey(oldVideoUrl);
 							localStorageService.delete(oldVideoUrl);
 							localStorageService.saveVideoOrAudio(dto.uploadVideo(), "courses/videos");
 							return minioConfig.uploadVideo(
@@ -326,9 +330,8 @@ public class CourseService {
 				course.setUploadQuiz(quizFuture.join());
 				
 			} else {
-				// Handle individually if only one file is being replaced
 				if (hasVideo) {
-					minioConfig.deleteByUrl(course.getUploadVideo());
+					minioConfig.deleteByKey(course.getUploadVideo());
 					localStorageService.delete(course.getUploadVideo());
 					localStorageService.saveVideoOrAudio(dto.uploadVideo(), "courses/videos");
 					course.setUploadVideo(minioConfig.uploadVideo(
@@ -336,7 +339,7 @@ public class CourseService {
 					));
 				}
 				if (hasQuiz) {
-					minioConfig.deleteByUrl(course.getUploadQuiz());
+					minioConfig.deleteByKey(course.getUploadQuiz());
 					localStorageService.delete(course.getUploadQuiz());
 					localStorageService.saveDocument(dto.uploadQuiz(), "courses/quizzes");
 					course.setUploadQuiz(minioConfig.uploadDocument(
@@ -347,8 +350,8 @@ public class CourseService {
 			
 			Course updated = courseRepository.save(course);
 			log.info("Course updated — id: {}", updated.getId());
-			
-			return courseMapper.toResponseDto(updated);
+
+			return resolveMediaUrls(courseMapper.toResponseDto(updated));
 		}
 		
 		// ─────────────────────────────────────────────
@@ -366,14 +369,14 @@ public class CourseService {
 			
 			CompletableFuture<Void> deleteVideo = CompletableFuture.runAsync(
 					() -> {
-						minioConfig.deleteByUrl(videoCloudUrl);
+						minioConfig.deleteByKey(videoCloudUrl);
 						localStorageService.delete(videoLocalPath);
 					}, fileUploadExecutor
 			);
 			
 			CompletableFuture<Void> deleteQuiz = CompletableFuture.runAsync(
 					() -> {
-						minioConfig.deleteByUrl(quizCloudUrl);
+						minioConfig.deleteByKey(quizCloudUrl);
 						localStorageService.delete(quizLocalPath);
 					}, fileUploadExecutor
 			);
@@ -397,7 +400,7 @@ public class CourseService {
 					String videoUrl = course.getUploadVideo();
 					CompletableFuture.allOf(
 							CompletableFuture.runAsync(
-									() -> minioConfig.deleteByUrl(videoUrl), fileUploadExecutor),
+									() -> minioConfig.deleteByKey(videoUrl), fileUploadExecutor),
 							CompletableFuture.runAsync(
 									() -> localStorageService.delete(videoUrl), fileUploadExecutor)
 					).join();
@@ -411,7 +414,7 @@ public class CourseService {
 					String quizUrl = course.getUploadQuiz();
 					CompletableFuture.allOf(
 							CompletableFuture.runAsync(
-									() -> minioConfig.deleteByUrl(quizUrl), fileUploadExecutor),
+									() -> minioConfig.deleteByKey(quizUrl), fileUploadExecutor),
 							CompletableFuture.runAsync(
 									() -> localStorageService.delete(quizUrl), fileUploadExecutor)
 					).join();
@@ -420,8 +423,8 @@ public class CourseService {
 				}
 				default -> throw new BadRequestException("Invalid package type. Use 'video' or 'quiz'");
 			}
-			
-			return courseMapper.toResponseDto(courseRepository.save(course));
+
+			return resolveMediaUrls(courseMapper.toResponseDto(courseRepository.save(course)));
 		}
 		
 		@Transactional(readOnly = true)
@@ -440,7 +443,10 @@ public class CourseService {
 			);
 			
 			return new CoursePageResponseDto(
-					page.getContent().stream().map(courseMapper::toResponseDto).toList(),
+					page.getContent().stream()
+							.map(courseMapper::toResponseDto)
+							.map(this::resolveMediaUrls)
+							.toList(),
 					page.getNumber(),
 					page.getTotalPages(),
 					page.getTotalElements(),
@@ -474,5 +480,39 @@ public class CourseService {
 				throw new BadRequestException("User is not allowed to own a course");
 			}
 			return owner;
+		}
+
+		private CreateCourseResponseDto resolveMediaUrls(CreateCourseResponseDto dto) {
+			String videoUrl = (dto.uploadVideo() != null && !dto.uploadVideo().isBlank())
+					? minioConfig.getVideoPresignedUrl(dto.uploadVideo())
+					: null;
+
+			String quizUrl = (dto.uploadQuiz() != null && !dto.uploadQuiz().isBlank())
+					? minioConfig.getDocumentPresignedUrl(dto.uploadQuiz())
+					: null;
+
+			return new CreateCourseResponseDto(
+					dto.id(),
+					dto.title(),
+					dto.description(),
+					dto.category(),
+					dto.difficulty(),
+					dto.language(),
+					dto.estimatedDuration(),
+					dto.thumbnail(),
+					dto.timeRequirement(),
+					dto.requiredLessons(),
+					dto.dueDate(),
+					dto.completionRule(),
+					dto.visibility(),
+					videoUrl,
+					quizUrl,
+					dto.price(),
+					dto.teacherId(),
+					dto.teacherName(),
+					dto.modules(),
+					dto.createdAt(),
+					dto.updatedAt()
+			);
 		}
 }
