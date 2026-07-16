@@ -9,6 +9,7 @@ import com.scorm.elevate.entity.scormPackageVersion.ScormPackageVersion;
 import com.scorm.elevate.entity.scormPackageFile.ScormPackageFile;
 import com.scorm.elevate.entity.scormRegistration.ScormRegistration;
 import com.scorm.elevate.entity.scormResource.ScormResource;
+import com.scorm.elevate.entity.scormSession.ScormSession;
 import com.scorm.elevate.enums.*;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
@@ -221,47 +222,32 @@ public class ScormContentService {
 		);
 	}
 
-	@Transactional(readOnly = true)
-	public List<ScormPackageVersionResponseDto> getScormPackageVersions(UUID scormContentId) {
-		return scormPackageVersionRepository.findByScormContentIdOrderByVersionNumberDesc(scormContentId)
-				.stream()
-				.map(version -> new ScormPackageVersionResponseDto(
-						version.getId(),
-						version.getScormContentId(),
-						version.getVersionNumber(),
-						version.getSourceType(),
-						version.getPackageUrl(),
-						version.getThumbnailUrl(),
-						version.getManifestIdentifier(),
-						version.getLaunchFile(),
-						version.getScormVersion(),
-						version.getStatus(),
-						version.getNotes(),
-						version.getCreatedAt(),
-						version.getUpdatedAt()
-				))
-				.toList();
-	}
+    @Transactional(readOnly = true)
+    public List<ScormPackageVersionResponseDto> getScormPackageVersions(UUID scormContentId) {
+        return scormPackageVersionRepository.findByScormContentIdOrderByVersionNumberDesc(scormContentId)
+                .stream()
+                .map(version -> new ScormPackageVersionResponseDto(
+                        version.getId(), version.getScormContentId(), version.getVersionNumber(),
+                        version.getSourceType(), version.getPackageUrl(), version.getThumbnailUrl(),
+                        version.getManifestIdentifier(), version.getLaunchFile(), version.getScormVersion(),
+                        version.getStatus(), version.getNotes(), version.getCreatedAt(), version.getUpdatedAt()
+                ))
+                .map(this::resolveVersionUrls)
+                .toList();
+    }
 
-	@Transactional(readOnly = true)
-	public List<ScormPackageFileResponseDto> getScormPackageFiles(UUID scormContentId) {
-		return scormPackageFileRepository.findByScormContentIdOrderByVersionNumberDesc(scormContentId)
-				.stream()
-				.map(file -> new ScormPackageFileResponseDto(
-						file.getId(),
-						file.getScormContentId(),
-						file.getVersionNumber(),
-						file.getSourceType(),
-						file.getFileName(),
-						file.getContentType(),
-						file.getFileSizeBytes(),
-						file.getFileUrl(),
-						file.getOriginalArchive(),
-						file.getCreatedAt(),
-						file.getUpdatedAt()
-				))
-				.toList();
-	}
+    @Transactional(readOnly = true)
+    public List<ScormPackageFileResponseDto> getScormPackageFiles(UUID scormContentId) {
+        return scormPackageFileRepository.findByScormContentIdOrderByVersionNumberDesc(scormContentId)
+                .stream()
+                .map(file -> new ScormPackageFileResponseDto(
+                        file.getId(), file.getScormContentId(), file.getVersionNumber(), file.getSourceType(),
+                        file.getFileName(), file.getContentType(), file.getFileSizeBytes(), file.getFileUrl(),
+                        file.getOriginalArchive(), file.getCreatedAt(), file.getUpdatedAt()
+                ))
+                .map(this::resolveFileUrl)
+                .toList();
+    }
 
 		@Transactional
 		public CreateScormContentResponseDto updateScormPackage(
@@ -276,8 +262,6 @@ public class ScormContentService {
 
 			if (hasThumbnail && hasPackage) {
 				String oldThumbnail = entity.getThumbnail();
-				String oldPackage   = entity.getUploadPackages();
-
 				CompletableFuture<String> thumbnailFuture = CompletableFuture.supplyAsync(
 						() -> {
 							minioConfig.deleteByUrl(oldThumbnail);
@@ -292,7 +276,7 @@ public class ScormContentService {
 
 				CompletableFuture<String> packageFuture = CompletableFuture.supplyAsync(
 						() -> {
-							minioConfig.deleteByUrl(oldPackage);
+							minioConfig.deleteByKey(entity.getUploadPackages());
 							return uploadPackageFile(requestDto.uploadPackages(), id);
 						}, fileUploadExecutor
 				);
@@ -312,7 +296,7 @@ public class ScormContentService {
 					));
 				}
 				if (hasPackage) {
-					minioConfig.deleteByUrl(entity.getUploadPackages());
+					minioConfig.deleteByKey(entity.getUploadPackages());
 					entity.setUploadPackages(uploadPackageFile(requestDto.uploadPackages(), id));
 				}
 			}
@@ -367,13 +351,13 @@ public class ScormContentService {
 					() -> minioConfig.deleteByUrl(thumbnailUrl), fileUploadExecutor
 			);
 			CompletableFuture<Void> deletePackage = CompletableFuture.runAsync(
-					() -> minioConfig.deleteByUrl(packageUrl), fileUploadExecutor
+					() -> minioConfig.deleteByKey(packageUrl), fileUploadExecutor
 			);
 
 			CompletableFuture.allOf(deleteThumbnail, deletePackage).join();
 			List<UUID> sessionIds = scormSessionRepository.findByScormContentId(id)
 					.stream()
-					.map(session -> session.getId())
+					.map(ScormSession::getId)
 					.toList();
 			if (!sessionIds.isEmpty()) {
 				scormProgressRepository.deleteByScormSessionIdIn(sessionIds);
@@ -859,6 +843,8 @@ public class ScormContentService {
 			return MediaType.APPLICATION_OCTET_STREAM_VALUE;
 		}
 
+
+
 		public BulkScormImportResponseDto bulkImportScormPackages(BulkScormImportRequestDto requestDto) {
 			List<BulkScormImportItemResponseDto> items = new ArrayList<>();
 			int successful = 0;
@@ -1283,5 +1269,48 @@ public class ScormContentService {
 
     private String buildAbsoluteUrl(UUID id, String suffix) {
         return publicBaseUrl + "/api/v1/scorm-content/" + id + "/" + suffix;
+    }
+
+	private CreateScormContentResponseDto resolvePackageUrl(CreateScormContentResponseDto dto) {
+		String packageUrl = (dto.uploadPackages() != null && !dto.uploadPackages().isBlank())
+				? minioConfig.getPresignedUrl(dto.uploadPackages(), 120)
+				: null;
+
+		return new CreateScormContentResponseDto(
+				dto.id(), dto.title(), dto.description(), dto.packageVersion(),
+				dto.scormVersion(), dto.category(), dto.difficulty(), dto.estimatedDuration(),
+				dto.packageSizeBytes(), dto.tags(), packageUrl, dto.sourceType(), dto.draftId(),
+				dto.manifestIdentifier(), dto.launchFile(), dto.resourceCount(),
+				dto.authorName(), dto.organization(), dto.language(), dto.keywords(),
+				dto.thumbnail(),
+				dto.visibility(), dto.status(), dto.createdAt(), dto.updatedAt()
+		);
+	}
+
+    private ScormPackageVersionResponseDto resolveVersionUrls(ScormPackageVersionResponseDto dto) {
+        String packageUrl = (dto.packageUrl() != null && !dto.packageUrl().isBlank())
+                ? minioConfig.getPresignedUrl(dto.packageUrl(), 120)
+                : null;
+
+        return new ScormPackageVersionResponseDto(
+                dto.id(), dto.scormContentId(), dto.versionNumber(), dto.sourceType(),
+                packageUrl,
+                dto.thumbnailUrl(),
+                dto.manifestIdentifier(), dto.launchFile(), dto.scormVersion(),
+                dto.status(), dto.notes(), dto.createdAt(), dto.updatedAt()
+        );
+    }
+
+    private ScormPackageFileResponseDto resolveFileUrl(ScormPackageFileResponseDto dto) {
+        String fileUrl = (dto.fileUrl() != null && !dto.fileUrl().isBlank())
+                ? minioConfig.getPresignedUrl(dto.fileUrl(), 120)
+                : null;
+
+        return new ScormPackageFileResponseDto(
+                dto.id(), dto.scormContentId(), dto.versionNumber(), dto.sourceType(),
+                dto.fileName(), dto.contentType(), dto.fileSizeBytes(),
+                fileUrl,
+                dto.originalArchive(), dto.createdAt(), dto.updatedAt()
+        );
     }
 }

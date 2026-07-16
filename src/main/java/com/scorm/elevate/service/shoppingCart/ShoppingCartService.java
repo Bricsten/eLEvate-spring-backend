@@ -7,7 +7,6 @@ import com.scorm.elevate.entity.shoppingCart.ShoppingCart;
 import com.scorm.elevate.entity.user.User;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.exception.unAuthorizedException.UnAuthorizedException;
-import com.scorm.elevate.mappers.cartMapper.CartItemMapper;
 import com.scorm.elevate.mappers.cartMapper.ShoppingCartMapper;
 import com.scorm.elevate.repository.cartRepository.CartItemRepository;
 import com.scorm.elevate.repository.cartRepository.ShoppingCartRepository;
@@ -32,8 +31,7 @@ public class ShoppingCartService {
 		private final UserRepository userRepository;
 		private final CourseRepository courseRepository;
 		private final ShoppingCartMapper shoppingCartMapper;
-		private final CartItemMapper cartItemMapper;
-		
+
 		private User currentStudent() {
 			String email = SecurityContextHolder.getContext()
 					               .getAuthentication().getName();

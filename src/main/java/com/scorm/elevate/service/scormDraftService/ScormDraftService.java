@@ -1,5 +1,4 @@
 package com.scorm.elevate.service.scormDraftService;
-
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scorm.elevate.dtos.scormDraft.*;
 import com.scorm.elevate.entity.scormAsset.ScormAsset;
@@ -11,8 +10,6 @@ import com.scorm.elevate.entity.scormQuizAnswer.ScormQuizAnswer;
 import com.scorm.elevate.entity.scormQuizQuestion.ScormQuizQuestion;
 import com.scorm.elevate.enums.ScormStatus;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
-import com.scorm.elevate.repository.scormAssetRepository.ScormAssetRepository;
-import com.scorm.elevate.repository.scormBlockRepository.ScormBlockRepository;
 import com.scorm.elevate.repository.scormDraftRepository.ScormPackageDraftRepository;
 import com.scorm.elevate.repository.scormLessonRepository.ScormLessonRepository;
 import com.scorm.elevate.repository.scormQuizAnswerRepository.ScormQuizAnswerRepository;
@@ -30,7 +27,6 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -48,12 +44,6 @@ import java.util.zip.ZipOutputStream;
 public class ScormDraftService {
 
 	private final ScormPackageDraftRepository draftRepository;
-	private final ScormLessonRepository lessonRepository;
-	private final ScormBlockRepository blockRepository;
-	private final ScormQuizRepository quizRepository;
-	private final ScormQuizQuestionRepository questionRepository;
-	private final ScormQuizAnswerRepository answerRepository;
-	private final ScormAssetRepository assetRepository;
 	private final ObjectMapper objectMapper;
 	private final ScormPortableRuntime scormPortableRuntime;
 	private final MinioConfig minioConfig;

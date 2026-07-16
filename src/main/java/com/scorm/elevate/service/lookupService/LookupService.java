@@ -5,6 +5,7 @@ import com.scorm.elevate.dtos.lookup.DepartmentRequestDto;
 import com.scorm.elevate.dtos.lookup.DepartmentResponseDto;
 import com.scorm.elevate.entity.department.Department;
 import com.scorm.elevate.enums.CategoryType;
+import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.repository.departmentRepository.DepartmentRepository;
 import jakarta.transaction.Transactional;
@@ -72,12 +73,12 @@ public class LookupService {
 	public DepartmentResponseDto createDepartment(DepartmentRequestDto request) {
 		String normalized = normalizeName(request.name());
 		if (!StringUtils.hasText(normalized)) {
-			throw new IllegalArgumentException("Department name is required");
+			throw new BadRequestException("Department name is required");
 		}
 
 		departmentRepository.findByNameIgnoreCase(normalized)
 				.ifPresent(existing -> {
-					throw new IllegalStateException("Department already exists");
+					throw new BadRequestException("Department already exists");
 				});
 
 		Department saved = departmentRepository.save(

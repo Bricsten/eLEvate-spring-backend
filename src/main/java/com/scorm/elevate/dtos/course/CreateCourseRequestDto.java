@@ -1,5 +1,4 @@
 package com.scorm.elevate.dtos.course;
-
 import com.scorm.elevate.dtos.module.CreateModuleRequestDto;
 import com.scorm.elevate.enums.CategoryType;
 import com.scorm.elevate.enums.CompletionRuleType;

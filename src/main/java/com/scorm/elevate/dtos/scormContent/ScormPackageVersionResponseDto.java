@@ -1,8 +1,6 @@
 package com.scorm.elevate.dtos.scormContent;
-
 import com.scorm.elevate.enums.ScormStatus;
 import com.scorm.elevate.enums.ScormVersionType;
-
 import java.time.Instant;
 import java.util.UUID;
 
