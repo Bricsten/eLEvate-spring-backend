@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class RateLimitFilter extends OncePerRequestFilter {
 
 		private final Map <String, List <Long> > requestCounts = new ConcurrentHashMap <> ();
-		private static final int MAX_REQUESTS = 100;
+		private static final int MAX_REQUESTS = 300;
 		private static final long WINDOW_MS = 60_000;
 		
 		@Override

@@ -7,6 +7,7 @@ import com.scorm.elevate.entity.scormContent.ScormContent;
 import com.scorm.elevate.entity.scormManifest.ScormManifest;
 import com.scorm.elevate.entity.scormPackageVersion.ScormPackageVersion;
 import com.scorm.elevate.entity.scormPackageFile.ScormPackageFile;
+import com.scorm.elevate.entity.scormRegistration.ScormRegistration;
 import com.scorm.elevate.entity.scormResource.ScormResource;
 import com.scorm.elevate.enums.*;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
@@ -18,6 +19,7 @@ import com.scorm.elevate.repository.scormManifestRepository.ScormManifestReposit
 import com.scorm.elevate.repository.scormPackageVersionRepository.ScormPackageVersionRepository;
 import com.scorm.elevate.repository.scormPackageFileRepository.ScormPackageFileRepository;
 import com.scorm.elevate.repository.scormProgressRepository.ScormProgressRepository;
+import com.scorm.elevate.repository.scormRegistrationRepository.ScormRegistrationRepository;
 import com.scorm.elevate.repository.scormSessionRepository.ScormSessionRepository;
 import com.scorm.elevate.repository.scormResourceRepository.ScormResourceRepository;
 import com.scorm.elevate.service.scormDraftService.ScormDraftService;
@@ -28,11 +30,16 @@ import com.scorm.elevate.utils.scormPackageBuilder.ScormPackageBuilder;
 import com.scorm.elevate.utils.scormViewPageBuilder.ScormViewerPageBuilder;
 import com.scorm.elevate.utils.scormZipInjector.ScormZipInjector;
 import com.scorm.elevate.utils.scormZipValidator.ScormZipValidator;
+import com.scorm.elevate.utils.xapiTrackerScriptBuilder.XapiTrackerScriptBuilder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -70,27 +77,35 @@ public class ScormContentService {
 	private final ScormManifestParser scormManifestParser;
 	private final ScormViewerPageBuilder scormViewerPageBuilder;
 	private final ScormZipInjector scormZipInjector;
+	private final ScormRegistrationRepository scormRegistrationRepository;
+	private final XapiTrackerScriptBuilder xapiTrackerScriptBuilder;
+	private final TransactionTemplate transactionTemplate;
+	@Value("${app.public-base-url}")
+	private String publicBaseUrl;
 
 	public ScormContentService(
-				ScormContentRepository scormContentRepository,
-				ScormContentMapper scormContentMapper,
-				MinioConfig minioConfig,
-				ScormManifestRepository scormManifestRepository,
-				ScormResourceRepository scormResourceRepository,
-				ScormPackageVersionRepository scormPackageVersionRepository,
-				ScormPackageFileRepository scormPackageFileRepository,
-				ScormSessionRepository scormSessionRepository,
-				ScormEnrollmentRepository scormEnrollmentRepository,
-				ScormProgressRepository scormProgressRepository,
-				ScormPackageBuilder scormPackageBuilder,
-				ScormZipValidator scormZipValidator,
-				ScormManifestParser scormManifestParser,
-				ScormSessionService scormSessionService,
-				ScormDraftService scormDraftService,
-				ScormViewerPageBuilder scormViewerPageBuilder,
-				ScormZipInjector scormZipInjector,
-				@Qualifier("fileUploadExecutor") Executor fileUploadExecutor
-		) {
+            ScormContentRepository scormContentRepository,
+            ScormContentMapper scormContentMapper,
+            MinioConfig minioConfig,
+            ScormManifestRepository scormManifestRepository,
+            ScormResourceRepository scormResourceRepository,
+            ScormPackageVersionRepository scormPackageVersionRepository,
+            ScormPackageFileRepository scormPackageFileRepository,
+            ScormSessionRepository scormSessionRepository,
+            ScormEnrollmentRepository scormEnrollmentRepository,
+            ScormProgressRepository scormProgressRepository,
+            ScormPackageBuilder scormPackageBuilder,
+            ScormZipValidator scormZipValidator,
+            ScormManifestParser scormManifestParser,
+            ScormSessionService scormSessionService,
+            ScormDraftService scormDraftService,
+            ScormViewerPageBuilder scormViewerPageBuilder,
+            ScormZipInjector scormZipInjector,
+            ScormRegistrationRepository scormRegistrationRepository,
+            XapiTrackerScriptBuilder xapiTrackerScriptBuilder,
+            @Qualifier("fileUploadExecutor") Executor fileUploadExecutor,
+			PlatformTransactionManager transactionManager
+	) {
 			this.scormContentRepository = scormContentRepository;
 			this.scormContentMapper     = scormContentMapper;
 			this.minioConfig             = minioConfig;
@@ -100,6 +115,8 @@ public class ScormContentService {
 			this.scormPackageFileRepository = scormPackageFileRepository;
 			this.scormSessionRepository = scormSessionRepository;
 			this.scormEnrollmentRepository = scormEnrollmentRepository;
+			this.scormRegistrationRepository = scormRegistrationRepository;
+			this.xapiTrackerScriptBuilder = xapiTrackerScriptBuilder;
 			this.scormProgressRepository = scormProgressRepository;
 			this.scormSessionService = scormSessionService;
 			this.scormPackageBuilder    = scormPackageBuilder;
@@ -107,8 +124,10 @@ public class ScormContentService {
 			this.scormManifestParser    = scormManifestParser;
 			this.fileUploadExecutor     = fileUploadExecutor;
 			this.scormDraftService      = scormDraftService;
-			this.scormViewerPageBuilder = scormViewerPageBuilder;   // NEW
+			this.scormViewerPageBuilder = scormViewerPageBuilder;
 			this.scormZipInjector       = scormZipInjector;
+		    this.transactionTemplate = new TransactionTemplate(transactionManager);
+
 	}
 
 		@Transactional
@@ -316,9 +335,20 @@ public class ScormContentService {
 
 			ScormContent updated = scormContentRepository.save(entity);
 			if (hasPackage) {
-				persistScormStructure(updated, manifest, entity.getThumbnail(), entity.getUploadPackages(), requestDto.uploadPackages(), "UPDATE", null);
+				persistScormStructure(
+						updated, manifest,
+						entity.getThumbnail(),
+						entity.getUploadPackages(),
+						requestDto.uploadPackages(),
+						"UPDATE", null
+				);
 			} else {
-				recordPackageSnapshot(updated, null, entity.getThumbnail(), entity.getUploadPackages(), null, "UPDATE", null);
+				recordPackageSnapshot(
+						updated,
+						null, entity.getThumbnail(),
+						entity.getUploadPackages(), null,
+						"UPDATE", null
+				);
 			}
 			log.info("SCORM package updated: {}", updated.getId());
 
@@ -397,7 +427,6 @@ public class ScormContentService {
 			);
 		}
 
-		@Transactional
 		public List<CreateScormContentResponseDto> bulkCreateScormPackages(
 				BulkScormContentRequestDto requestDto
 		) {
@@ -414,9 +443,11 @@ public class ScormContentService {
 				throw new BadRequestException("Bulk upload limit exceeded. Maximum 20 packages allowed per request");
 			}
 
-			if (thumbnails.size() != count    ||
+			if (
+					    thumbnails.size() != count    ||
 					    requestDto.titles().size() != count ||
-					    requestDto.authorNames().size() != count) {
+					    requestDto.authorNames().size() != count
+			) {
 				throw new BadRequestException(
 						"All lists must have the same number of items. Got " + count + " packages."
 				);
@@ -636,8 +667,25 @@ public class ScormContentService {
 							". Allowed: ZIP, PDF, Excel, Word, MP4, MPEG, MOV, WEBM, MP3, WAV, OGG, AAC"
 			);
 		}
+
+	@Transactional(readOnly = true)
+	public List<ScormRegistrationResponseDto> fetchScormRegistrations(UUID scormContentId) {
+		List<ScormRegistration> registrations = scormContentId == null
+				? scormRegistrationRepository.findAllByOrderByIssuedAtDesc()
+				: scormRegistrationRepository.findByScormContentIdOrderByIssuedAtDesc(scormContentId);
+
+		return registrations.stream()
+				.map(registration -> new ScormRegistrationResponseDto(
+						registration.getId(),
+						registration.getScormContentId(),
+						registration.getVersionNumber(),
+						registration.getIssuedTo(),
+						registration.getIssuedAt()
+				))
+				.toList();
+	}
+
 	public byte[] downloadScormPackage(UUID id) {
-		log.info("Building SCORM ZIP for package id: {}", id);
 		ScormContent content = findOrThrow(id);
 
 		// Return original imported ZIP bytes untouched so other LMS get the pure package.
@@ -718,23 +766,39 @@ public class ScormContentService {
 		@Transactional(readOnly = true)
 		public String launchScormPackage(UUID id) {
 			log.info("Building SCORM launch page for package id: {}", id);
-			ScormContent content = findOrThrow(id);
-			ScormManifestResponseDto manifest = null;
-			com.scorm.elevate.dtos.scormDraft.ScormDraftResponseDto draft = null;
 			try {
-				manifest = getScormManifest(id);
-			} catch (NotFoundException ex) {
-				log.warn("No manifest found for package {} while building launch page: {}", id, ex.getMessage());
-			}
-			if ("AUTHORED".equalsIgnoreCase(content.getSourceType()) && content.getDraftId() != null) {
+				ScormContent content = findOrThrow(id);
+				ScormManifestResponseDto manifest = null;
+				com.scorm.elevate.dtos.scormDraft.ScormDraftResponseDto draft = null;
 				try {
-					draft = scormDraftService.getDraft(content.getDraftId());
-				} catch (Exception ex) {
-					log.warn("Unable to load authored draft {} for package {}: {}", content.getDraftId(), id, ex.getMessage());
+					manifest = getScormManifest(id);
+				} catch (NotFoundException ex) {
+					log.warn("No manifest found for package {} while building launch page: {}", id, ex.getMessage());
 				}
-				return scormPackageBuilder.buildAuthoredLaunchPageHtml(content, manifest, draft);
+
+				// Prefer the exported ZIP launch page when a package file exists so the player
+				// renders the same SCO content that SCORM Cloud / other LMS consume.
+				boolean hasZipPackage = content.getUploadPackages() != null
+						&& (content.getUploadPackages().toLowerCase().contains(".zip")
+						|| content.getUploadPackages().toLowerCase().contains("/zip/")
+						|| content.getUploadPackages().toLowerCase().contains("format=zip"));
+				if (hasZipPackage) {
+					return scormPackageBuilder.buildLaunchPageHtml(content, manifest);
+				}
+
+				if ("AUTHORED".equalsIgnoreCase(content.getSourceType()) && content.getDraftId() != null) {
+					try {
+						draft = scormDraftService.getDraft(content.getDraftId());
+					} catch (Exception ex) {
+						log.warn("Unable to load authored draft {} for package {}: {}", content.getDraftId(), id, ex.getMessage());
+					}
+					return scormPackageBuilder.buildAuthoredLaunchPageHtml(content, manifest, draft);
+				}
+				return scormPackageBuilder.buildLaunchPageHtml(content, manifest);
+			} catch (RuntimeException ex) {
+				log.error("Failed to build SCORM launch page for package id {}: {}", id, ex.getMessage(), ex);
+				throw ex;
 			}
-			return scormPackageBuilder.buildLaunchPageHtml(content, manifest);
 		}
 
 		@Transactional
@@ -756,7 +820,7 @@ public class ScormContentService {
 					manifest,
 					session,
 					session.launchUrl(),
-					"/api/v1/scorm-content/" + scormContentId + "/download"
+					"/api/v1/scorm-content/" + scormContentId + "/document"
 			);
 		}
 
@@ -772,6 +836,27 @@ public class ScormContentService {
 			CreateScormContentResponseDto response = importScormPackageInternal(requestDto, "IMPORT", "Imported SCORM ZIP");
 			log.info("Imported SCORM package saved with id: {}", response.id());
 			return response;
+		}
+
+		@Transactional(readOnly = true)
+		public byte[] serveDocumentBytes(UUID id) {
+			ScormContent content = findOrThrow(id);
+			return minioConfig.downloadBytes(content.getUploadPackages());
+		}
+
+		@Transactional(readOnly = true)
+		public String resolveDocumentContentType(UUID id) {
+			ScormContent content = findOrThrow(id);
+			String key = content.getUploadPackages();
+			String lower = key.toLowerCase();
+
+			if (lower.endsWith(".pdf"))  return MediaType.APPLICATION_PDF_VALUE;
+			if (lower.endsWith(".png"))  return MediaType.IMAGE_PNG_VALUE;
+			if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return MediaType.IMAGE_JPEG_VALUE;
+			if (lower.endsWith(".mp4"))  return "video/mp4";
+			if (lower.endsWith(".html") || lower.endsWith(".htm")) return MediaType.TEXT_HTML_VALUE;
+
+			return MediaType.APPLICATION_OCTET_STREAM_VALUE;
 		}
 
 		public BulkScormImportResponseDto bulkImportScormPackages(BulkScormImportRequestDto requestDto) {
@@ -1195,4 +1280,8 @@ public class ScormContentService {
 				.map(ScormPackageFile::getFileName)
 				.orElseGet(() -> "content" + fileExtensionFromUrl(content.getUploadPackages()));
 	}
+
+    private String buildAbsoluteUrl(UUID id, String suffix) {
+        return publicBaseUrl + "/api/v1/scorm-content/" + id + "/" + suffix;
+    }
 }

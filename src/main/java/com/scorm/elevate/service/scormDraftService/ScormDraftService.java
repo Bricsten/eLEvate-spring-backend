@@ -19,10 +19,13 @@ import com.scorm.elevate.repository.scormQuizAnswerRepository.ScormQuizAnswerRep
 import com.scorm.elevate.repository.scormQuizQuestionRepository.ScormQuizQuestionRepository;
 import com.scorm.elevate.repository.scormQuizRepository.ScormQuizRepository;
 import com.scorm.elevate.enums.ScormVersionType;
+import com.scorm.elevate.config.minioConfig.MinioConfig;
+import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.utils.scormPortableRuntime.ScormPortableRuntime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -30,8 +33,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -51,6 +56,7 @@ public class ScormDraftService {
 	private final ScormAssetRepository assetRepository;
 	private final ObjectMapper objectMapper;
 	private final ScormPortableRuntime scormPortableRuntime;
+	private final MinioConfig minioConfig;
 
 	@Transactional
 	public ScormDraftResponseDto createDraft(CreateScormDraftRequestDto request) {
@@ -128,6 +134,20 @@ public class ScormDraftService {
 		return toResponse(loadDraftGraph(id));
 	}
 
+	public ScormAssetUploadResponseDto uploadAsset(MultipartFile file) {
+		if (file == null || file.isEmpty()) {
+			throw new BadRequestException("Asset file cannot be empty");
+		}
+
+		String url = minioConfig.uploadScormAsset(file, "scorm-content/assets", "scorm_asset");
+		return new ScormAssetUploadResponseDto(
+				url,
+				file.getOriginalFilename() != null ? file.getOriginalFilename() : "asset",
+				file.getContentType() != null ? file.getContentType() : "application/octet-stream",
+				file.getSize()
+		);
+	}
+
 	@Transactional(readOnly = true)
 	public byte[] exportDraft(UUID id) {
 		ScormPackageDraft draft = loadDraftGraph(id);
@@ -161,9 +181,18 @@ public class ScormDraftService {
 				addTextEntry(zos, quizFile, buildQuizHtml(quiz, i + 1, snapshot));
 			}
 
+			Map<Integer, String> localAssetPaths = new LinkedHashMap<>();
 			if (!snapshot.assets().isEmpty()) {
+				for (int i = 0; i < snapshot.assets().size(); i++) {
+					ScormDraftAssetRequestDto asset = snapshot.assets().get(i);
+					String localPath = embedAssetIfPossible(zos, asset, i + 1);
+					if (localPath != null) {
+						localAssetPaths.put(i, localPath);
+						packageFiles.add(localPath);
+					}
+				}
 				packageFiles.add("content/assets/index.html");
-				addTextEntry(zos, "content/assets/index.html", buildAssetsHtml(snapshot));
+				addTextEntry(zos, "content/assets/index.html", buildAssetsHtml(snapshot, localAssetPaths));
 			}
 
 			addTextEntry(zos, "imsmanifest.xml", buildManifestXml(snapshot, packageFiles));
@@ -978,15 +1007,43 @@ public class ScormDraftService {
 		);
 	}
 
-	private String buildAssetsHtml(ScormDraftResponseDto draft) {
+	private String buildAssetsHtml(ScormDraftResponseDto draft, Map<Integer, String> localAssetPaths) {
 		StringBuilder assetsHtml = new StringBuilder();
-		for (ScormDraftAssetRequestDto asset : draft.assets()) {
+		for (int i = 0; i < draft.assets().size(); i++) {
+			ScormDraftAssetRequestDto asset = draft.assets().get(i);
 			String name = escapeHtml(asset.assetName() != null ? asset.assetName() : "Asset");
-			String url = asset.assetUrl() != null ? escapeHtml(asset.assetUrl()) : "#";
+			String localPath = localAssetPaths.get(i);
+			String href;
+			if (localPath != null) {
+				// Paths in ZIP are absolute from package root (content/assets/files/...). From assets/index.html go up once.
+				href = escapeHtml(localPath.replace("content/assets/", "./"));
+			} else {
+				href = asset.assetUrl() != null ? escapeHtml(asset.assetUrl()) : "#";
+			}
 			String description = escapeHtml(asset.description() != null ? asset.description() : "");
-			assetsHtml.append("<li><a href=\"")
-					.append(url)
-					.append("\" target=\"_blank\" rel=\"noopener noreferrer\">")
+			String mime = asset.mimeType() != null ? asset.mimeType().toLowerCase(Locale.ROOT) : "";
+
+			assetsHtml.append("<li>");
+			if (mime.startsWith("image/") && localPath != null) {
+				assetsHtml.append("<div><img src=\"")
+						.append(href)
+						.append("\" alt=\"")
+						.append(name)
+						.append("\" style=\"max-width:100%;border-radius:12px;margin-bottom:8px;\" /></div>");
+			} else if (mime.startsWith("video/") && localPath != null) {
+				assetsHtml.append("<div><video controls src=\"")
+						.append(href)
+						.append("\" style=\"max-width:100%;border-radius:12px;margin-bottom:8px;\"></video></div>");
+			} else if (mime.startsWith("audio/") && localPath != null) {
+				assetsHtml.append("<div><audio controls src=\"")
+						.append(href)
+						.append("\" style=\"width:100%;margin-bottom:8px;\"></audio></div>");
+			}
+			assetsHtml.append("<a href=\"")
+					.append(href)
+					.append("\"")
+					.append(localPath == null ? " target=\"_blank\" rel=\"noopener noreferrer\"" : "")
+					.append(">")
 					.append(name)
 					.append("</a>");
 			if (!description.isBlank()) {
@@ -1029,6 +1086,55 @@ public class ScormDraftService {
 				escapeHtml(draft.title()),
 				assetsHtml
 		);
+	}
+
+	private String embedAssetIfPossible(ZipOutputStream zos, ScormDraftAssetRequestDto asset, int index) {
+		if (asset == null || asset.assetUrl() == null || asset.assetUrl().isBlank()) {
+			return null;
+		}
+
+		try {
+			byte[] bytes = minioConfig.downloadBytes(asset.assetUrl());
+			String safeName = sanitizeAssetFileName(asset.assetName(), asset.assetUrl(), index);
+			String zipPath = "content/assets/files/" + safeName;
+			addBinaryEntry(zos, zipPath, bytes);
+			return zipPath;
+		} catch (Exception ex) {
+			// External URLs that are not in MinIO stay linked from the assets index page.
+			return null;
+		}
+	}
+
+	private String sanitizeAssetFileName(String assetName, String assetUrl, int index) {
+		String base = assetName != null && !assetName.isBlank() ? assetName : "asset-" + index;
+		String cleaned = base.replaceAll("[^a-zA-Z0-9._-]+", "-").replaceAll("-+", "-");
+		if (cleaned.isBlank()) {
+			cleaned = "asset-" + index;
+		}
+
+		String extension = "";
+		if (assetUrl != null && assetUrl.contains(".")) {
+			String path = assetUrl.split("\\?")[0];
+			int lastDot = path.lastIndexOf('.');
+			int lastSlash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+			if (lastDot > lastSlash && lastDot > -1) {
+				extension = path.substring(lastDot);
+			}
+		}
+		if (extension.isBlank() && cleaned.contains(".")) {
+			return cleaned;
+		}
+		if (!extension.isBlank() && !cleaned.toLowerCase(Locale.ROOT).endsWith(extension.toLowerCase(Locale.ROOT))) {
+			return cleaned + extension;
+		}
+		return cleaned;
+	}
+
+	private void addBinaryEntry(ZipOutputStream zos, String name, byte[] data) throws IOException {
+		ZipEntry entry = new ZipEntry(name);
+		zos.putNextEntry(entry);
+		zos.write(data);
+		zos.closeEntry();
 	}
 
 	private String escapeHtml(String value) {

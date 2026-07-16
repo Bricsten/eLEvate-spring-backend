@@ -14,7 +14,6 @@ import com.scorm.elevate.utils.scormPortableRuntime.ScormPortableRuntime;
 import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.zip.ZipEntry;
@@ -666,7 +665,7 @@ public class ScormPackageBuilder {
 		                    background: #fff;
 		                }
 		                .resource-table {
-		                    width: 100%;
+		                    width: 100%%;
 		                    border-collapse: collapse;
 		                    margin-top: 16px;
 		                    overflow: hidden;
@@ -812,9 +811,9 @@ public class ScormPackageBuilder {
 				scormVersion,
 				resourceRows,
 				rawManifest.isBlank() ? "Manifest XML not available." : rawManifest,
-				buildScormApiJs(content.getScormVersion()),
 				downloadUrl,
-				launchPreviewHtml
+				launchPreviewHtml,
+				buildScormApiJs(content.getScormVersion())
 		);
 	}
 
@@ -879,6 +878,8 @@ public class ScormPackageBuilder {
 	private byte[] downloadFromStorage(String url) {
 		try {
 			return minioConfig.downloadBytes(url);
+		} catch (BadRequestException e) {
+			throw e;
 		} catch (Exception e) {
 			throw new BadRequestException("Failed to download content from storage: " + e.getMessage());
 		}

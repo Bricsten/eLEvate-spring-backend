@@ -37,6 +37,9 @@ public class SecurityConfig {
 		private final FirebaseAuthenticationFilter firebaseAuthenticationFilter;
 		@Value ( "${api.version}" )
 		private String apiVersion;
+
+		@Value("${cors.allowed-origins:${FRONTEND_DOMAINS:http://localhost:3000}}")
+		private String allowedOrigins;
 		
 		private String[] publicEndpoints ( ) {
 			String base = "/api/" + apiVersion + "/auth";
@@ -58,6 +61,17 @@ public class SecurityConfig {
 					"/ws/chat/info/**",
 					"/error"
 			};
+		}
+
+		private String buildFrameAncestorsDirective() {
+			if (allowedOrigins == null || allowedOrigins.isBlank()) {
+				return "http://localhost:3000";
+			}
+			return java.util.Arrays.stream(allowedOrigins.split(","))
+					.map(String::trim)
+					.filter(origin -> !origin.isBlank())
+					.reduce((left, right) -> left + " " + right)
+					.orElse("http://localhost:3000");
 		}
 		
 		@Bean
@@ -128,11 +142,18 @@ public class SecurityConfig {
 		
 		@Bean
 		public SecurityFilterChain securityFilterChain ( HttpSecurity http ) throws Exception {
+			String frameAncestors = buildFrameAncestorsDirective();
 			http
 					.cors ( cors -> cors
 							                .configurationSource ( corsConfig.corsConfigurationSource ( ) )
 					)
 					.csrf ( AbstractHttpConfigurer::disable )
+					.headers(headers -> headers
+							.frameOptions(frame -> frame.disable())
+							.contentSecurityPolicy(csp -> csp.policyDirectives(
+									"frame-ancestors 'self' " + frameAncestors
+							))
+					)
 					.sessionManagement ( session -> session
 							                                .sessionCreationPolicy ( SessionCreationPolicy.STATELESS )
 					)
@@ -169,17 +190,15 @@ public class SecurityConfig {
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/bulk-import")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 .requestMatchers(HttpMethod.POST,  "/api" + apiVersion + "/xapi/statements").hasRole("ADMIN")
 							                                 .requestMatchers("/api/" + apiVersion + "/scorm-drafts/**")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
-							                                 
+							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/registrations").hasRole("ADMIN")
 							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/count")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 
 							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content")
 							                                 .permitAll()
-
-							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/download")
-							                                 .authenticated()
 
 							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*")
 							                                 .permitAll()
@@ -192,12 +211,12 @@ public class SecurityConfig {
 
 							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/scorm-content/*")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN")
-															 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/preview")
-															 .hasRole("ADMIN")
-                                                             .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/download")
-                                                             .permitAll()
-                                                             .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/preview")
-                                                             .permitAll()
+															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/download").hasRole("ADMIN")
+															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/preview").permitAll()
+															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/document").permitAll()
+															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/launch").permitAll()
+															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/assets/**").permitAll()
+
 
 							                                 // ─── Profile Management Endpoints ────────────────────────────────────────────
 							                                 

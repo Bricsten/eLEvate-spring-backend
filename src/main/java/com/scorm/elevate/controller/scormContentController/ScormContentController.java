@@ -471,4 +471,47 @@ public class ScormContentController {
 				new CustomSuccessResponseMessage<>("SCORM package uploaded successfully", 201, response)
 		);
 	}
+
+	@Operation(
+			summary = "Serve a SCORM package's underlying document",
+			description = "Streams the raw document bytes (PDF/image/video/etc.) server-side, "
+					+ "so the client never talks to storage directly."
+	)
+	@ApiResponses({
+			@ApiResponse(responseCode = "200", description = "Document bytes returned"),
+			@ApiResponse(responseCode = "404", description = "SCORM package not found")
+	})
+	@GetMapping("/{id}/document")
+	public ResponseEntity<byte[]> serveDocument(@PathVariable UUID id) {
+		byte[] bytes = scormContentService.serveDocumentBytes(id);
+		String contentType = scormContentService.resolveDocumentContentType(id);
+
+		return ResponseEntity.ok()
+				.header(HttpHeaders.CONTENT_TYPE, contentType)
+				.header("X-Content-Type-Options", "nosniff")
+				.body(bytes);
+	}
+
+	@Operation(
+			summary = "Fetch SCORM package download registrations",
+			description = """
+            Returns all SCORM package download/registration records, each with its
+            registrationId. Use a registrationId from this list to test xAPI statement
+            ingestion (POST /xapi/statements) without needing to re-download a package.
+            Optionally filter by scormContentId.
+            """
+	)
+	@ApiResponses({
+			@ApiResponse(responseCode = "200", description = "Registrations returned successfully")
+	})
+	@GetMapping("/registrations")
+	public ResponseEntity<CustomSuccessResponseMessage<List<ScormRegistrationResponseDto>>> fetchScormRegistrations(
+			@Parameter(description = "Optional SCORM content UUID to filter registrations by package")
+			@RequestParam(required = false) UUID scormContentId
+	) {
+		List<ScormRegistrationResponseDto> registrations = scormContentService.fetchScormRegistrations(scormContentId);
+		return ResponseEntity.ok(
+				new CustomSuccessResponseMessage<>("SCORM registrations retrieved successfully", 200, registrations)
+		);
+	}
 }
