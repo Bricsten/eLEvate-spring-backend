@@ -178,7 +178,10 @@ public class MinioConfig {
 	 */
 	public String uploadScormAsset(MultipartFile file, String subFolder, String publicIdPrefix) {
 		validateScormAsset(file);
-		return uploadPrivate(file, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
+		// Public URL (like course images/thumbnails) so the asset previews directly in the browser
+		// and can be embedded into exported packages. Returns a full URL, not a bare object key;
+		// downloadBytes() still resolves it on export via extractObjectKey().
+		return uploadPublic(file, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
 	}
 
 	public void validateScormAsset(MultipartFile file) {
