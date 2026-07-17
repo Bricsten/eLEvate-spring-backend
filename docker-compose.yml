@@ -94,10 +94,11 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${SPRING_DATABASE_USERNAME} -d ${SPRING_DATABASE_NAME}"]
+      test: ["CMD-SHELL", "pg_isready -U ${SPRING_DATABASE_USERNAME} -d ${SPRING_DATABASE_NAME}", "http://localhost:8000/actuator/health/liveness"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 30s
     networks:
       - elevate-network
     restart: unless-stopped

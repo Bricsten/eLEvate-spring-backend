@@ -57,6 +57,18 @@ public record RegistrationResponseDto(
 				description = "Timestamp when the account was created",
 				example = "2026-03-10T22:25:07.130Z"
 		)
-		Instant createdAt
-		
+		Instant createdAt,
+
+		@Schema(
+				description = "Whether the account-setup email was actually delivered to the provider",
+				example = "true"
+		)
+		boolean emailSent,
+
+		@Schema(
+				description = "Reason the setup email failed, when emailSent is false",
+				example = "The domain is not verified"
+		)
+		String emailError
+
 ) {}

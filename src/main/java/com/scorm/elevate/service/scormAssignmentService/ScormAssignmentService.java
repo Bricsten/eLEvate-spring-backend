@@ -94,12 +94,14 @@ public class ScormAssignmentService {
 			return scormAssignmentRepository.findByLearnerIdOrderByCreatedAtDesc(currentUser.getId())
 					.stream()
 					.map(assignment -> toDto(assignment, assignment.getScormContentId(), currentUser.getId()))
+					.filter(java.util.Objects::nonNull)
 					.toList();
 		}
 
 		return scormAssignmentRepository.findAllByOrderByCreatedAtDesc()
 				.stream()
 				.map(assignment -> toDto(assignment, assignment.getScormContentId(), assignment.getLearnerId()))
+				.filter(java.util.Objects::nonNull)
 				.toList();
 	}
 
@@ -110,6 +112,7 @@ public class ScormAssignmentService {
 			return scormAssignmentRepository.findByLearnerIdAndCanDownloadTrueAndAccessRevokedFalseOrderByCreatedAtDesc(currentUser.getId())
 					.stream()
 					.map(assignment -> toDto(assignment, assignment.getScormContentId(), currentUser.getId()))
+					.filter(java.util.Objects::nonNull)
 					.toList();
 		}
 
@@ -117,6 +120,7 @@ public class ScormAssignmentService {
 				.stream()
 				.filter(assignment -> Boolean.TRUE.equals(assignment.getCanDownload()) && !Boolean.TRUE.equals(assignment.getAccessRevoked()))
 				.map(assignment -> toDto(assignment, assignment.getScormContentId(), assignment.getLearnerId()))
+				.filter(java.util.Objects::nonNull)
 				.toList();
 	}
 
@@ -128,6 +132,7 @@ public class ScormAssignmentService {
 		return scormAssignmentRepository.findByLearnerIdOrderByCreatedAtDesc(learnerId)
 				.stream()
 				.map(assignment -> toDto(assignment, assignment.getScormContentId(), learner.getId()))
+				.filter(java.util.Objects::nonNull)
 				.toList();
 	}
 
@@ -136,6 +141,7 @@ public class ScormAssignmentService {
 		return scormAssignmentRepository.findAllByOrderByCreatedAtDesc()
 				.stream()
 				.map(assignment -> toDto(assignment, assignment.getScormContentId(), assignment.getLearnerId()))
+				.filter(java.util.Objects::nonNull)
 				.toList();
 	}
 
@@ -254,10 +260,16 @@ public class ScormAssignmentService {
 				.orElseThrow(() -> new NotFoundException("SCORM package not found with id: " + id));
 	}
 
+	/**
+	 * Null-tolerant mapper used by listings: an assignment whose SCORM package or learner has
+	 * since been deleted is skipped (returns null) rather than failing the whole list with a 404.
+	 */
 	private ScormAssignmentResponseDto toDto(ScormAssignment assignment, UUID scormContentId, UUID learnerId) {
-		ScormContent scormContent = findContentOrThrow(scormContentId);
-		User learner = userRepository.findById(learnerId)
-				.orElseThrow(() -> new NotFoundException("Learner not found with id: " + learnerId));
+		ScormContent scormContent = scormContentRepository.findById(scormContentId).orElse(null);
+		User learner = userRepository.findById(learnerId).orElse(null);
+		if (scormContent == null || learner == null) {
+			return null;
+		}
 		User assigner = assignment.getAssignedById() != null
 				? userRepository.findById(assignment.getAssignedById()).orElse(null)
 				: null;

@@ -59,7 +59,9 @@ public class SecurityConfig {
 					"/swagger-ui.html",
 					"/ws/chat/**",
 					"/ws/chat/info/**",
-					"/error"
+					"/error",
+					"/actuator/health",
+					"/actuator/health/**"
 			};
 		}
 
@@ -159,7 +161,7 @@ public class SecurityConfig {
 					)
 					.authorizeHttpRequests ( auth -> auth
 							                                 .requestMatchers ( publicEndpoints ( ) ).permitAll ()
-							                                 
+									                         .requestMatchers ( "/actuator/**" ).hasAnyRole ( "ADMIN", "SUPER_ADMIN" )
 							                                 // ─── Authentication and Authorization Management endpoints ─────────────────────────────────────────────────────
 							                                 
 							                                 .requestMatchers ( HttpMethod.GET , "/api/" + apiVersion + "/auth/students" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
@@ -213,6 +215,7 @@ public class SecurityConfig {
 
 							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/scorm-content/*")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN")
+															.requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/*/versions/*/restore").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/download").hasRole("ADMIN")
 															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/preview").permitAll()
 															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/document").permitAll()

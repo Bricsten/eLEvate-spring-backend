@@ -93,20 +93,28 @@ public UserService(
 			String setupToken = jwtConfig.generateAccountSetupToken(user.getEmail());
 			String email      = user.getEmail();
 			String firstName  = user.getFirstName();
-			
-			CompletableFuture.runAsync(
-					() -> {
-						try {
-							emailConfigTemplate.sendSetPasswordEmail(email, firstName, setupToken);
-							log.info("Setup email sent to: {}", email);
-						} catch (Exception e) {
-							log.error("Failed to send setup email to {}: {}", email, e.getMessage());
-						}
-					}, fileUploadExecutor
+
+			// Send synchronously so the caller (and the admin UI) knows whether the setup email
+			// actually went out, instead of always reporting success on a fire-and-forget send.
+			boolean emailSent = false;
+			String  emailError = null;
+			try {
+				emailConfigTemplate.sendSetPasswordEmail(email, firstName, setupToken);
+				emailSent = true;
+				log.info("Setup email sent to: {}", email);
+			} catch (Exception e) {
+				emailError = e.getMessage();
+				log.error("Failed to send setup email to {}: {}", email, e.getMessage());
+			}
+
+			log.info("User registered successfully: {} (setup email sent: {})", email, emailSent);
+
+			RegistrationResponseDto base = userMapper.toRegistrationResponseDto(user);
+			return new RegistrationResponseDto(
+					base.id(), base.firstName(), base.lastName(), base.email(), base.role(),
+					base.accountVerified(), base.accountActive(), base.createdAt(),
+					emailSent, emailError
 			);
-			
-			log.info("User registered successfully: {}", email);
-			return userMapper.toRegistrationResponseDto(user);
 		}
 
 		public BulkInviteResultDto bulkInvite(InviteUsersViaEmailAddressDto dto) {

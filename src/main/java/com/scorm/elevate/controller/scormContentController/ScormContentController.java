@@ -156,6 +156,26 @@ public class ScormContentController {
 		}
 
 		@Operation(
+				summary = "Restore a SCORM package version",
+				description = "Re-publishes an earlier version as a new current version (non-destructive). Returns the refreshed version history."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "SCORM package version restored successfully"),
+				@ApiResponse(responseCode = "400", description = "Version already current or package unavailable", content = @Content),
+				@ApiResponse(responseCode = "404", description = "SCORM package or version not found", content = @Content)
+		})
+		@PostMapping("/{id}/versions/{versionNumber}/restore")
+		public ResponseEntity<CustomSuccessResponseMessage<List<ScormPackageVersionResponseDto>>> restoreScormPackageVersion(
+				@Parameter(description = "UUID of the SCORM package", required = true)
+				@PathVariable UUID id,
+				@Parameter(description = "Version number to restore", required = true)
+				@PathVariable int versionNumber
+		) {
+			List<ScormPackageVersionResponseDto> response = scormContentService.restoreVersion(id, versionNumber);
+			return ResponseEntity.ok(new CustomSuccessResponseMessage<>("SCORM package version restored successfully", 200, response));
+		}
+
+		@Operation(
 				summary = "Get SCORM package files",
 				description = "Returns the stored package file snapshots for a SCORM package."
 		)

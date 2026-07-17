@@ -33,6 +33,7 @@ import com.scorm.elevate.utils.scormViewPageBuilder.ScormViewerPageBuilder;
 import com.scorm.elevate.utils.scormZipInjector.ScormZipInjector;
 import com.scorm.elevate.utils.scormZipValidator.ScormZipValidator;
 import com.scorm.elevate.utils.xapiTrackerScriptBuilder.XapiTrackerScriptBuilder;
+import com.scorm.elevate.utils.inMemoryMultipartFile.InMemoryMultipartFile;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -245,6 +246,69 @@ public class ScormContentService {
                 .toList();
     }
 
+    /**
+     * Non-destructive restore: re-publishes an earlier version's stored package as a new current
+     * version. History is preserved — restoring v1 while v2 is current produces a new v3 whose
+     * content matches v1 (sourceType RESTORE). Returns the refreshed version history.
+     */
+    @Transactional
+    public List<ScormPackageVersionResponseDto> restoreVersion(UUID scormContentId, int versionNumber) {
+        ScormContent content = findOrThrow(scormContentId);
+
+        ScormPackageVersion target = scormPackageVersionRepository
+                .findByScormContentIdAndVersionNumber(scormContentId, versionNumber)
+                .orElseThrow(() -> new NotFoundException(
+                        "No version " + versionNumber + " found for SCORM package: " + scormContentId));
+
+        int latest = scormPackageVersionRepository
+                .findTopByScormContentIdOrderByVersionNumberDesc(scormContentId)
+                .map(ScormPackageVersion::getVersionNumber)
+                .orElse(1);
+
+        if (target.getVersionNumber() != null && target.getVersionNumber() == latest) {
+            throw new BadRequestException("Version " + versionNumber + " is already the current version");
+        }
+
+        if (target.getPackageUrl() == null || target.getPackageUrl().isBlank()) {
+            throw new BadRequestException("Version " + versionNumber + " has no stored package to restore");
+        }
+
+        byte[] zipBytes;
+        try {
+            zipBytes = minioConfig.downloadBytes(target.getPackageUrl());
+        } catch (Exception e) {
+            throw new BadRequestException("The stored package for version " + versionNumber
+                    + " is no longer available and cannot be restored");
+        }
+
+        // Point the content back at the restored version's package and metadata.
+        content.setUploadPackages(target.getPackageUrl());
+        if (target.getThumbnailUrl() != null) {
+            content.setThumbnail(target.getThumbnailUrl());
+        }
+        if (target.getScormVersion() != null) {
+            content.setScormVersion(target.getScormVersion());
+        }
+        content.setPackageSizeBytes((long) zipBytes.length);
+        content.setPackageVersion(latest + 1);
+
+        // Re-derive manifest/resources from the restored ZIP so the displayed structure matches it.
+        InMemoryMultipartFile restoredFile = new InMemoryMultipartFile(
+                zipBytes, "file", "restored-v" + versionNumber + ".zip", "application/zip");
+        ScormManifestMetadataDto manifest = applyManifestMetadataIfZip(content, restoredFile);
+
+        ScormContent saved = scormContentRepository.save(content);
+
+        // Records a new snapshot (nextVersion = latest + 1) reusing the same stored package URL.
+        persistScormStructure(saved, manifest, content.getThumbnail(), target.getPackageUrl(),
+                restoredFile, "RESTORE", "Restored from v" + versionNumber);
+
+        log.info("Restored SCORM package {} to version {} (new version {})",
+                scormContentId, versionNumber, latest + 1);
+
+        return getScormPackageVersions(scormContentId);
+    }
+
     @Transactional(readOnly = true)
     public List<ScormPackageFileResponseDto> getScormPackageFiles(UUID scormContentId) {
         return scormPackageFileRepository.findByScormContentIdOrderByVersionNumberDesc(scormContentId)
@@ -305,7 +369,8 @@ public class ScormContentService {
 					));
 				}
 				if (hasPackage) {
-					minioConfig.deleteByKey(entity.getUploadPackages());
+					// Keep the previous package object in storage so earlier versions remain
+					// downloadable and restorable (see version history / restore).
 					entity.setUploadPackages(uploadPackageFile(requestDto.uploadPackages(), id));
 				}
 			}
