@@ -146,7 +146,7 @@ Elevate follows **SCORM (Sharable Content Object Reference Model)** specificatio
 |----------|---------|
 | SCORM 1.2 | ✅ Full |
 | SCORM 2004 (3rd/4th Ed.) | ✅ Full |
-| xAPI (Tin Can) | 🔜 Planned |
+| xAPI (Tin Can) 1.0.3 | ✅ Exported-package tracking + LRS forwarding |
 | cmi5 | 🔜 Planned |
 
 ### Key SCORM Data Model Elements Tracked

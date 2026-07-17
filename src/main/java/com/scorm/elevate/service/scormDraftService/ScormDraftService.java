@@ -4,6 +4,7 @@ import com.scorm.elevate.dtos.scormDraft.*;
 import com.scorm.elevate.entity.scormAsset.ScormAsset;
 import com.scorm.elevate.entity.scormBlock.ScormBlock;
 import com.scorm.elevate.entity.scormDraft.ScormPackageDraft;
+import com.scorm.elevate.entity.scormRegistration.ScormRegistration;
 import com.scorm.elevate.entity.scormLesson.ScormLesson;
 import com.scorm.elevate.entity.scormQuiz.ScormQuiz;
 import com.scorm.elevate.entity.scormQuizAnswer.ScormQuizAnswer;
@@ -19,6 +20,7 @@ import com.scorm.elevate.enums.ScormVersionType;
 import com.scorm.elevate.config.minioConfig.MinioConfig;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.utils.scormPortableRuntime.ScormPortableRuntime;
+import com.scorm.elevate.utils.xapiTrackerScriptBuilder.XapiTrackerScriptBuilder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +49,7 @@ public class ScormDraftService {
 	private final ObjectMapper objectMapper;
 	private final ScormPortableRuntime scormPortableRuntime;
 	private final MinioConfig minioConfig;
+	private final XapiTrackerScriptBuilder xapiTrackerScriptBuilder;
 
 	@Transactional
 	public ScormDraftResponseDto createDraft(CreateScormDraftRequestDto request) {
@@ -68,10 +71,28 @@ public class ScormDraftService {
 
 	@Transactional(readOnly = true)
 	public List<ScormDraftResponseDto> listDrafts() {
-		return draftRepository.findAll()
+		// Only in-progress drafts are resumable; drafts already published into a SCORM
+		// package are marked PUBLISHED (see markPublished) and excluded here.
+		return draftRepository.findByStatusOrderByUpdatedAtDesc(ScormStatus.DRAFT)
 				.stream()
 				.map(draft -> toResponse(loadDraftGraph(draft.getId())))
 				.toList();
+	}
+
+	/**
+	 * Flags a draft as PUBLISHED once it has been exported into a real SCORM package,
+	 * so it drops out of the "continue authoring" list while remaining retrievable by id
+	 * for the published package's detail view.
+	 */
+	@Transactional
+	public void markPublished(UUID draftId) {
+		if (draftId == null) {
+			return;
+		}
+		draftRepository.findById(draftId).ifPresent(draft -> {
+			draft.setStatus(ScormStatus.PUBLISHED);
+			draftRepository.save(draft);
+		});
 	}
 
 	@Transactional
@@ -140,9 +161,17 @@ public class ScormDraftService {
 
 	@Transactional(readOnly = true)
 	public byte[] exportDraft(UUID id) {
+		return exportDraft(id, null, null);
+	}
+
+	@Transactional(readOnly = true)
+	public byte[] exportDraft(UUID id, ScormRegistration registration, String courseTitle) {
 		ScormPackageDraft draft = loadDraftGraph(id);
 		ScormDraftResponseDto snapshot = toResponse(draft);
 		ScormVersionType scormVersion = snapshot.scormVersion() != null ? snapshot.scormVersion() : ScormVersionType.SCORM_12;
+		String resolvedTitle = courseTitle != null && !courseTitle.isBlank()
+				? courseTitle
+				: snapshot.title();
 
 		try (ByteArrayOutputStream baos = new ByteArrayOutputStream();
 		     ZipOutputStream zos = new ZipOutputStream(baos)) {
@@ -154,8 +183,20 @@ public class ScormDraftService {
 
 			addTextEntry(zos, "content/styles.css", scormPortableRuntime.buildStyles());
 			addTextEntry(zos, "content/scorm_api.js", scormPortableRuntime.buildApiJs(scormVersion));
-			addTextEntry(zos, "content/index.html", buildIndexHtml(snapshot));
+			addTextEntry(zos, "content/index.html", buildIndexHtml(snapshot, registration != null));
 			addTextEntry(zos, "content/course.json", objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(snapshot));
+
+			if (registration != null) {
+				packageFiles.add("content/xapi-tracker.js");
+				String trackerScript = xapiTrackerScriptBuilder.build(
+						registration.getScormContentId(),
+						registration.getVersionNumber(),
+						registration.getId(),
+						registration.getIngestToken(),
+						resolvedTitle
+				);
+				addTextEntry(zos, "content/xapi-tracker.js", trackerScript);
+			}
 
 			for (int i = 0; i < snapshot.lessons().size(); i++) {
 				ScormDraftLessonRequestDto lesson = snapshot.lessons().get(i);
@@ -559,6 +600,10 @@ public class ScormDraftService {
 	}
 
 	private String buildIndexHtml(ScormDraftResponseDto draft) {
+		return buildIndexHtml(draft, false);
+	}
+
+	private String buildIndexHtml(ScormDraftResponseDto draft, boolean includeXapiTracker) {
 		StringBuilder lessonsHtml = new StringBuilder();
 		for (int i = 0; i < draft.lessons().size(); i++) {
 			ScormDraftLessonRequestDto lesson = draft.lessons().get(i);
@@ -605,6 +650,7 @@ public class ScormDraftService {
 				    <title>%s</title>
 				    <link rel="stylesheet" href="styles.css" />
 				    <script src="scorm_api.js"></script>
+				    %s
 				  </head>
 				  <body>
 				    <div class="shell">
@@ -693,11 +739,21 @@ public class ScormDraftService {
 				          SCORM_API.setScore(score, 0, 100);
 				          SCORM_API.setStatus(score >= passingScore ? "passed" : "completed");
 				          saveProgress();
+				          if (window.__xapiTracker) {
+				            window.__xapiTracker.sendCompletion({
+				              completion: true,
+				              success: score >= passingScore,
+				              score: { scaled: score / 100, raw: score, min: 0, max: 100 }
+				            });
+				          }
 				          updateStatus("Marked complete and reported to the LMS.");
 				        });
 
 				        document.getElementById("exitBtn").addEventListener("click", function () {
 				          saveProgress();
+				          if (window.__xapiTracker) {
+				            window.__xapiTracker.send("suspended");
+				          }
 				          SCORM_API.terminate("suspend");
 				          updateStatus("Progress saved. You can close this window.");
 				        });
@@ -706,6 +762,9 @@ public class ScormDraftService {
 				        loadProgress();
 				        SCORM_API.setStatus("incomplete");
 				        saveProgress();
+				        if (window.__xapiTracker) {
+				          window.__xapiTracker.send("initialized");
+				        }
 				        updateStatus("SCORM initialized. Learner: " + (SCORM_API.getStudentName() || "Guest"));
 				      })();
 				    </script>
@@ -713,6 +772,7 @@ public class ScormDraftService {
 				</html>
 				""".formatted(
 				escapeHtml(draft.title()),
+				includeXapiTracker ? "<script src=\"xapi-tracker.js\"></script>" : "",
 				escapeHtml(draft.title()),
 				escapeHtml(draft.description() != null ? draft.description() : ""),
 				lessonCount,

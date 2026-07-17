@@ -1,6 +1,7 @@
 package com.scorm.elevate.utils.scormPackageBuilder;
 
 import com.scorm.elevate.entity.scormContent.ScormContent;
+import com.scorm.elevate.entity.scormRegistration.ScormRegistration;
 import com.scorm.elevate.dtos.scormContent.ScormManifestResponseDto;
 import com.scorm.elevate.dtos.scormContent.ScormManifestResourceResponseDto;
 import com.scorm.elevate.dtos.scormDraft.ScormDraftAssetRequestDto;
@@ -11,11 +12,13 @@ import com.scorm.elevate.config.minioConfig.MinioConfig;
 import com.scorm.elevate.enums.ScormVersionType;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.utils.scormPortableRuntime.ScormPortableRuntime;
+import com.scorm.elevate.utils.xapiTrackerScriptBuilder.XapiTrackerScriptBuilder;
 import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -26,6 +29,7 @@ public class ScormPackageBuilder {
 
 	private final MinioConfig minioConfig;
 	private final ScormPortableRuntime scormPortableRuntime;
+	private final XapiTrackerScriptBuilder xapiTrackerScriptBuilder;
 
 	public String buildLaunchPageHtml(ScormContent content) {
 		if (isZipFile(content.getUploadPackages())) {
@@ -244,54 +248,72 @@ public class ScormPackageBuilder {
 		                    <div class="card-list">%s</div>
 		                </div>
 
-		                <div class="actions">
-		                    <button class="btn btn-primary" type="button" onclick="markComplete()">Mark Complete</button>
-		                    <a class="btn btn-secondary" href="/api/v1/scorm-content/%s/download">Download ZIP</a>
-		                </div>
-		            </div>
+<div class="actions">
+                    <button class="btn btn-primary" type="button" onclick="markComplete()">Mark Complete</button>
+                    <a class="btn btn-secondary" href="/api/v1/scorm-content/%s/download">Download ZIP</a>
+                </div>
+            </div>
 
-		            <script>
-		                %s
-		                window.onload = function() {
-		                    if (window.SCORM_API) {
-		                        SCORM_API.initialize();
-		                        SCORM_API.setStatus("incomplete");
-		                    }
-		                };
+            <script>
+                %s
+                window.__xapiTracker = window.__xapiTracker || { send: function() {} };
+                window.onload = function() {
+                    if (window.SCORM_API) {
+                        SCORM_API.initialize();
+                        SCORM_API.setStatus("incomplete");
+                    }
+                    window.__xapiTracker.send("launched");
+                };
 
-		                function markComplete() {
-		                    if (window.SCORM_API) {
-		                        SCORM_API.setScore(100, 0, 100);
-		                        SCORM_API.setStatus("passed");
-		                        SCORM_API.commit();
-		                        SCORM_API.terminate();
-		                    }
-		                }
-		            </script>
-		        </body>
-		        </html>
-		        """.formatted(
-				escapeXml(draft.title()),
-				scormVersion,
-				lessonCount,
-				quizCount,
-				assetCount,
-				escapeXml(draft.title()),
-				escapeXml(draft.description()),
-				manifestTitle,
-				escapeXml(draft.launchFile() != null ? draft.launchFile() : "content/index.html"),
-				escapeXml(content.getAuthorName()),
-				escapeXml(content.getOrganization()),
-				lessonsHtml,
-				quizzesHtml,
-				assetsHtml,
-				content.getId(),
-				buildScormApiJs(content.getScormVersion())
+                function markComplete() {
+                    if (window.SCORM_API) {
+                        SCORM_API.setScore(100, 0, 100);
+                        SCORM_API.setStatus("passed");
+                        SCORM_API.commit();
+                        SCORM_API.terminate();
+                    }
+                    window.__xapiTracker.send("completed", { completion: true, success: true, scoreScaled: 1.0 });
+                }
+                window.addEventListener("beforeunload", function() { window.__xapiTracker.send("terminated"); });
+            </script>
+        </body>
+        </html>
+        """.formatted(
+			escapeXml(draft.title()),
+			scormVersion,
+			lessonCount,
+			quizCount,
+			assetCount,
+			escapeXml(draft.title()),
+			escapeXml(draft.description()),
+			manifestTitle,
+			escapeXml(draft.launchFile() != null ? draft.launchFile() : "content/index.html"),
+			escapeXml(content.getAuthorName()),
+			escapeXml(content.getOrganization()),
+			lessonsHtml,
+			quizzesHtml,
+			assetsHtml,
+			content.getId(),
+			buildScormApiJs(content.getScormVersion()),
+			xapiTrackerScriptBuilder.build(
+					content.getId(),
+					content.getPackageVersion() != null ? content.getPackageVersion() : 1,
+					UUID.randomUUID(),
+					null,
+					content.getTitle())
 		);
 	}
 
 	// Build the full SCORM ZIP
 	public byte[] buildScormZip(ScormContent content) {
+		return buildScormZip(content, null);
+	}
+
+	// Build the full SCORM ZIP with registration for xAPI tracking
+	public byte[] buildScormZip(ScormContent content, ScormRegistration registration) {
+		if (registration == null) {
+			throw new BadRequestException("A SCORM registration is required to build a trackable package");
+		}
 		try (ByteArrayOutputStream baos = new ByteArrayOutputStream();
 		     ZipOutputStream zos = new ZipOutputStream(baos)) {
 			if (isZipFile(content.getUploadPackages())) {
@@ -315,6 +337,15 @@ public class ScormPackageBuilder {
 			addZipEntry(zos, "content/scorm_api.js", scormPortableRuntime.buildApiJs(
 					content.getScormVersion() != null ? content.getScormVersion() : ScormVersionType.SCORM_12
 			).getBytes());
+
+			String trackerScript = xapiTrackerScriptBuilder.build(
+					content.getId(),
+					content.getPackageVersion() != null ? content.getPackageVersion() : 1,
+					registration.getId(),
+					registration.getIngestToken(),
+					content.getTitle()
+			);
+			addZipEntry(zos, "content/xapi-tracker.js", trackerScript.getBytes());
 
 			zos.finish();
 			log.info("SCORM ZIP built successfully for: {}", content.getTitle());
@@ -393,6 +424,7 @@ public class ScormPackageBuilder {
 		                    <file href="content/index.html"/>
 		                    <file href="content/styles.css"/>
 		                    <file href="content/scorm_api.js"/>
+		                    <file href="content/xapi-tracker.js"/>
 		                    <file href="content/%s"/>
 		                </resource>
 		            </resources>
@@ -459,6 +491,7 @@ public class ScormPackageBuilder {
 		            <title>%s</title>
 		            <link rel="stylesheet" href="styles.css"/>
 		            <script src="scorm_api.js"></script>
+		            <script src="xapi-tracker.js"></script>
 		        </head>
 		        <body>
 		            <div class="shell">
@@ -485,10 +518,16 @@ public class ScormPackageBuilder {
 		                    SCORM_API.setStatus("incomplete");
 		                    SCORM_API.commit();
 		                    document.getElementById("status-text").innerText = "In Progress";
+		                    if (window.__xapiTracker) {
+		                        window.__xapiTracker.send("initialized");
+		                    }
 		                };
 
 		                function onContentComplete() {
 		                    document.getElementById("status-text").innerText = "Content Loaded";
+		                    if (window.__xapiTracker) {
+		                        window.__xapiTracker.send("progressed", { progress: 100 });
+		                    }
 		                }
 
 		                function markComplete() {
@@ -498,6 +537,9 @@ public class ScormPackageBuilder {
 		                    SCORM_API.terminate("logout");
 		                    document.getElementById("status-text").innerText = "Completed";
 		                    document.getElementById("completeBtn").disabled = true;
+		                    if (window.__xapiTracker) {
+		                        window.__xapiTracker.sendCompletion({ score: { scaled: 1.0, raw: 100, min: 0, max: 100 } });
+		                    }
 		                }
 		            </script>
 		        </body>

@@ -24,6 +24,7 @@ import com.scorm.elevate.repository.scormRegistrationRepository.ScormRegistratio
 import com.scorm.elevate.repository.scormSessionRepository.ScormSessionRepository;
 import com.scorm.elevate.repository.scormResourceRepository.ScormResourceRepository;
 import com.scorm.elevate.service.scormDraftService.ScormDraftService;
+import com.scorm.elevate.service.scormRegistrationService.ScormRegistrationService;
 import com.scorm.elevate.service.scormSessionService.ScormSessionService;
 import com.scorm.elevate.utils.scormContentSpecification.ScormContentSpecification;
 import com.scorm.elevate.utils.scormManifestParser.ScormManifestParser;
@@ -42,6 +43,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayInputStream;
@@ -51,9 +53,11 @@ import java.net.URLConnection;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 @Service
@@ -79,6 +83,7 @@ public class ScormContentService {
 	private final ScormViewerPageBuilder scormViewerPageBuilder;
 	private final ScormZipInjector scormZipInjector;
 	private final ScormRegistrationRepository scormRegistrationRepository;
+	private final ScormRegistrationService scormRegistrationService;
 	private final XapiTrackerScriptBuilder xapiTrackerScriptBuilder;
 	private final TransactionTemplate transactionTemplate;
 	@Value("${app.public-base-url}")
@@ -103,6 +108,7 @@ public class ScormContentService {
             ScormViewerPageBuilder scormViewerPageBuilder,
             ScormZipInjector scormZipInjector,
             ScormRegistrationRepository scormRegistrationRepository,
+            ScormRegistrationService scormRegistrationService,
             XapiTrackerScriptBuilder xapiTrackerScriptBuilder,
             @Qualifier("fileUploadExecutor") Executor fileUploadExecutor,
 			PlatformTransactionManager transactionManager
@@ -117,6 +123,7 @@ public class ScormContentService {
 			this.scormSessionRepository = scormSessionRepository;
 			this.scormEnrollmentRepository = scormEnrollmentRepository;
 			this.scormRegistrationRepository = scormRegistrationRepository;
+			this.scormRegistrationService = scormRegistrationService;
 			this.xapiTrackerScriptBuilder = xapiTrackerScriptBuilder;
 			this.scormProgressRepository = scormProgressRepository;
 			this.scormSessionService = scormSessionService;
@@ -159,6 +166,8 @@ public class ScormContentService {
 			entity.setSourceType("AUTHORED");
 			entity.setDraftId(requestDto.draftId());
 			entity.setStatus(ScormStatus.PUBLISHED);
+			// The draft has now become a real package; retire it from the resumable drafts list.
+			scormDraftService.markPublished(requestDto.draftId());
 			if (entity.getVisibility() == null) {
 				entity.setVisibility(ContentVisibilityType.PRIVATE);
 			}
@@ -658,10 +667,15 @@ public class ScormContentService {
 				? scormRegistrationRepository.findAllByOrderByIssuedAtDesc()
 				: scormRegistrationRepository.findByScormContentIdOrderByIssuedAtDesc(scormContentId);
 
+		Map<UUID, String> titlesByContentId = resolvePackageTitles(
+				registrations.stream().map(ScormRegistration::getScormContentId).collect(Collectors.toSet())
+		);
+
 		return registrations.stream()
 				.map(registration -> new ScormRegistrationResponseDto(
 						registration.getId(),
 						registration.getScormContentId(),
+						titlesByContentId.getOrDefault(registration.getScormContentId(), "Deleted package"),
 						registration.getVersionNumber(),
 						registration.getIssuedTo(),
 						registration.getIssuedAt()
@@ -669,6 +683,18 @@ public class ScormContentService {
 				.toList();
 	}
 
+	/** Resolves SCORM content ids to their titles in one query for admin telemetry views. */
+	@Transactional(readOnly = true)
+	public Map<UUID, String> resolvePackageTitles(Set<UUID> contentIds) {
+		if (contentIds == null || contentIds.isEmpty()) {
+			return Map.of();
+		}
+		return scormContentRepository.findAllById(contentIds).stream()
+				.collect(Collectors.toMap(ScormContent::getId, content ->
+						content.getTitle() != null ? content.getTitle() : "Untitled package"));
+	}
+
+	@Transactional
 	public byte[] downloadScormPackage(UUID id) {
 		ScormContent content = findOrThrow(id);
 
@@ -678,9 +704,14 @@ public class ScormContentService {
 			return minioConfig.downloadBytes(content.getUploadPackages());
 		}
 
+		ScormRegistration registration = scormRegistrationService.issueRegistration(
+				content,
+				resolveCurrentUserIdentifier()
+		);
+
 		// Authored packages: regenerate a portable SCORM 1.2 ZIP from the draft when available.
 		if ("AUTHORED".equalsIgnoreCase(content.getSourceType()) && content.getDraftId() != null) {
-			return scormDraftService.exportDraft(content.getDraftId());
+			return scormDraftService.exportDraft(content.getDraftId(), registration, content.getTitle());
 		}
 
 		// If a stored authored ZIP already exists, return it unchanged.
@@ -688,8 +719,20 @@ public class ScormContentService {
 			return minioConfig.downloadBytes(content.getUploadPackages());
 		}
 
-		// Legacy non-ZIP media: wrap into a portable SCORM package (no eLEvate preview injection).
-		return scormPackageBuilder.buildScormZip(content);
+		// Legacy non-ZIP media: wrap into a portable SCORM package with xAPI tracker.
+		return scormPackageBuilder.buildScormZip(content, registration);
+	}
+
+	private String resolveCurrentUserIdentifier() {
+		try {
+			var auth = SecurityContextHolder.getContext().getAuthentication();
+			if (auth != null && auth.isAuthenticated() && auth.getName() != null) {
+				return auth.getName();
+			}
+		} catch (RuntimeException ignored) {
+			// fall through
+		}
+		return "system";
 	}
 
 	@Transactional(readOnly = true)

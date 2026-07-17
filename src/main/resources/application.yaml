@@ -102,7 +102,9 @@ app:
   local-storage:
       base-path: src/main/resources/uploads
   public-base-url: ${PUBLIC_BASE_URL}
-  xapi.ingest-key: ${XAPI_INGEST_KEY}
+  xapi:
+    # Per-download registration tokens now authenticate package ingest; no global key is embedded in exports.
+    lrs-retry-delay-ms: ${XAPI_LRS_RETRY_DELAY_MS:60000}
 
 jwt:
   secret-key: ${JWT_SECRET_KEY}

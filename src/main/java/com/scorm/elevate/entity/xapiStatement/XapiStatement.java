@@ -29,11 +29,14 @@ public class XapiStatement {
     @Column(nullable = false)
     private String verb;
 
-    @Column(nullable = false, columnDefinition = "TEXT")
+    @Column(columnDefinition = "TEXT")
     private String actorIdentifier;
 
     @Column(columnDefinition = "TEXT")
     private String rawStatementJson;
+
+    @Column(name = "statement_id", length = 64)
+    private String statementId;
 
     @Column
     private Boolean completion;
@@ -43,6 +46,20 @@ public class XapiStatement {
 
     @Column
     private String hostOrigin;
+
+    @Column(name = "lrs_delivery_status", length = 32)
+    @Builder.Default
+    private String lrsDeliveryStatus = "pending";
+
+    @Column(name = "lrs_response_code")
+    private Integer lrsResponseCode;
+
+    @Column(name = "lrs_error_message", columnDefinition = "TEXT")
+    private String lrsErrorMessage;
+
+    @Column(name = "retry_count", nullable = false)
+    @Builder.Default
+    private Integer retryCount = 0;
 
     @Column(nullable = false)
     private Instant recordedAt;
