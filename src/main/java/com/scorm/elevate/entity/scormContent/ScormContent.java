@@ -17,10 +17,10 @@ public class ScormContent {
    @GeneratedValue(strategy = GenerationType.UUID)
    private UUID id;
    
-   @Column (nullable = false)
+   @Column(nullable = false, columnDefinition = "TEXT")
    private String title;
    
-   @Column(nullable = false)
+   @Column(nullable = false, columnDefinition = "TEXT")
    private String description;
    
    @Column(nullable = false, columnDefinition = "TEXT")
@@ -40,10 +40,10 @@ public class ScormContent {
    @Column(nullable = false)
    private Long estimatedDuration;
    
-   @Column(nullable = false)
+   @Column(nullable = false, columnDefinition = "TEXT")
    private String tags;
    
-   @Column(nullable = false)
+   @Column(nullable = false, columnDefinition = "TEXT")
    private String uploadPackages; // Documents in PDF, EXCEL Format
 
    @Column(name = "package_size_bytes")
@@ -56,28 +56,28 @@ public class ScormContent {
    @Column(name = "draft_id")
    private UUID draftId;
 
-   @Column
+   @Column(columnDefinition = "TEXT")
    private String manifestIdentifier;
-
-   @Column
+   
+   @Column(columnDefinition = "TEXT")
    private String launchFile;
 
    @Column
    private Integer resourceCount;
 
-   @Column(nullable = false)
+   @Column(nullable = false, columnDefinition = "TEXT")
    private String authorName;
    
-   @Column(nullable = false)
+   @Column(nullable = false, columnDefinition = "TEXT")
    private String organization;
    
    @Enumerated(EnumType.STRING)
    private LanguageType language;
    
-   @Column(nullable = false)
+   @Column(nullable = false, columnDefinition = "TEXT")
    private String keywords;
    
-   @Column(nullable = false)
+   @Column(nullable = false, columnDefinition = "TEXT")
    private String thumbnail; // upload thumbnail image
 
    @Enumerated(EnumType.STRING)

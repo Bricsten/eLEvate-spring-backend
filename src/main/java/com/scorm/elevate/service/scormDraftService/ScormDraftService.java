@@ -485,69 +485,11 @@ public class ScormDraftService {
 		String author = escapeXml(draft.authorName() != null ? draft.authorName() : "eLEvate Author");
 		int masteryScore = draft.passingScore() != null ? draft.passingScore() : 80;
 		String launchFile = "content/index.html";
-
-		StringBuilder itemNodes = new StringBuilder();
-		StringBuilder resourceNodes = new StringBuilder();
-
-		itemNodes.append("""
-		                    <item identifier="ITEM_LAUNCH" identifierref="RES_LAUNCH">
-		                        <title>%s</title>
-		                        <adlcp:masteryscore>%d</adlcp:masteryscore>
-		                    </item>
-		                """.formatted(title, masteryScore));
-		resourceNodes.append(buildManifestResourceXml(
-				"RES_LAUNCH",
-				launchFile,
-				List.of(
-						"content/index.html",
-						"content/styles.css",
-						"content/scorm_api.js",
-						"content/course.json"
-				)
-		));
-
-		for (int i = 0; i < draft.lessons().size(); i++) {
-			ScormDraftLessonRequestDto lesson = draft.lessons().get(i);
-			itemNodes.append("""
-			                    <item identifier="ITEM_LESSON_%d" identifierref="RES_LESSON_%d">
-			                        <title>%s</title>
-			                    </item>
-			                """.formatted(
-					i + 1,
-					i + 1,
-					escapeXml(lesson.title() != null ? lesson.title() : "Lesson " + (i + 1))
-			));
-			resourceNodes.append(buildManifestResourceXml(
-					"RES_LESSON_" + (i + 1),
-					"content/lessons/lesson-" + (i + 1) + ".html",
-					List.of(
-							"content/lessons/lesson-" + (i + 1) + ".html",
-							"content/styles.css",
-							"content/scorm_api.js"
-					)
-			));
-		}
-
-		for (int i = 0; i < draft.quizzes().size(); i++) {
-			ScormDraftQuizRequestDto quiz = draft.quizzes().get(i);
-			itemNodes.append("""
-			                    <item identifier="ITEM_QUIZ_%d" identifierref="RES_QUIZ_%d">
-			                        <title>%s</title>
-			                    </item>
-			                """.formatted(
-					i + 1,
-					i + 1,
-					escapeXml(quiz.title() != null ? quiz.title() : "Quiz " + (i + 1))
-			));
-			resourceNodes.append(buildManifestResourceXml(
-					"RES_QUIZ_" + (i + 1),
-					"content/quizzes/quiz-" + (i + 1) + ".html",
-					List.of(
-							"content/quizzes/quiz-" + (i + 1) + ".html",
-							"content/styles.css",
-							"content/scorm_api.js"
-					)
-			));
+		StringBuilder resourceFiles = new StringBuilder();
+		for (String file : packageFiles) {
+			resourceFiles.append("""
+			                    <file href="%s"/>
+			                """.formatted(escapeXml(file)));
 		}
 
 		return """
@@ -582,11 +524,19 @@ public class ScormDraftService {
 				    <organizations default="ORG_%s">
 				        <organization identifier="ORG_%s" structure="hierarchical">
 				            <title>%s</title>
-				%s
+				            <item identifier="ITEM_LAUNCH" identifierref="RES_LAUNCH">
+				                <title>%s</title>
+				                <adlcp:masteryscore>%d</adlcp:masteryscore>
+				            </item>
 				        </organization>
 				    </organizations>
 				    <resources>
+				        <resource identifier="RES_LAUNCH"
+				                  type="webcontent"
+				                  adlcp:scormtype="sco"
+				                  href="content/index.html">
 				%s
+				        </resource>
 				    </resources>
 				</manifest>
 				""".formatted(
@@ -602,8 +552,9 @@ public class ScormDraftService {
 				identifier,
 				identifier,
 				title,
-				itemNodes,
-				resourceNodes
+				title,
+				masteryScore,
+				resourceFiles
 		);
 	}
 

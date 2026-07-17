@@ -296,16 +296,18 @@ public class ScormPortableRuntime {
 
 		        if (typeof window !== "undefined") {
 		            window.SCORM_API = SCORM_API;
-		            window.addEventListener("load", function () {
-		                SCORM_API.initialize();
-		            });
-		            window.addEventListener("beforeunload", function () {
-		                if (SCORM_API.isInitialized()) {
-		                    SCORM_API.terminate("suspend");
-		                }
-		            });
-		        }
-		        """.formatted(
+	            window.addEventListener("load", function () {
+	                SCORM_API.initialize();
+	            });
+	            window.addEventListener("beforeunload", function () {
+	                if (SCORM_API.isInitialized()) {
+	                    // Preserve the session during ordinary in-package navigation.
+	                    // Explicit exit actions still call terminate() so the LMS gets a clean finish.
+	                    SCORM_API.commit();
+	                }
+	            });
+	        }
+	        """.formatted(
 				apiObjectName,
 				apiObjectName,
 				isScorm2004,
