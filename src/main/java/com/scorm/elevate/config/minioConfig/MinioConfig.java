@@ -7,12 +7,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
-
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.Arrays;
-import java.util.List;
-import java.util.UUID;
+import java.time.LocalDateTime;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 
 @Slf4j
@@ -41,6 +39,8 @@ public class MinioConfig {
 	public static final long MAX_DOCUMENT_SIZE = 10 * 1024 * 1024L;
 	public static final long MAX_VIDEO_SIZE    = 50 * 1024 * 1024L;
 	public static final long MAX_ARCHIVE_SIZE  = 200 * 1024 * 1024L;
+	public static final int DOCUMENT_ACCESS_WINDOW_DAYS = 90;
+	private static final String ACCESS_EXPIRY_METADATA_KEY = "access-expires-at";
 
 	private static final int MAX_PRESIGNED_EXPIRY_SECONDS = 7 * 24 * 60 * 60; // 7 days
 
@@ -110,11 +110,6 @@ public class MinioConfig {
 		return uploadPublic(file, BASE_FOLDER + "/profile-pictures", "profile_" + entityId);
 	}
 
-	public String uploadCourseImage(MultipartFile file, UUID courseId) {
-		validateImage(file, "Course image");
-		return uploadPublic(file, BASE_FOLDER + "/course-images", "course_" + courseId);
-	}
-
 	public String uploadImage(MultipartFile file, String subFolder, String publicIdPrefix, String fieldName) {
 		validateImage(file, fieldName);
 		return uploadPublic(file, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
@@ -139,6 +134,8 @@ public class MinioConfig {
 		if (objectKey == null || objectKey.isBlank()) {
 			throw new BadRequestException("Object key cannot be empty");
 		}
+		ensureAccessWindowValid(objectKey);
+
 		int clampedSeconds = (int) Math.min(
 				TimeUnit.MINUTES.toSeconds(expiryMinutes),
 				MAX_PRESIGNED_EXPIRY_SECONDS
@@ -157,6 +154,47 @@ public class MinioConfig {
 			throw new BadRequestException("Could not generate file access URL");
 		}
 	}
+
+    private void ensureAccessWindowValid(String objectKey) {
+        String normalizedKey = normalizeObjectKey(objectKey);
+        try {
+            StatObjectResponse stat = minioClient.statObject(
+                    StatObjectArgs.builder().bucket(bucketName).object(normalizedKey).build()
+            );
+
+            Set<String> expiryValues = stat.userMetadata().get(ACCESS_EXPIRY_METADATA_KEY);
+            String expiryRaw = (expiryValues == null || expiryValues.isEmpty())
+                    ? null
+                    : expiryValues.iterator().next();
+
+            if (expiryRaw == null || expiryRaw.isBlank()) {
+                return;
+            }
+
+            LocalDateTime expiresAt = LocalDateTime.parse(expiryRaw);
+            if (LocalDateTime.now().isAfter(expiresAt)) {
+                throw new BadRequestException(
+                        "Access window for this file expired on " + expiresAt
+                );
+            }
+        } catch (BadRequestException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("Could not verify access window for '{}' (normalized: '{}'): {} — allowing access",
+                    objectKey, normalizedKey, e.getMessage());
+        }
+    }
+
+    private String normalizeObjectKey(String objectKeyOrUrl) {
+        if (objectKeyOrUrl == null || objectKeyOrUrl.isBlank()) {
+            return objectKeyOrUrl;
+        }
+        if (objectKeyOrUrl.startsWith("http://") || objectKeyOrUrl.startsWith("https://")) {
+            String extracted = extractObjectKey(objectKeyOrUrl);
+            return extracted != null ? extracted : objectKeyOrUrl;
+        }
+        return objectKeyOrUrl;
+    }
 
 	public String getDocumentPresignedUrl(String objectKey) {
 		return getPresignedUrl(objectKey, DEFAULT_DOCUMENT_EXPIRY_MINUTES);
@@ -216,24 +254,36 @@ public class MinioConfig {
 	}
 
 	private String uploadPrivate(MultipartFile file, String folder, String publicId) {
-		String objectKey = putObject(file, PRIVATE_PREFIX + "/" + folder, publicId);
-		log.info("Uploaded PRIVATE to MinIO: bucket={} object={}", bucketName, objectKey);
+		Map<String, String> metadata = new HashMap<>();
+		metadata.put(ACCESS_EXPIRY_METADATA_KEY,
+				LocalDateTime.now().plusDays(DOCUMENT_ACCESS_WINDOW_DAYS).toString());
+
+		String objectKey = putObject(file, PRIVATE_PREFIX + "/" + folder, publicId, metadata);
+		log.info("Uploaded PRIVATE to MinIO: bucket={} object={} accessExpiresAt={}",
+				bucketName, objectKey, metadata.get(ACCESS_EXPIRY_METADATA_KEY));
 		return objectKey;
 	}
 
 	private String putObject(MultipartFile file, String folder, String publicId) {
+		return putObject(file, folder, publicId, null);
+	}
+
+	private String putObject(MultipartFile file, String folder, String publicId, Map<String, String> userMetadata) {
 		String extension = extractExtension(file);
 		String objectKey = folder + "/" + publicId + (extension.isBlank() ? "" : "." + extension);
 
 		try (InputStream inputStream = file.getInputStream()) {
-			minioClient.putObject(
-					PutObjectArgs.builder()
-							.bucket(bucketName)
-							.object(objectKey)
-							.stream(inputStream, file.getSize(), -1L)
-							.contentType(file.getContentType())
-							.build()
-			);
+			PutObjectArgs.Builder argsBuilder = PutObjectArgs.builder()
+					.bucket(bucketName)
+					.object(objectKey)
+					.stream(inputStream, file.getSize(), -1L)
+					.contentType(file.getContentType());
+
+			if (userMetadata != null && !userMetadata.isEmpty()) {
+				argsBuilder.userMetadata(userMetadata);
+			}
+
+			minioClient.putObject(argsBuilder.build());
 		} catch (IOException e) {
 			log.error("MinIO upload failed: {}", e.getMessage());
 			throw new BadRequestException("File upload failed: " + e.getMessage());

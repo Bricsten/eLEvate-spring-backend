@@ -55,15 +55,6 @@ services:
       MINIO_BUCKET_NAME: ${MINIO_BUCKET_NAME}
       MINIO_PUBLIC_URL: ${MINIO_PUBLIC_URL}
 
-      # ─── Mailtrap ─────────────────────────────────────────────
-      MAIL_TRAP_HOST: ${MAIL_TRAP_HOST}
-      MAIL_TRAP_PORT: ${MAIL_TRAP_PORT}
-      MAIL_TRAP_USERNAME: ${MAIL_TRAP_USERNAME}
-      MAIL_TRAP_PASSWORD: ${MAIL_TRAP_PASSWORD}
-      MAIL_FROM: ${MAIL_FROM}
-      MAIL_FROM_NAME: ${MAIL_FROM_NAME}
-      MAILTRAP_API_TOKEN: ${MAILTRAP_API_TOKEN:-}
-
       # ─── Firebase ─────────────────────────────────────────────
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
       FIREBASE_PRIVATE_KEY_ID: ${FIREBASE_PRIVATE_KEY_ID}
@@ -103,10 +94,11 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${SPRING_DATABASE_USERNAME} -d ${SPRING_DATABASE_NAME}"]
+      test: ["CMD-SHELL", "pg_isready -U ${SPRING_DATABASE_USERNAME} -d ${SPRING_DATABASE_NAME}", "http://localhost:8000/actuator/health/liveness"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 30s
     networks:
       - elevate-network
     restart: unless-stopped

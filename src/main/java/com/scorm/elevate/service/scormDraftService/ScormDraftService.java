@@ -9,12 +9,12 @@ import com.scorm.elevate.entity.scormQuiz.ScormQuiz;
 import com.scorm.elevate.entity.scormQuizAnswer.ScormQuizAnswer;
 import com.scorm.elevate.entity.scormQuizQuestion.ScormQuizQuestion;
 import com.scorm.elevate.enums.ScormStatus;
+import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.repository.scormDraftRepository.ScormPackageDraftRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -128,7 +128,7 @@ public class ScormDraftService {
 			zos.finish();
 			return baos.toByteArray();
 		} catch (IOException ex) {
-			throw new IllegalStateException("Failed to export authored SCORM draft", ex);
+			throw new BadRequestException("Failed to export authored SCORM draft", ex);
 		}
 	}
 

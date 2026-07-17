@@ -52,24 +52,6 @@ spring:
       show-sql: true
       open-in-view: false
 
-
-  mail:
-    host: ${MAIL_TRAP_HOST}
-    port: ${MAIL_TRAP_PORT}
-    username: ${MAIL_TRAP_USERNAME}
-    password: ${MAIL_TRAP_PASSWORD}
-    properties:
-      mail:
-        smtp:
-          auth: true
-          starttls:
-            enable: true
-            required: true
-        debug: false
-  mailtrap:
-    from-email: ${MAIL_FROM}
-    from-name: ${MAIL_FROM_NAME}
-
 server:
   port: ${SERVER_PORT}
   tomcat:
@@ -98,11 +80,6 @@ stripe:
 cors:
   allowed-origins: ${FRONTEND_DOMAINS}
   allowed-methods: ${ALLOWED_METHODS}
-
-mailtrap:
-  api-token: ${MAILTRAP_API_TOKEN}
-  from-email: ${MAIL_FROM}
-  from-name: ${MAIL_FROM_NAME}
 
 firebase:
   project-id: ${FIREBASE_PROJECT_ID}
