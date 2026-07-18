@@ -7,6 +7,7 @@ import com.scorm.elevate.enums.DifficultyType;
 import com.scorm.elevate.enums.LanguageType;
 import com.scorm.elevate.enums.ScormStatus;
 import com.scorm.elevate.service.scormContentService.ScormContentService;
+import com.scorm.elevate.service.scormAssignmentService.ScormAssignmentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -30,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 public class ScormContentController {
 
 		private final ScormContentService scormContentService;
+		private final ScormAssignmentService scormAssignmentService;
 		
 		@Operation(
 				summary = "Create a new SCORM package",
@@ -388,6 +390,8 @@ public class ScormContentController {
 				@Parameter(description = "UUID of the SCORM package", required = true)
 				@PathVariable UUID id
 		) {
+			// Learners may only download packages assigned to them with download access; staff download anything.
+			scormAssignmentService.assertCurrentUserCanDownload(id);
 			byte[] zipBytes = scormContentService.downloadScormPackage(id);
 			String filename = "scorm-package-" + id + ".zip";
 			

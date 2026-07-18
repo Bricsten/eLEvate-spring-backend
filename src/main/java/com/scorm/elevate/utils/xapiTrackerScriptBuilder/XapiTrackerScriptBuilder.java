@@ -41,8 +41,13 @@ public class XapiTrackerScriptBuilder {
         }
 
         String regId = registrationId.toString();
-        String activityId = publicBaseUrl + "/activities/courses/" + scormContentId;
-        String endpoint = publicBaseUrl + "/api/" + apiVersion + "/xapi/statements?token=" + ingestToken;
+        // Be forgiving of stray whitespace / trailing slashes in the configured base URL so a
+        // sloppy PUBLIC_BASE_URL value (e.g. a pasted URL with a trailing space) cannot produce a
+        // malformed endpoint that silently drops every statement.
+        String base = publicBaseUrl != null ? publicBaseUrl.trim().replaceAll("/+$", "") : "";
+        String safeApiVersion = apiVersion != null ? apiVersion.trim() : "v1";
+        String activityId = base + "/activities/courses/" + scormContentId;
+        String endpoint = base + "/api/" + safeApiVersion + "/xapi/statements?token=" + ingestToken;
         String safeTitle = escapeJs(courseTitle != null ? courseTitle : "Course");
         int version = versionNumber != null ? versionNumber : 1;
 

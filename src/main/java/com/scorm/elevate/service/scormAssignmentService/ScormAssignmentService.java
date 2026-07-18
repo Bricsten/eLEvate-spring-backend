@@ -311,6 +311,32 @@ public class ScormAssignmentService {
 		);
 	}
 
+	/**
+	 * Authorizes the current user to download a SCORM package. Staff (admin/super-admin/teacher)
+	 * may download anything; a learner may only download a package that has been assigned to them
+	 * with download access granted and not revoked.
+	 */
+	@Transactional(readOnly = true)
+	public void assertCurrentUserCanDownload(UUID scormContentId) {
+		User user = getCurrentUser();
+		if (user.getRole() == UserRole.ADMIN
+				|| user.getRole() == UserRole.SUPER_ADMIN
+				|| user.getRole() == UserRole.TEACHER) {
+			return;
+		}
+
+		ScormAssignment assignment = scormAssignmentRepository
+				.findByScormContentIdAndLearnerId(scormContentId, user.getId())
+				.orElseThrow(() -> new com.scorm.elevate.exception.forbiddenException.ForbiddenException(
+						"This package has not been assigned to you for download"));
+
+		if (!Boolean.TRUE.equals(assignment.getCanDownload())
+				|| Boolean.TRUE.equals(assignment.getAccessRevoked())) {
+			throw new com.scorm.elevate.exception.forbiddenException.ForbiddenException(
+					"Download access for this package has not been granted");
+		}
+	}
+
 	private User getCurrentUser() {
 		String email = SecurityContextHolder.getContext().getAuthentication().getName();
 		return userRepository.findByEmail(email)

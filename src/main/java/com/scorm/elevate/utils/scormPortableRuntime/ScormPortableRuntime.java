@@ -121,6 +121,14 @@ public class ScormPortableRuntime {
 		                }
 		                var result = api.%s;
 		                _initialized = _asBool(result);
+		                if (!_initialized) {
+		                    // Multi-page packages re-run initialize() on every page (index, lessons, quizzes).
+		                    // SCORM allows only one LMSInitialize per session, so pages after the first get
+		                    // "false" (already initialized). The LMS session is still live and usable, so treat
+		                    // it as initialized; otherwise every setValue on those pages (e.g. quiz score/status)
+		                    // would silently no-op.
+		                    _initialized = true;
+		                }
 		                if (_initialized) {
 		                    _startMs = Date.now();
 		                    if (!_scorm2004) {

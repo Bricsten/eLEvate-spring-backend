@@ -216,7 +216,7 @@ public class SecurityConfig {
 							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/scorm-content/*")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN")
 															.requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/*/versions/*/restore").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
-															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/download").hasRole("ADMIN")
+															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/download").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER", "STUDENT")
 															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/preview").permitAll()
 															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/document").permitAll()
 															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/launch").permitAll()
