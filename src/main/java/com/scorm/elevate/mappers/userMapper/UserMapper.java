@@ -27,6 +27,12 @@ public interface UserMapper {
 			@Mapping(target = "lockedUntil", ignore = true)
 			@Mapping(target = "createdAt", ignore = true)
 			@Mapping(target = "updatedAt", ignore = true)
+			@Mapping(target = "invitationToken", ignore = true)
+			@Mapping(target = "invitationExpirationDate", ignore = true)
+			@Mapping(target = "accessToken", ignore = true)
+			@Mapping(target = "refreshToken", ignore = true)
+			@Mapping(target = "accessTokenExpirationDate", ignore = true)
+			@Mapping(target = "refreshTokenExpirationDate", ignore = true)
 			User toEntity( RegistrationRequestDto request);
 			
 			RegistrationResponseDto toRegistrationResponseDto( User user);
@@ -40,5 +46,9 @@ public interface UserMapper {
 			@Mapping(target = "password", ignore = true)
 			@Mapping(target = "createdAt", ignore = true)
 			@Mapping(target = "updatedAt", ignore = true)
+			@Mapping(target = "accessToken", ignore = true)
+			@Mapping(target = "refreshToken", ignore = true)
+			@Mapping(target = "accessTokenExpirationDate", ignore = true)
+			@Mapping(target = "refreshTokenExpirationDate", ignore = true)
 			void updateEntityFromDto(RegistrationRequestDto request, @MappingTarget User user);
 }

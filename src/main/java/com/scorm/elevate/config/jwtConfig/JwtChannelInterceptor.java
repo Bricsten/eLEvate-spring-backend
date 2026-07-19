@@ -1,5 +1,4 @@
 package com.scorm.elevate.config.jwtConfig;
-
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
@@ -16,10 +15,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
-
 import java.util.Collections;
 import java.util.Map;
-
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -36,13 +33,11 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
 				return message;
 			}
 			
-			// 1. Try cookie placed by the handshake handler
 			Map <String, Object> sessionAttributes = accessor.getSessionAttributes();
 			String token = sessionAttributes != null
 					               ? (String) sessionAttributes.get("accessToken")
 					               : null;
 			
-			// 2. Fallback: STOMP Authorization header (useful for native WS clients / Postman)
 			if (!StringUtils.hasText(token)) {
 				String authHeader = accessor.getFirstNativeHeader("Authorization");
 				if (StringUtils.hasText(authHeader) && authHeader.startsWith("Bearer ")) {

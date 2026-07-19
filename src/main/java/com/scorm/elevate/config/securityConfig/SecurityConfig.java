@@ -44,6 +44,7 @@ public class SecurityConfig {
 					base + "/register" ,
 					base + "/login" ,
 					base + "/logout" ,
+					base + "/refresh-token" ,
 					base + "/google-login" ,
 					base + "/magic-link/send" ,
 					base + "/magic-link/verify" ,

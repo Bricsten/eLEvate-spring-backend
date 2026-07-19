@@ -138,8 +138,32 @@ public class AuthController {
 					)
 			);
 		}
-		
-		
+
+		@Operation(
+				summary = "Refresh access token",
+				description = "Issues a new access token and refresh token using a valid, unexpired refresh token. " +
+						"The previous refresh token is immediately invalidated and cannot be reused."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "Token refreshed successfully"),
+				@ApiResponse(responseCode = "400", description = "Invalid, expired, or revoked refresh token"),
+		})
+		@PostMapping("/refresh-token")
+		@ResponseStatus(HttpStatus.OK)
+		public ResponseEntity<CustomSuccessResponseMessage<RefreshTokenResponseDto>> refreshToken(
+				@Valid @RequestBody RefreshTokenRequestDto request,
+				HttpServletResponse response
+		) {
+			RefreshTokenResponseDto data = userService.refreshToken(request, response);
+			return ResponseEntity.ok(
+					new CustomSuccessResponseMessage<>(
+							"Access token refreshed successfully.",
+							HttpStatus.OK.value(),
+							data
+					)
+			);
+		}
+
 		@Operation(
 				summary = "Logout",
 				description = "Logs the user out by clearing token cookies and blacklisting the access token"
