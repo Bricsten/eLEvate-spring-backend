@@ -236,11 +236,48 @@ public class ScormPortableRuntime {
 		                }
 		            }
 
+		            // Cross-page progress store. SCORM suspend_data is unreliable when a
+		            // package spans several separately-loaded pages (index, lessons, quizzes):
+		            // commits race with navigation and reads come back empty. localStorage is
+		            // shared across every page of the same package and survives navigation, so
+		            // it is the source of truth for the completion gate.
+		            function _progressKey() {
+		                try {
+		                    var p = (window.location && window.location.pathname) || "";
+		                    var marker = "/content/";
+		                    var idx = p.indexOf(marker);
+		                    var base = idx >= 0 ? p.substring(0, idx) : p.replace(/[^/]*$/, "");
+		                    return "elevate_progress:" + base;
+		                } catch (err) {
+		                    return "elevate_progress:default";
+		                }
+		            }
+		
+		            function readLocalProgress() {
+		                try {
+		                    var raw = window.localStorage.getItem(_progressKey());
+		                    return raw ? JSON.parse(raw) : null;
+		                } catch (err) {
+		                    return null;
+		                }
+		            }
+		
+		            function writeLocalProgress(data) {
+		                try {
+		                    window.localStorage.setItem(_progressKey(), JSON.stringify(data || {}));
+		                    return true;
+		                } catch (err) {
+		                    return false;
+		                }
+		            }
+		
 		            return {
 		                initialize: initialize,
 		                getValue: getValue,
 		                setValue: setValue,
 		                commit: commit,
+		                readLocalProgress: readLocalProgress,
+		                writeLocalProgress: writeLocalProgress,
 		                terminate: terminate,
 		                finish: terminate,
 		                getLastError: getLastError,

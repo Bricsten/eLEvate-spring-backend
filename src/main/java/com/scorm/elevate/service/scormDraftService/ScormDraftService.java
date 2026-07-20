@@ -688,6 +688,13 @@ public class ScormDraftService {
 				              progress = Object.assign(progress, JSON.parse(raw));
 				            }
 				          } catch (err) {}
+				          var local = SCORM_API.readLocalProgress();
+				          if (local) {
+				            progress.lessons = Object.assign({}, progress.lessons, local.lessons || {});
+				            progress.quizzes = Object.assign({}, progress.quizzes, local.quizzes || {});
+				            if (local.score != null) progress.score = local.score;
+				            if (local.lastLocation) progress.lastLocation = local.lastLocation;
+				          }
 				          var location = SCORM_API.getLocation();
 				          if (location) {
 				            progress.lastLocation = location;
@@ -695,6 +702,7 @@ public class ScormDraftService {
 				        }
 
 				        function saveProgress() {
+				          SCORM_API.writeLocalProgress(progress);
 				          SCORM_API.setSuspendData(progress);
 				          SCORM_API.setLocation(progress.lastLocation || "index");
 				          SCORM_API.commit();
@@ -791,6 +799,12 @@ public class ScormDraftService {
 				          window.__xapiTracker.send("initialized");
 				        }
 				        refreshCompleteButton();
+				        // Reflect the latest quiz score on the LMS dashboard as soon as the learner
+				        // returns to the course home, without waiting for "Mark Course Complete".
+				        if (progress.score != null) {
+				          SCORM_API.setScore(progress.score, 0, 100);
+				          SCORM_API.commit();
+				        }
 				      })();
 				    </script>
 				  </body>
@@ -889,12 +903,20 @@ public class ScormDraftService {
 				        SCORM_API.initialize();
 				        var key = "lesson-%d";
 				        var progress = { lessons: {}, quizzes: {} };
+				        var local = SCORM_API.readLocalProgress();
+				        if (local) progress = Object.assign(progress, local);
 				        try {
 				          var raw = SCORM_API.getSuspendData();
-				          if (raw) progress = Object.assign(progress, JSON.parse(raw));
+				          if (raw) {
+				            var remote = JSON.parse(raw);
+				            progress.lessons = Object.assign({}, remote.lessons || {}, progress.lessons || {});
+				            progress.quizzes = Object.assign({}, remote.quizzes || {}, progress.quizzes || {});
+				          }
 				        } catch (err) {}
+				        if (!progress.lessons) progress.lessons = {};
 				        progress.lessons[key] = true;
 				        progress.lastLocation = key;
+				        SCORM_API.writeLocalProgress(progress);
 				        SCORM_API.setSuspendData(progress);
 				        SCORM_API.setLocation(key);
 				        SCORM_API.setStatus("incomplete");
@@ -1015,6 +1037,12 @@ public class ScormDraftService {
 				        function readProgress() {
 				          var progress = { lessons: {}, quizzes: {}, score: null };
 				          try { var raw = SCORM_API.getSuspendData(); if (raw) progress = Object.assign(progress, JSON.parse(raw)); } catch (err) {}
+				          var local = SCORM_API.readLocalProgress();
+				          if (local) {
+				            progress.lessons = Object.assign({}, progress.lessons, local.lessons || {});
+				            progress.quizzes = Object.assign({}, progress.quizzes, local.quizzes || {});
+				            if (local.score != null) progress.score = local.score;
+				          }
 				          if (!progress.quizzes) progress.quizzes = {};
 				          return progress;
 				        }
@@ -1063,10 +1091,12 @@ public class ScormDraftService {
 				          progress.score = percent;
 				          progress.lastLocation = quizKey;
 
+				          SCORM_API.writeLocalProgress(progress);
 				          SCORM_API.setSuspendData(progress);
 				          SCORM_API.setScore(percent, 0, 100);
-				          // A failed attempt keeps the course incomplete (learner may retake); only a pass reports success.
-				          SCORM_API.setStatus(passed ? "passed" : "incomplete");
+				          // Report the score now so it shows on the LMS, but leave completion to the
+				          // course-home "Mark Complete" gate (which also requires all lessons opened).
+				          SCORM_API.setStatus("incomplete");
 				          SCORM_API.commit();
 
 				          if (passed) {
