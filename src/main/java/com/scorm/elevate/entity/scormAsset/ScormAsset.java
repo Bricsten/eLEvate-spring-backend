@@ -25,7 +25,7 @@ public class ScormAsset {
 	@JoinColumn(name = "scorm_package_draft_id", nullable = false, foreignKey = @ForeignKey(name = "fk_scorm_asset_draft"))
 	private ScormPackageDraft draft;
 
-	@Column(name = "asset_name", nullable = false)
+	@Column(name = "asset_name", nullable = false, columnDefinition = "TEXT")
 	private String assetName;
 
 	@Column(name = "mime_type")

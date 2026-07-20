@@ -704,19 +704,44 @@ public class ScormDraftService {
 				          document.getElementById("statusText").textContent = message;
 				        }
 
-				        function maybeCompleteFromProgress() {
-				          var lessonsDone = Object.keys(progress.lessons || {}).length;
-				          var quizzesDone = Object.keys(progress.quizzes || {}).length;
-				          if (lessonCount > 0 && lessonsDone >= lessonCount && (quizCount === 0 || quizzesDone >= quizCount)) {
-				            var score = progress.score != null ? progress.score : 100;
-				            SCORM_API.setScore(score, 0, 100);
-				            if (score >= passingScore) {
-				              SCORM_API.setStatus("passed");
-				            } else {
-				              SCORM_API.setStatus("completed");
+				        function lessonsDone() {
+				          return Object.keys(progress.lessons || {}).length;
+				        }
+
+				        function quizzesPassed() {
+				          var q = progress.quizzes || {};
+				          var n = 0;
+				          Object.keys(q).forEach(function (k) {
+				            var v = q[k];
+				            if (v === true || (v && v.passed)) n++;
+				          });
+				          return n;
+				        }
+
+				        function canComplete() {
+				          var lessonsOk = lessonCount === 0 || lessonsDone() >= lessonCount;
+				          var quizzesOk = quizCount === 0 || quizzesPassed() >= quizCount;
+				          return lessonsOk && quizzesOk;
+				        }
+
+				        function refreshCompleteButton() {
+				          var btn = document.getElementById("completeBtn");
+				          if (!btn) return;
+				          var ok = canComplete();
+				          btn.disabled = !ok;
+				          btn.style.opacity = ok ? "1" : "0.55";
+				          btn.style.cursor = ok ? "pointer" : "not-allowed";
+				          if (ok) {
+				            updateStatus("All lessons opened and the quiz passed. You can now mark the course complete.");
+				          } else {
+				            var todo = [];
+				            if (lessonCount > 0 && lessonsDone() < lessonCount) {
+				              todo.push("open all lessons (" + lessonsDone() + "/" + lessonCount + ")");
 				            }
-				            SCORM_API.commit();
-				            updateStatus("Course progress saved. Status updated for LMS.");
+				            if (quizCount > 0 && quizzesPassed() < quizCount) {
+				              todo.push("pass the quiz");
+				            }
+				            updateStatus("Before finishing you must: " + todo.join(" and ") + ".");
 				          }
 				        }
 
@@ -727,15 +752,15 @@ public class ScormDraftService {
 				            if (key.indexOf("lesson-") === 0) {
 				              progress.lessons[key] = true;
 				            }
-				            if (key.indexOf("quiz-") === 0) {
-				              progress.quizzes[key] = true;
-				            }
 				            saveProgress();
-				            maybeCompleteFromProgress();
 				          });
 				        });
 
 				        document.getElementById("completeBtn").addEventListener("click", function () {
+				          if (!canComplete()) {
+				            refreshCompleteButton();
+				            return;
+				          }
 				          var score = progress.score != null ? progress.score : 100;
 				          SCORM_API.setScore(score, 0, 100);
 				          SCORM_API.setStatus(score >= passingScore ? "passed" : "completed");
@@ -761,12 +786,11 @@ public class ScormDraftService {
 
 				        SCORM_API.initialize();
 				        loadProgress();
-				        SCORM_API.setStatus("incomplete");
 				        saveProgress();
 				        if (window.__xapiTracker) {
 				          window.__xapiTracker.send("initialized");
 				        }
-				        updateStatus("SCORM initialized. Learner: " + (SCORM_API.getStudentName() || "Guest"));
+				        refreshCompleteButton();
 				      })();
 				    </script>
 				  </body>
@@ -981,10 +1005,34 @@ public class ScormDraftService {
 				        var quizKey = "quiz-%d";
 				        SCORM_API.initialize();
 				        SCORM_API.setLocation(quizKey);
-				        SCORM_API.setStatus("incomplete");
 				        SCORM_API.commit();
 
-				        document.getElementById("quizForm").addEventListener("submit", function (event) {
+				        var quizForm = document.getElementById("quizForm");
+				        var submitBtn = quizForm.querySelector("button[type=submit]");
+				        var resultBox = document.getElementById("result");
+				        var quizStatus = document.getElementById("statusText");
+
+				        function readProgress() {
+				          var progress = { lessons: {}, quizzes: {}, score: null };
+				          try { var raw = SCORM_API.getSuspendData(); if (raw) progress = Object.assign(progress, JSON.parse(raw)); } catch (err) {}
+				          if (!progress.quizzes) progress.quizzes = {};
+				          return progress;
+				        }
+
+				        function lockPassed(score) {
+				          quizForm.querySelectorAll("input").forEach(function (i) { i.disabled = true; });
+				          if (submitBtn) { submitBtn.disabled = true; submitBtn.style.opacity = "0.5"; submitBtn.style.cursor = "not-allowed"; }
+				          resultBox.style.display = "block";
+				          resultBox.textContent = "You passed with " + score + "%%. This quiz is complete — retakes are disabled.";
+				          quizStatus.textContent = "Quiz passed.";
+				        }
+
+				        var priorQuiz = readProgress().quizzes[quizKey];
+				        if (priorQuiz && priorQuiz.passed) {
+				          lockPassed(priorQuiz.score != null ? priorQuiz.score : passingScore);
+				        }
+
+				        quizForm.addEventListener("submit", function (event) {
 				          event.preventDefault();
 				          var nodes = Array.prototype.slice.call(document.querySelectorAll(".question"));
 				          var earned = 0;
@@ -1010,24 +1058,24 @@ public class ScormDraftService {
 				          var percent = possible > 0 ? Math.round((earned / possible) * 100) : 0;
 				          var passed = percent >= passingScore;
 
-				          var progress = { lessons: {}, quizzes: {}, score: percent };
-				          try {
-				            var raw = SCORM_API.getSuspendData();
-				            if (raw) progress = Object.assign(progress, JSON.parse(raw));
-				          } catch (err) {}
-				          progress.quizzes[quizKey] = true;
+				          var progress = readProgress();
+				          progress.quizzes[quizKey] = { passed: passed, score: percent };
 				          progress.score = percent;
 				          progress.lastLocation = quizKey;
 
 				          SCORM_API.setSuspendData(progress);
 				          SCORM_API.setScore(percent, 0, 100);
-				          SCORM_API.setStatus(passed ? "passed" : "failed");
+				          // A failed attempt keeps the course incomplete (learner may retake); only a pass reports success.
+				          SCORM_API.setStatus(passed ? "passed" : "incomplete");
 				          SCORM_API.commit();
 
-				          var result = document.getElementById("result");
-				          result.style.display = "block";
-				          result.textContent = "Score: " + percent + "%% (passing score " + passingScore + "%%). Result reported to LMS.";
-				          document.getElementById("statusText").textContent = passed ? "Quiz passed." : "Quiz completed below passing score.";
+				          if (passed) {
+				            lockPassed(percent);
+				          } else {
+				            resultBox.style.display = "block";
+				            resultBox.textContent = "You scored " + percent + "%% — you need " + passingScore + "%% to pass. Review the lessons and try again.";
+				            quizStatus.textContent = "Not passed yet. You can retake the quiz.";
+				          }
 				        });
 				      })();
 				    </script>

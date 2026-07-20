@@ -28,7 +28,7 @@ public class ScormBlock {
 	@Column(name = "block_type", nullable = false)
 	private String blockType;
 
-	@Column
+	@Column(columnDefinition = "TEXT")
 	private String title;
 
 	@Column(name = "content_html", columnDefinition = "TEXT")

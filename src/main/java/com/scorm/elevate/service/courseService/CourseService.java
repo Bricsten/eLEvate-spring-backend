@@ -129,35 +129,9 @@ public class CourseService {
 			}
 			
 			if (dto.modules() != null && !dto.modules().isEmpty()) {
-				List< Module > modules = dto.modules().stream().map( moduleDto -> {
-					
-					Module module = moduleMapper.toEntity(moduleDto);
-					module.setCourse(course);
-					
-					if (moduleDto.quizzes() != null && !moduleDto.quizzes().isEmpty()) {
-						List< Quiz > quizzes = moduleDto.quizzes().stream().map( quizDto -> {
-							Quiz quiz = quizMapper.toEntity(quizDto);
-							quiz.setModule(module);
-							return quiz;
-						}).collect( Collectors.toList());
-						module.setQuizzes(quizzes);
-					}
-					
-					if (moduleDto.questions() != null && !moduleDto.questions().isEmpty()) {
-						List<Question> questions = moduleDto.questions().stream().map(questionDto -> {
-							Question question = questionMapper.toEntity(questionDto);
-							question.setModule(module);
-							return question;
-						}).collect(Collectors.toList());
-						module.setQuestions(questions);
-					}
-					
-					return module;
-				}).collect(Collectors.toList());
-				
-				course.setModules(modules);
+				course.setModules(buildModulesFor(course, dto.modules()));
 			}
-			
+
 			Course saved = courseRepository.save(course);
 			log.info("Course created — id: {}, owner: {}, modules: {}",
 					saved.getId(), owner.getEmail(), saved.getModules().size());
@@ -295,7 +269,14 @@ public class CourseService {
 			if (dto.dueDate()           != null) course.setDueDate(dto.dueDate());
 			if (dto.completionRule()    != null) course.setCompletionRule(dto.completionRule());
 			if (dto.visibility()        != null) course.setVisibility(dto.visibility());
-			
+
+			// When the editor re-sends the module list, fully replace the existing modules so
+			// updated media (multiple videos/PDFs), quizzes, and questions are persisted.
+			if (dto.modules() != null && !dto.modules().isEmpty()) {
+				course.getModules().clear();
+				course.getModules().addAll(buildModulesFor(course, dto.modules()));
+			}
+
 			boolean hasVideo = dto.uploadVideo() != null && !dto.uploadVideo().isEmpty();
 			boolean hasQuiz  = dto.uploadQuiz()  != null && !dto.uploadQuiz().isEmpty();
 			
@@ -480,6 +461,49 @@ public class CourseService {
 				throw new BadRequestException("User is not allowed to own a course");
 			}
 			return owner;
+		}
+
+		private static final com.fasterxml.jackson.databind.ObjectMapper MEDIA_MAPPER =
+				new com.fasterxml.jackson.databind.ObjectMapper();
+
+		/** Builds fully-wired Module entities (media JSON + quizzes + questions) for a course. */
+		private List<Module> buildModulesFor(Course course, List<com.scorm.elevate.dtos.module.CreateModuleRequestDto> moduleDtos) {
+			return moduleDtos.stream().map(moduleDto -> {
+				Module module = moduleMapper.toEntity(moduleDto);
+				module.setCourse(course);
+				module.setMediaItemsJson(serializeMediaItems(moduleDto.mediaItems()));
+
+				if (moduleDto.quizzes() != null && !moduleDto.quizzes().isEmpty()) {
+					List<Quiz> quizzes = moduleDto.quizzes().stream().map(quizDto -> {
+						Quiz quiz = quizMapper.toEntity(quizDto);
+						quiz.setModule(module);
+						return quiz;
+					}).collect(Collectors.toList());
+					module.setQuizzes(quizzes);
+				}
+
+				if (moduleDto.questions() != null && !moduleDto.questions().isEmpty()) {
+					List<Question> questions = moduleDto.questions().stream().map(questionDto -> {
+						Question question = questionMapper.toEntity(questionDto);
+						question.setModule(module);
+						return question;
+					}).collect(Collectors.toList());
+					module.setQuestions(questions);
+				}
+
+				return module;
+			}).collect(Collectors.toList());
+		}
+
+		private String serializeMediaItems(java.util.List<com.scorm.elevate.dtos.module.ModuleMediaItemDto> items) {
+			if (items == null || items.isEmpty()) {
+				return null;
+			}
+			try {
+				return MEDIA_MAPPER.writeValueAsString(items);
+			} catch (Exception e) {
+				return null;
+			}
 		}
 
 		private CreateCourseResponseDto resolveMediaUrls(CreateCourseResponseDto dto) {

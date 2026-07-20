@@ -25,6 +25,10 @@ public record UpdateCourseRequestDto(
 		
 		CompletionRuleType completionRule,
 		ContentVisibilityType visibility,
+
+		/** When present, fully replaces the course's modules (media, quizzes, questions). */
+		java.util.List<com.scorm.elevate.dtos.module.CreateModuleRequestDto> modules,
+
 		MultipartFile uploadVideo,
 		MultipartFile uploadQuiz
 
