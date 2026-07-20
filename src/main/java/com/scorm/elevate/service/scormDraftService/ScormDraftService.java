@@ -718,6 +718,8 @@ public class ScormDraftService {
 				        }
 
 				        function saveProgress() {
+				          progress.total = lessonCount + quizCount;
+				          progress.percent = progress.total > 0 ? Math.min(100, Math.round((lessonsDone() + quizzesPassed()) / progress.total * 100)) : 0;
 				          SCORM_API.writeLocalProgress(progress);
 				          SCORM_API.setSuspendData(progress);
 				          SCORM_API.setLocation(progress.lastLocation || "index");
@@ -934,6 +936,9 @@ public class ScormDraftService {
 				        if (!progress.lessons) progress.lessons = {};
 				        progress.lessons[key] = true;
 				        progress.lastLocation = key;
+				        var _t = progress.total || 0, _pq = 0, _qs = progress.quizzes || {};
+				        Object.keys(_qs).forEach(function (k) { var v = _qs[k]; if (v === true || (v && v.passed)) _pq++; });
+				        if (_t > 0) progress.percent = Math.min(100, Math.round((Object.keys(progress.lessons || {}).length + _pq) / _t * 100));
 				        SCORM_API.writeLocalProgress(progress);
 				        SCORM_API.setSuspendData(progress);
 				        SCORM_API.setLocation(key);
@@ -1109,6 +1114,9 @@ public class ScormDraftService {
 				          progress.score = percent;
 				          progress.lastLocation = quizKey;
 
+				          var _t = progress.total || 0, _pq = 0, _qs = progress.quizzes || {};
+				          Object.keys(_qs).forEach(function (k) { var v = _qs[k]; if (v === true || (v && v.passed)) _pq++; });
+				          if (_t > 0) progress.percent = Math.min(100, Math.round((Object.keys(progress.lessons || {}).length + _pq) / _t * 100));
 				          SCORM_API.writeLocalProgress(progress);
 				          SCORM_API.setSuspendData(progress);
 				          SCORM_API.setScore(percent, 0, 100);
