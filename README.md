@@ -77,11 +77,11 @@ Elevate LMS is designed with a **SCORM-first** approach, enabling organizations 
 | 🐳 Containerization | Docker + Docker Compose     | Latest |
 | 🔐 Auth | JWT + Firebase Auth         | — |
 | 🤖 AI | Spring AI (Groq)            | — |
-| 📤 File Storage | Cloudinary                  | — |
-| 📧 Email | Resend (SMTP)               | — |
+| 📤 File Storage | MinIO                       | — |
+| 📧 Email | Resend API (SMTP)           | — |
 | 🔄 DB Migrations | Flyway                      | — |
 | 🏗️ ORM | Hibernate / Spring Data JPA | 6.x |
-| 🔌 Payment | Stripe                      | — |
+| 🔌 Payment | Stripe    API               | — |
 | 📦 Build | Maven                       | 3.9.x |
 
 ---
