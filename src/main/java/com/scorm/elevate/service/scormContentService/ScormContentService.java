@@ -518,7 +518,7 @@ public class ScormContentService {
 						requestDto.descriptions().get(i),
 						requestDto.packageVersions().get(i),
 						ScormVersionType.valueOf(requestDto.scormVersions().get(i)),
-						CategoryType.valueOf(requestDto.categories().get(i)),
+						requestDto.categories().get(i),
 						DifficultyType.valueOf(requestDto.difficulties().get(i)),
 						requestDto.estimatedDurations().get(i),
 						requestDto.tags().get(i),
@@ -604,7 +604,7 @@ public class ScormContentService {
 		entity.setDescription(resolveText(null, manifest.description(), null, "SCORM package uploaded from ZIP"));
 		entity.setPackageVersion(1);
 		entity.setScormVersion(manifest.scormVersion());
-		entity.setCategory(CategoryType.OTHERS);
+		entity.setCategory("Other");
 		entity.setDifficulty(DifficultyType.BEGINNER);
 		entity.setEstimatedDuration(30L);
 		entity.setTags(resolveText(null, manifest.launchFile(), null, "scorm,uploaded"));
@@ -1042,7 +1042,7 @@ public class ScormContentService {
 			entity.setDescription(resolveText(requestDto.description(), manifest.description(), null, "Imported SCORM package"));
 			entity.setPackageVersion(requestDto.packageVersion() != null ? requestDto.packageVersion() : 1);
 			entity.setScormVersion(requestDto.scormVersion() != null ? requestDto.scormVersion() : manifest.scormVersion());
-			entity.setCategory(requestDto.category() != null ? requestDto.category() : CategoryType.OTHERS);
+			entity.setCategory(requestDto.category() != null ? requestDto.category() : "Other");
 			entity.setDifficulty(requestDto.difficulty() != null ? requestDto.difficulty() : DifficultyType.BEGINNER);
 			entity.setEstimatedDuration(requestDto.estimatedDuration() != null ? requestDto.estimatedDuration() : 30L);
 			entity.setTags(resolveText(requestDto.tags(), manifest.launchFile(), null, "scorm,imported"));

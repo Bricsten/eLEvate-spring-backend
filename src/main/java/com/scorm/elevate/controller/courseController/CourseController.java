@@ -296,7 +296,7 @@ public class CourseController {
 				@RequestParam(required = false) String keyword,
 				
 				@Parameter(description = "Filter by category")
-				@RequestParam(required = false) CategoryType category,
+				@RequestParam(required = false) String category,
 				
 				@Parameter(description = "Filter by language")
 				@RequestParam(required = false) LanguageType language,

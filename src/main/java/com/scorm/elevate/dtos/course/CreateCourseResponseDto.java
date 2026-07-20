@@ -15,7 +15,7 @@ public record CreateCourseResponseDto(
 		UUID id,
 		String title,
 		String description,
-		CategoryType category,
+		String category,
 		String difficulty,
 		LanguageType language,
 		Long estimatedDuration,

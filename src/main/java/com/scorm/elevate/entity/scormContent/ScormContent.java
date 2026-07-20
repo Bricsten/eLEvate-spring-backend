@@ -30,9 +30,8 @@ public class ScormContent {
 	@Column(name = "scorm_version", nullable = true)
 	private ScormVersionType scormVersion;
    
-   @Enumerated(EnumType.STRING)
-   @Column(name = "category")
-   private CategoryType category;
+      @Column(name = "category")
+   private String category;
    
    @Enumerated(EnumType.STRING)
    private DifficultyType difficulty;

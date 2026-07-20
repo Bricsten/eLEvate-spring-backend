@@ -13,7 +13,7 @@ import java.util.List;
 public class CourseSpecification {
 
 public static Specification < Course > withFilters(
-		String keyword, CategoryType category, LanguageType language, ContentVisibilityType visibility
+		String keyword, String category, LanguageType language, ContentVisibilityType visibility
 ) {
 	return (root, query, cb) -> {
 		List < Predicate > predicates = new ArrayList <> ();

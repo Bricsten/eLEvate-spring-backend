@@ -22,44 +22,29 @@ import java.util.Locale;
 @RequiredArgsConstructor
 public class LookupService {
 
+	// Default categories seeded on reset. Admins manage this list in Settings and
+	// pick from it when creating a course or SCORM package (stored as a free string).
 	private static final List<String> DEFAULT_DEPARTMENTS = List.of(
-			"Sales",
-			"Engineering",
-			"Marketing",
-			"Operations",
-			"Customer Support",
-			"HR",
-			"Finance",
-			"Legal"
+			"Leadership Development",
+			"Compliance Training",
+			"Safety Training",
+			"Soft Skills",
+			"Sales Training",
+			"Customer Service",
+			"Technical Skills",
+			"Product Knowledge",
+			"Onboarding",
+			"Other"
 	);
 
 	private final DepartmentRepository departmentRepository;
 
+	/** Course/SCORM categories are the admin-managed list; the value stored is the category name. */
 	public List<CategoryOptionDto> listCategories() {
-		List<CategoryOptionDto> options = new ArrayList<>();
-
-		for (CategoryType categoryType : CategoryType.values()) {
-			switch (categoryType) {
-				case LEADERSHIP -> options.add(new CategoryOptionDto(categoryType.name(), "Leadership Development"));
-				case COMPLIANCE -> {
-					options.add(new CategoryOptionDto(categoryType.name(), "Compliance Training"));
-					options.add(new CategoryOptionDto(categoryType.name(), "Safety Training"));
-				}
-				case PROFESSIONAL -> {
-					options.add(new CategoryOptionDto(categoryType.name(), "Soft Skills"));
-					options.add(new CategoryOptionDto(categoryType.name(), "Sales Training"));
-					options.add(new CategoryOptionDto(categoryType.name(), "Customer Service"));
-				}
-				case TECHNICAL -> {
-					options.add(new CategoryOptionDto(categoryType.name(), "Technical Skills"));
-					options.add(new CategoryOptionDto(categoryType.name(), "Product Knowledge"));
-				}
-				case ONBOARDING -> options.add(new CategoryOptionDto(categoryType.name(), "Onboarding"));
-				case OTHERS -> options.add(new CategoryOptionDto(categoryType.name(), "Other"));
-			}
-		}
-
-		return options;
+		return departmentRepository.findAllByOrderByNameAsc()
+				.stream()
+				.map(department -> new CategoryOptionDto(department.getName(), department.getName()))
+				.toList();
 	}
 
 	public List<DepartmentResponseDto> listDepartments() {

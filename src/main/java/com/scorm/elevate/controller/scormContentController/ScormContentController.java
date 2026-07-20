@@ -269,7 +269,7 @@ public class ScormContentController {
 				@RequestParam(required = false) String keyword,
 				
 				@Parameter(description = "Filter by category")
-				@RequestParam(required = false) CategoryType category,
+				@RequestParam(required = false) String category,
 				
 				@Parameter(description = "Filter by difficulty level")
 				@RequestParam(required = false) DifficultyType difficulty,

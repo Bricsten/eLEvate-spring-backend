@@ -292,7 +292,7 @@ public class ScormAssignmentService {
 				scormContent.getDescription(),
 				scormContent.getPackageVersion(),
 				scormContent.getScormVersion(),
-				scormContent.getCategory() != null ? scormContent.getCategory().name() : null,
+				scormContent.getCategory(),
 				scormContent.getThumbnail(),
 				scormContent.getEstimatedDuration(),
 				learner.getId(),

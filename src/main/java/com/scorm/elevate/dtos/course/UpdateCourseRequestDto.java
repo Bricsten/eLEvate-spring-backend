@@ -12,7 +12,7 @@ public record UpdateCourseRequestDto(
 		
 		String title,
 		String description,
-		CategoryType category,
+		String category,
 		String difficulty,
 		LanguageType language,
 		Long estimatedDuration,

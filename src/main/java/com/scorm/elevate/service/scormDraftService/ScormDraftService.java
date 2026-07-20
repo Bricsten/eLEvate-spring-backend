@@ -255,7 +255,7 @@ public class ScormDraftService {
 			String description,
 			Integer packageVersion,
 			com.scorm.elevate.enums.ScormVersionType scormVersion,
-			com.scorm.elevate.enums.CategoryType category,
+			String category,
 			com.scorm.elevate.enums.DifficultyType difficulty,
 			Long estimatedDuration,
 			String tags,
