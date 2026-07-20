@@ -8,8 +8,6 @@ spring:
   threads:
     virtual:
       enabled: true
-  mvc:
-    throw-exception-if-no-handler-found: true
   web:
     resources:
       add-mappings: false
@@ -227,16 +225,10 @@ seed:
     email: ${SEED_GUEST_EMAIL}
     password: ${SEED_GUEST_PASSWORD}
 
-cloudinary:
-  cloud-name: ${CLOUDINARY_CLOUD_NAME}
-  api-key: ${CLOUDINARY_API_KEY}
-  api-secret: ${CLOUDINARY_API_SECRET}
-
 logging:
   level:
     org.hibernate.SQL: DEBUG
     org.hibernate.orm.jdbc.bind: TRACE
-
 
 openai:
   api-key: ${GROQ_API_KEY}

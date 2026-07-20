@@ -145,7 +145,7 @@ services:
       - elevate-network
     restart: unless-stopped
 
-# ─── Volumes ────────────────────────────────────────────────────────
+  # ─── Volumes ────────────────────────────────────────────────────────
 volumes:
   postgres_data:
     driver: local

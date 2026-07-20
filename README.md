@@ -68,21 +68,21 @@ Elevate LMS is designed with a **SCORM-first** approach, enabling organizations 
 
 ## ⚙️ Tech Stack
 
-| Layer | Technology | Version |
-|-------|-----------|---------|
-| 🖥️ Runtime | Java | 21 (LTS) |
-| 🌱 Framework | Spring Boot | 3.5.x |
-| 🗄️ Database | PostgreSQL | 15 (Alpine) |
-| ⚡ Cache | Redis | 7 (Alpine) |
-| 🐳 Containerization | Docker + Docker Compose | Latest |
-| 🔐 Auth | JWT + Firebase Auth | — |
-| 🤖 AI | Spring AI (Groq) | — |
-| 📤 File Storage | Cloudinary | — |
-| 📧 Email | Mailtrap (SMTP) | — |
-| 🔄 DB Migrations | Flyway | — |
+| Layer | Technology                  | Version |
+|-------|-----------------------------|---------|
+| 🖥️ Runtime | Java                        | 21 (LTS) |
+| 🌱 Framework | Spring Boot                 | 3.5.x |
+| 🗄️ Database | PostgreSQL                  | 15 (Alpine) |
+| ⚡ Cache | Redis                       | 7 (Alpine) |
+| 🐳 Containerization | Docker + Docker Compose     | Latest |
+| 🔐 Auth | JWT + Firebase Auth         | — |
+| 🤖 AI | Spring AI (Groq)            | — |
+| 📤 File Storage | Cloudinary                  | — |
+| 📧 Email | Resend (SMTP)               | — |
+| 🔄 DB Migrations | Flyway                      | — |
 | 🏗️ ORM | Hibernate / Spring Data JPA | 6.x |
-| 🔌 Payment | Stripe | — |
-| 📦 Build | Maven | 3.9.x |
+| 🔌 Payment | Stripe                      | — |
+| 📦 Build | Maven                       | 3.9.x |
 
 ---
 

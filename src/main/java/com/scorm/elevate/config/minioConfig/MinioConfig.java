@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDateTime;
@@ -346,6 +347,96 @@ public class MinioConfig {
 		validateMimeType(file, ALLOWED_ARCHIVE_TYPES,
 				"Only ZIP archives are allowed for SCORM package import"
 		);
+	}
+
+	public String uploadImageFromPath(File file, String contentType, String subFolder, String publicIdPrefix) {
+		validateFileSize(file.length(), MAX_IMAGE_SIZE, "Image");
+		validateFileMimeType(contentType, ALLOWED_IMAGE_TYPES,
+				"Image must be JPEG, JPG, PNG, WEBP, GIF or PDF (received: " + contentType + ")");
+		return uploadPublicFromFile(file, contentType, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
+	}
+
+	public String uploadDocumentFromPath(File file, String contentType, String subFolder, String publicIdPrefix) {
+		validateFileSize(file.length(), MAX_DOCUMENT_SIZE, "Document");
+		validateFileMimeType(contentType, ALLOWED_DOCUMENT_TYPES,
+				"Only PDF, Word (.doc/.docx) and Excel (.xls/.xlsx) files are allowed");
+		return uploadPrivateFromFile(file, contentType, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
+	}
+
+	public String uploadVideoFromPath(File file, String contentType, String subFolder, String publicIdPrefix) {
+		validateFileSize(file.length(), MAX_VIDEO_SIZE, "Video");
+		validateFileMimeType(contentType, ALLOWED_VIDEO_TYPES, "Only MP4, MPEG, MOV and WEBM videos are allowed");
+		return uploadPrivateFromFile(file, contentType, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
+	}
+
+	public String uploadArchiveFromPath(File file, String contentType, String subFolder, String publicIdPrefix) {
+		validateFileSize(file.length(), MAX_ARCHIVE_SIZE, "Archive");
+		validateFileMimeType(contentType, ALLOWED_ARCHIVE_TYPES, "Only ZIP archives are allowed for SCORM package import");
+		return uploadPrivateFromFile(file, contentType, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
+	}
+
+	private String uploadPublicFromFile(File file, String contentType, String folder, String publicId) {
+		String objectKey = putObjectFromFile(file, contentType, folder, publicId, null);
+		String url = buildPublicUrl(objectKey);
+		log.info("Uploaded PUBLIC (staged) to MinIO: bucket={} object={}", bucketName, objectKey);
+		return url;
+	}
+
+	private String uploadPrivateFromFile(File file, String contentType, String folder, String publicId) {
+		Map<String, String> metadata = new HashMap<>();
+		metadata.put(ACCESS_EXPIRY_METADATA_KEY,
+				LocalDateTime.now().plusDays(DOCUMENT_ACCESS_WINDOW_DAYS).toString());
+
+		String objectKey = putObjectFromFile(file, contentType, folder, publicId, metadata);
+		log.info("Uploaded PRIVATE (staged) to MinIO: bucket={} object={} accessExpiresAt={}",
+				bucketName, objectKey, metadata.get(ACCESS_EXPIRY_METADATA_KEY));
+		return objectKey;
+	}
+
+	private String putObjectFromFile(File file, String contentType, String folder, String publicId, Map<String, String> userMetadata) {
+		String extension = extractExtensionFromFileName(file.getName());
+		String objectKey = folder + "/" + publicId + (extension.isBlank() ? "" : "." + extension);
+
+		try (InputStream inputStream = new java.io.FileInputStream(file)) {
+			PutObjectArgs.Builder argsBuilder = PutObjectArgs.builder()
+					.bucket(bucketName)
+					.object(objectKey)
+					.stream(inputStream, file.length(), -1L)
+					.contentType(contentType);
+
+			if (userMetadata != null && !userMetadata.isEmpty()) {
+				argsBuilder.userMetadata(userMetadata);
+			}
+
+			minioClient.putObject(argsBuilder.build());
+		} catch (IOException e) {
+			log.error("MinIO staged upload failed: {}", e.getMessage());
+			throw new BadRequestException("File upload failed: " + e.getMessage());
+		} catch (Exception e) {
+			log.error("MinIO staged upload failed: {}", e.getMessage());
+			throw new BadRequestException("File upload failed: " + e.getMessage());
+		}
+		return objectKey;
+	}
+
+	private void validateFileSize(long size, long maxSize, String fileType) {
+		if (size > maxSize) {
+			long mb = maxSize / (1024 * 1024);
+			throw new BadRequestException(fileType + " size must not exceed " + mb + "MB");
+		}
+	}
+
+	private void validateFileMimeType(String contentType, List<String> allowed, String message) {
+		if (!allowed.contains(contentType)) {
+			throw new BadRequestException(message);
+		}
+	}
+
+	private String extractExtensionFromFileName(String fileName) {
+		if (fileName != null && fileName.contains(".")) {
+			return fileName.substring(fileName.lastIndexOf('.') + 1);
+		}
+		return "";
 	}
 
 	private void validateNotEmpty(MultipartFile file) {

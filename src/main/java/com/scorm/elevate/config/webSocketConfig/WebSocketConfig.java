@@ -51,7 +51,6 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 						WebSocketHandler wsHandler,
 						Map <String, Object> attributes
 				) {
-					// Cookie is automatically sent by browser on WS upgrade
 					if (request instanceof ServletServerHttpRequest servletRequest) {
 						Cookie[] cookies = servletRequest.getServletRequest().getCookies();
 						if (cookies != null) {

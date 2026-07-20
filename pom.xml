@@ -25,9 +25,7 @@
         <dom4j.version>2.1.4</dom4j.version>
         <minio.version>9.0.3</minio.version>
         <resend.version>4.13.0</resend.version>
-        <logstash.version>9.0</logstash.version>
     </properties>
-
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
