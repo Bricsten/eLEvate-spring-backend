@@ -103,8 +103,44 @@ public class ScormPortableRuntime {
 		                return pad(hours) + ":" + pad(minutes) + ":" + pad(seconds) + ".00";
 		            }
 
+		            // Session time must accumulate across the package's pages (each page reload
+		            // resets _startMs), so bank each page's elapsed time in localStorage and report
+		            // the running total. The LMS rolls session_time into total_time at LMSFinish.
+		            function _timeKey() {
+		                try {
+		                    var p = (window.location && window.location.pathname) || "";
+		                    var marker = "/content/";
+		                    var idx = p.indexOf(marker);
+		                    var base = idx >= 0 ? p.substring(0, idx) : p.replace(/[^/]*$/, "");
+		                    return "elevate_time:" + base;
+		                } catch (err) {
+		                    return "elevate_time:default";
+		                }
+		            }
+
+		            function _getStoredMs() {
+		                try {
+		                    var raw = window.localStorage.getItem(_timeKey());
+		                    var n = raw ? parseInt(raw, 10) : 0;
+		                    return isNaN(n) ? 0 : n;
+		                } catch (err) {
+		                    return 0;
+		                }
+		            }
+
+		            function _addStoredMs(ms) {
+		                try {
+		                    window.localStorage.setItem(_timeKey(), String(_getStoredMs() + Math.max(0, ms)));
+		                } catch (err) {}
+		            }
+
+		            function bankTime() {
+		                _addStoredMs(Date.now() - _startMs);
+		                _startMs = Date.now();
+		            }
+
 		            function _writeSessionTime() {
-		                var elapsed = Date.now() - _startMs;
+		                var elapsed = _getStoredMs() + (Date.now() - _startMs);
 		                return setValue("%s", _formatSessionTime(elapsed));
 		            }
 
@@ -200,7 +236,10 @@ public class ScormPortableRuntime {
 		                    return true;
 		                }
 		                _writeSessionTime();
-		                setValue("%s", exitType || "suspend");
+		                // Only default to "suspend" when no exit type is given. An explicit ""
+		                // means a normal/complete exit (terminate("") on Mark Course Complete),
+		                // so the LMS finalizes the attempt instead of keeping it resumable.
+		                setValue("%s", exitType == null ? "suspend" : exitType);
 		                commit();
 		                if (_standalone) {
 		                    _terminated = true;
@@ -276,6 +315,7 @@ public class ScormPortableRuntime {
 		                getValue: getValue,
 		                setValue: setValue,
 		                commit: commit,
+		                bankTime: bankTime,
 		                readLocalProgress: readLocalProgress,
 		                writeLocalProgress: writeLocalProgress,
 		                terminate: terminate,
@@ -349,6 +389,7 @@ public class ScormPortableRuntime {
 	                    // Preserve the session during ordinary in-package navigation.
 	                    // Explicit exit actions still call terminate() so the LMS gets a clean finish.
 	                    SCORM_API.commit();
+	                    SCORM_API.bankTime();
 	                }
 	            });
 	        }

@@ -534,7 +534,7 @@ public class ScormDraftService {
 			                """.formatted(escapeXml(file)));
 		}
 
-		return """
+		String manifest = """
 				<?xml version="1.0" encoding="UTF-8"?>
 				<manifest identifier="%s"
 				          version="%s"
@@ -598,6 +598,22 @@ public class ScormDraftService {
 				masteryScore,
 				resourceFiles
 		);
+
+		// The base template above is SCORM 1.2. For 2004, swap the content-packaging and
+		// ADL namespaces + schema version so SCORM Cloud (and other LMSs) detect it as 2004.
+		boolean is2004 = draft.scormVersion() == ScormVersionType.SCORM_2004
+				|| draft.scormVersion() == ScormVersionType.SCORM_13;
+		if (is2004) {
+			manifest = manifest
+					.replace("http://www.imsproject.org/xsd/imscp_rootv1p1p2", "http://www.imsglobal.org/xsd/imscp_v1p1")
+					.replace("http://www.adlnet.org/xsd/adlcp_rootv1p2", "http://www.adlnet.org/xsd/adlcp_v1p3")
+					.replace("imscp_rootv1p1p2.xsd", "imscp_v1p1.xsd")
+					.replace("adlcp_rootv1p2.xsd", "adlcp_v1p3.xsd")
+					.replace("<schemaversion>1.2</schemaversion>", "<schemaversion>2004 4th Edition</schemaversion>")
+					.replace("adlcp:scormtype=", "adlcp:scormType=")
+					.replaceAll("\\s*<adlcp:masteryscore>\\d+</adlcp:masteryscore>", "");
+		}
+		return manifest;
 	}
 
 	private String buildIndexHtml(ScormDraftResponseDto draft) {
@@ -773,6 +789,8 @@ public class ScormDraftService {
 				          SCORM_API.setScore(score, 0, 100);
 				          SCORM_API.setStatus(score >= passingScore ? "passed" : "completed");
 				          saveProgress();
+				          // Finalize the attempt (LMSFinish) so the LMS records completion, score, and total time.
+				          SCORM_API.terminate("");
 				          if (window.__xapiTracker) {
 				            window.__xapiTracker.sendCompletion({
 				              completion: true,
