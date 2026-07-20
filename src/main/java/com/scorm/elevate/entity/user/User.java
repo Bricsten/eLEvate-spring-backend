@@ -77,6 +77,18 @@ public class User  {
 		@JsonIgnore
 		private Instant invitationExpirationDate;
 
+		@JsonIgnore
+		private String accessToken;
+
+		@JsonIgnore
+		private String refreshToken;
+
+		@JsonIgnore
+		private Instant accessTokenExpirationDate;
+
+		@JsonIgnore
+		private Instant refreshTokenExpirationDate;
+
 		@ManyToOne(fetch = FetchType.LAZY)
 		@JoinColumn(name = "student_id", foreignKey = @ForeignKey(name = "fk_reviews_student"))
 		private User student;

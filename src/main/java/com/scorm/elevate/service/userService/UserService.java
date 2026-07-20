@@ -12,6 +12,8 @@ import com.scorm.elevate.mappers.userMapper.UserMapper;
 import com.scorm.elevate.repository.userRepository.UserRepository;
 import com.scorm.elevate.service.tokenBlacklistService.TokenBlacklistService;
 import com.scorm.elevate.utils.invitationService.InvitationService;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -76,20 +78,25 @@ public UserService(
 		
 		@Value("${app.invitation.expiry-minutes:15}")
 		private int invitationExpiryMinutes;
-		
-	
+
 		@Transactional
 		public RegistrationResponseDto register(RegistrationRequestDto request) {
 			if (userRepository.existsByEmail(request.email())) {
 				throw new BadRequestException("Email already in use");
 			}
-			
+
 			User user = userMapper.toEntity(request);
 			user.setRole(UserRole.STUDENT);
 			user.setAccountActive(false);
 			user.setAccountVerified(false);
+
+			String refreshToken = jwtConfig.generateRefreshToken(user.getEmail());
+			user.setRefreshToken(refreshToken);
+			user.setRefreshTokenExpirationDate(
+					Instant.now().plusSeconds(jwtConfig.getRefreshTokenExpirationSeconds()));
+
 			userRepository.save(user);
-			
+
 			String setupToken = jwtConfig.generateAccountSetupToken(user.getEmail());
 			String email      = user.getEmail();
 			String firstName  = user.getFirstName();
@@ -181,19 +188,26 @@ public UserService(
 			if (!dto.password().equals(dto.confirmPassword())) {
 				throw new BadRequestException("Passwords do not match");
 			}
-			
+
 			user.setPassword(passwordEncoder.encode(dto.password()));
 			user.setAccountActive(true);
 			user.setAccountVerified(true);
 			user.setFailedLoginAttempts(0);
+
+			String accessToken  = jwtConfig.generateAccessToken(user.getEmail(), user.getRole().name());
+			String refreshToken = jwtConfig.generateRefreshToken(user.getEmail());
+
+			user.setAccessToken(accessToken);
+			user.setRefreshToken(refreshToken);
+			user.setAccessTokenExpirationDate(Instant.now().plusSeconds(jwtConfig.getAccessTokenExpirationSeconds()));
+			user.setRefreshTokenExpirationDate(Instant.now().plusSeconds(jwtConfig.getRefreshTokenExpirationSeconds()));
+
 			userRepository.save(user);
 
 			tokenBlacklistService.invalidateToken(token, jwtConfig.getPasswordResetExpirationMs() / 1000);
 
-			String accessToken  = jwtConfig.generateAccessToken(user.getEmail(), user.getRole().name());
-			String refreshToken = jwtConfig.generateRefreshToken(user.getEmail());
 			setTokenCookies(response, accessToken, refreshToken);
-			
+
 			log.info("Password created and tokens issued for: {}", user.getEmail());
 		}
 		
@@ -215,22 +229,22 @@ public UserService(
 				throw new BadRequestException("Invalid email or password");
 			}
 			
+			String accessToken  = jwtConfig.generateAccessToken(user.getEmail(),user.getRole().name());
+			String refreshToken = jwtConfig.generateRefreshToken(user.getEmail());
+			Instant accessTokenExpiresAt = Instant.now().plusSeconds(jwtConfig.getAccessTokenExpirationSeconds());
+			Instant refreshTokenExpiresAt = Instant.now().plusSeconds(jwtConfig.getRefreshTokenExpirationSeconds());
+
 			user.setFailedLoginAttempts(0);
 			user.setLockedUntil(null);
 			user.setLastLoginAt(Instant.now());
+			user.setAccessToken(accessToken);
+			user.setRefreshToken(refreshToken);
+			user.setAccessTokenExpirationDate(accessTokenExpiresAt);
+			user.setRefreshTokenExpirationDate(refreshTokenExpiresAt);
 			userRepository.save(user);
-			
-			String accessToken  = jwtConfig.generateAccessToken(
-					user.getEmail(),
-					user.getRole().name()
-			);
-			String refreshToken = jwtConfig.generateRefreshToken(user.getEmail());
-			setTokenCookies(
-					response,
-					accessToken,
-					refreshToken
-			);
-			
+
+			setTokenCookies(response, accessToken, refreshToken);
+
 			log.info("User logged in: {}", user.getEmail());
 			return new LoginResponseDto(
 					user.getId(),
@@ -240,6 +254,83 @@ public UserService(
 					user.getRole(),
 					user.isAccountVerified(),
 					user.isAccountActive()
+			);
+
+		}
+
+		@Transactional
+		public RefreshTokenResponseDto refreshToken(
+				RefreshTokenRequestDto request,
+				HttpServletResponse response
+		) {
+			String presentedRefreshToken = request.refreshToken();
+
+			if (tokenBlacklistService.isTokenInvalidated(presentedRefreshToken)) {
+				throw new BadRequestException("Refresh token has been revoked. Please log in again.");
+			}
+
+			Claims claims;
+			try {
+				claims = jwtConfig.validateToken(presentedRefreshToken);
+			} catch (JwtException e) {
+				throw new BadRequestException("Invalid or expired refresh token.");
+			}
+
+			if (!jwtConfig.isRefreshToken(presentedRefreshToken)) {
+				throw new BadRequestException("Invalid refresh token.");
+			}
+
+			String email = claims.getSubject();
+			User user = findByEmail(email);
+
+			if (user.isAccountBlocked()) {
+				throw new BadRequestException("Your account has been blocked. Contact support");
+			}
+
+			if (!presentedRefreshToken.equals(user.getRefreshToken())) {
+				log.warn(
+						"Refresh token mismatch for {}. Stored jti suffix: {}, Presented jti suffix: {}",
+						user.getEmail(),
+						user.getRefreshToken() != null && user.getRefreshToken().length() > 20
+								? user.getRefreshToken().substring(user.getRefreshToken().length() - 20) : user.getRefreshToken(),
+						presentedRefreshToken.length() > 20
+								? presentedRefreshToken.substring(presentedRefreshToken.length() - 20) : presentedRefreshToken
+				);
+				throw new BadRequestException("Refresh token has been revoked. Please log in again.");
+			}
+
+			if (user.getRefreshTokenExpirationDate() == null
+					|| user.getRefreshTokenExpirationDate().isBefore(Instant.now())) {
+				throw new BadRequestException("Refresh token has expired. Please log in again.");
+			}
+
+			String newAccessToken = jwtConfig.generateAccessToken(user.getEmail(), user.getRole().name());
+			String newRefreshToken = jwtConfig.generateRefreshToken(user.getEmail());
+
+			Instant accessTokenExpiresAt = Instant.now().plusMillis(jwtConfig.getAccessTokenExpirationSeconds() * 1000);
+			Instant refreshTokenExpiresAt = Instant.now().plusMillis(jwtConfig.getRefreshTokenExpirationSeconds() * 1000);
+
+			long remainingTtlSeconds = Math.max(
+					1,
+					Instant.now().until(jwtConfig.extractExpiration(presentedRefreshToken), java.time.temporal.ChronoUnit.SECONDS)
+			);
+			tokenBlacklistService.invalidateToken(presentedRefreshToken, remainingTtlSeconds);
+
+			user.setAccessToken(newAccessToken);
+			user.setRefreshToken(newRefreshToken);
+			user.setAccessTokenExpirationDate(accessTokenExpiresAt);
+			user.setRefreshTokenExpirationDate(refreshTokenExpiresAt);
+			userRepository.save(user);
+
+			setTokenCookies(response, newAccessToken, newRefreshToken);
+
+			log.info("Access token refreshed for: {}", user.getEmail());
+
+			return new RefreshTokenResponseDto(
+					newAccessToken,
+					newRefreshToken,
+					accessTokenExpiresAt,
+					refreshTokenExpiresAt
 			);
 		}
 

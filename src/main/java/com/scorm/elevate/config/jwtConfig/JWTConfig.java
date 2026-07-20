@@ -165,5 +165,31 @@ public class JWTConfig {
 				return false;
 			}
 		}
+
+		public String extractTokenType(String token) {
+			try {
+				Claims claims = Jwts.parser()
+						.verifyWith(getSigningKey())
+						.build()
+						.parseSignedClaims(token)
+						.getPayload();
+				return claims.get(TOKEN_TYPE_CLAIM, String.class);
+			} catch (JwtException e) {
+				throw new BadRequestException("Invalid or expired token");
+			}
+		}
+
+		public boolean isRefreshToken(String token) {
+			try {
+				return REFRESH_TOKEN.equals(extractTokenType(token));
+			} catch (BadRequestException e) {
+				return false;
+			}
+		}
+
+		public Instant extractExpiration(String token) {
+			Claims claims = validateToken(token);
+			return claims.getExpiration().toInstant();
+		}
 		
 }
