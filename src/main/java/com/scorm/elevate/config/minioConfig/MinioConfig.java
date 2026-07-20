@@ -343,7 +343,15 @@ public class MinioConfig {
 		return base.replaceAll("/$", "") + "/" + bucketName + "/" + objectKey;
 	}
 
-	private String extractObjectKey(String fileUrl) {
+	/**
+	 * Extracts the object key from a stored media value (a full — possibly expired —
+	 * presigned URL, or a plain key). Presigned URLs must never be persisted and served
+	 * directly since they expire; callers store the key and re-sign on read via this.
+	 */
+	public String extractObjectKey(String fileUrl) {
+		if (fileUrl == null || fileUrl.isBlank()) {
+			return fileUrl;
+		}
 		try {
 			String cleanUrl = fileUrl.split("\\?")[0];
 			String marker = "/" + bucketName + "/";
