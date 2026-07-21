@@ -14,8 +14,13 @@ public record XapiStatementRequestDto(
         Boolean completion,
         Double scoreScaled,
         Boolean success,
+        String objectId,
+        String objectName,
         String timestamp
 ) {
+    private static final String ACTIVITY_ID_EXT = "https://elevate.app/xapi/extensions/activity-id";
+    private static final String ACTIVITY_NAME_EXT = "https://elevate.app/xapi/extensions/activity-name";
+
     public static XapiStatementRequestDto fromJson(JsonNode node) {
         String statementId = node.has("id") ? node.get("id").asText() : null;
 
@@ -27,12 +32,25 @@ public record XapiStatementRequestDto(
         Boolean completion = extractCompletion(node);
         Double scoreScaled = extractScoreScaled(node);
         Boolean success = extractSuccess(node);
+        String objectId = extractResultExtension(node, ACTIVITY_ID_EXT);
+        String objectName = extractResultExtension(node, ACTIVITY_NAME_EXT);
         String timestamp = node.has("timestamp") ? node.get("timestamp").asText() : null;
 
         return new XapiStatementRequestDto(
                 statementId, verb, scormContentId, versionNumber, registrationId,
-                actorIdentifier, completion, scoreScaled, success, timestamp
+                actorIdentifier, completion, scoreScaled, success, objectId, objectName, timestamp
         );
+    }
+
+    /** Reads a string value from result.extensions[key] (where the SCO puts the lesson/question id + name). */
+    private static String extractResultExtension(JsonNode node, String key) {
+        if (node.has("result") && node.get("result").has("extensions")) {
+            JsonNode extensions = node.get("result").get("extensions");
+            if (extensions.has(key) && extensions.get(key).isTextual()) {
+                return extensions.get(key).asText();
+            }
+        }
+        return null;
     }
 
     private static String extractVerb(JsonNode node) {

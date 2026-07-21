@@ -179,7 +179,12 @@ public class XapiTrackerScriptBuilder {
                   if (extra.score) result.score = extra.score;
                   if (extra.duration) result.duration = extra.duration;
                   if (extra.response) result.response = extra.response;
-                  if (extra.progress != null) result.extensions = { "https://elevate.app/xapi/extensions/progress": extra.progress };
+                  if (extra.progress != null || extra.activityId) {
+                    result.extensions = result.extensions || {};
+                    if (extra.progress != null) result.extensions["https://elevate.app/xapi/extensions/progress"] = extra.progress;
+                    if (extra.activityId) result.extensions["https://elevate.app/xapi/extensions/activity-id"] = extra.activityId;
+                    if (extra.activityName) result.extensions["https://elevate.app/xapi/extensions/activity-name"] = extra.activityName;
+                  }
                 }
                 postStatement(buildStatement(verbKey, result));
               }
@@ -191,8 +196,14 @@ public class XapiTrackerScriptBuilder {
               }
 
               window.__xapiTracker = { send: send, sendCompletion: sendCompletion };
-              send("launched");
-              window.addEventListener("beforeunload", function() { send("terminated"); });
+              // Only the course home page opens/closes the session. Lesson and quiz pages
+              // just expose the tracker so they can emit progressed/answered statements,
+              // otherwise every page load would inflate the launched/terminated counts.
+              var isSubPage = /\\/(lessons|quizzes)\\//.test(window.location.pathname || "");
+              if (!isSubPage) {
+                send("launched");
+                window.addEventListener("beforeunload", function() { send("terminated"); });
+              }
             })();
             """.formatted(
                 endpoint,

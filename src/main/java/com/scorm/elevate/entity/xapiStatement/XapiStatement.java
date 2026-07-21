@@ -44,6 +44,17 @@ public class XapiStatement {
     @Column
     private Double scoreScaled;
 
+    /** Whether the answer/attempt was correct (result.success) — used for per-question analytics. */
+    @Column
+    private Boolean success;
+
+    /** The lesson/question this statement is about (from result extensions); null for course-level statements. */
+    @Column(name = "object_id", columnDefinition = "TEXT")
+    private String objectId;
+
+    @Column(name = "object_name", columnDefinition = "TEXT")
+    private String objectName;
+
     @Column
     private String hostOrigin;
 

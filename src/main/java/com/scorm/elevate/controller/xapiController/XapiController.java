@@ -3,10 +3,13 @@ package com.scorm.elevate.controller.xapiController;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.scorm.elevate.dtos.apiStatementRequest.XapiStatementQueryDto;
 import com.scorm.elevate.dtos.apiStatementRequest.XapiStatementsPagedResponseDto;
+import com.scorm.elevate.dtos.xapiAnalytics.PackageQualityDto;
+import com.scorm.elevate.service.xapiService.XapiAnalyticsService;
 import com.scorm.elevate.service.xapiService.XapiService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
@@ -19,6 +22,7 @@ import java.util.UUID;
 public class XapiController {
 
     private final XapiService xapiService;
+    private final XapiAnalyticsService xapiAnalyticsService;
 
     /**
      * Public ingest endpoint for exported SCORM packages.
@@ -58,5 +62,12 @@ public class XapiController {
                 since, until, limit, offset
         );
         return ResponseEntity.ok(xapiService.queryStatements(query));
+    }
+
+    /** Package-quality analytics: completion/pass rate, lesson drop-off, and per-question correct %. */
+    @GetMapping("/analytics/{scormContentId}/package-quality")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+    public ResponseEntity<PackageQualityDto> packageQuality(@PathVariable UUID scormContentId) {
+        return ResponseEntity.ok(xapiAnalyticsService.getPackageQuality(scormContentId));
     }
 }

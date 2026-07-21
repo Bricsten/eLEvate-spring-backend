@@ -203,14 +203,14 @@ public class ScormDraftService {
 				ScormDraftLessonRequestDto lesson = snapshot.lessons().get(i);
 				String lessonFile = "content/lessons/lesson-" + (i + 1) + ".html";
 				packageFiles.add(lessonFile);
-				addTextEntry(zos, lessonFile, buildLessonHtml(lesson, i + 1, snapshot.lessons().size(), snapshot.quizzes().size()));
+				addTextEntry(zos, lessonFile, buildLessonHtml(lesson, i + 1, snapshot.lessons().size(), snapshot.quizzes().size(), registration != null));
 			}
 
 			for (int i = 0; i < snapshot.quizzes().size(); i++) {
 				ScormDraftQuizRequestDto quiz = snapshot.quizzes().get(i);
 				String quizFile = "content/quizzes/quiz-" + (i + 1) + ".html";
 				packageFiles.add(quizFile);
-				addTextEntry(zos, quizFile, buildQuizHtml(quiz, i + 1, snapshot));
+				addTextEntry(zos, quizFile, buildQuizHtml(quiz, i + 1, snapshot, registration != null));
 			}
 
 			Map<Integer, String> localAssetPaths = new LinkedHashMap<>();
@@ -849,8 +849,11 @@ public class ScormDraftService {
 			ScormDraftLessonRequestDto lesson,
 			int index,
 			int totalLessons,
-			int totalQuizzes
+			int totalQuizzes,
+			boolean includeXapiTracker
 	) {
+		String trackerTag = includeXapiTracker ? "<script src=\"../xapi-tracker.js\"></script>" : "";
+		String lessonTitle = escapeHtml(lesson.title() != null ? lesson.title() : "Lesson " + index);
 		String summaryHtml = renderRichTextHtml(lesson.summary());
 		String bodyHtml = renderRichTextHtml(lesson.contentHtml());
 		boolean sameBody = hasEquivalentText(summaryHtml, bodyHtml);
@@ -903,6 +906,7 @@ public class ScormDraftService {
 				    <title>%s</title>
 				    <link rel="stylesheet" href="../styles.css" />
 				    <script src="../scorm_api.js"></script>
+				    %s
 				  </head>
 				  <body>
 				    <div class="shell">
@@ -944,6 +948,7 @@ public class ScormDraftService {
 				        SCORM_API.setLocation(key);
 				        SCORM_API.setStatus("incomplete");
 				        SCORM_API.commit();
+				        if (window.__xapiTracker) window.__xapiTracker.send("progressed", { progress: progress.percent || 0, activityId: key, activityName: "%s" });
 				        document.getElementById("statusText").textContent = "Lesson progress saved.";
 				      })();
 				    </script>
@@ -951,16 +956,19 @@ public class ScormDraftService {
 				</html>
 				""".formatted(
 				escapeHtml(lesson.title() != null ? lesson.title() : "Lesson " + index),
+				trackerTag,
 				escapeHtml(lesson.title() != null ? lesson.title() : "Lesson " + index),
 				heroIntroHtml,
 				mainContentHtml,
 				blocksHtml,
 				nextHref,
-				index
+				index,
+				escapeJs(lesson.title() != null ? lesson.title() : "Lesson " + index)
 		);
 	}
 
-	private String buildQuizHtml(ScormDraftQuizRequestDto quiz, int index, ScormDraftResponseDto draft) {
+	private String buildQuizHtml(ScormDraftQuizRequestDto quiz, int index, ScormDraftResponseDto draft, boolean includeXapiTracker) {
+		String trackerTag = includeXapiTracker ? "<script src=\"../xapi-tracker.js\"></script>" : "";
 		int passingScore = quiz.passingScore() != null
 				? quiz.passingScore()
 				: (draft.passingScore() != null ? draft.passingScore() : 80);
@@ -979,10 +987,14 @@ public class ScormDraftService {
 						.orElse("");
 			}
 
-			questionsHtml.append("<div class=\"question\" data-points=\"")
+			questionsHtml.append("<div class=\"question\" data-qid=\"quiz-")
+					.append(index).append("-q-").append(q + 1)
+					.append("\" data-points=\"")
 					.append(points)
 					.append("\" data-correct=\"")
 					.append(escapeHtml(correct))
+					.append("\" data-prompt=\"")
+					.append(escapeHtml(question.prompt() != null ? question.prompt() : "Question " + (q + 1)))
 					.append("\">");
 			questionsHtml.append("<h3>")
 					.append(escapeHtml(question.prompt() != null ? question.prompt() : "Question " + (q + 1)))
@@ -1026,6 +1038,7 @@ public class ScormDraftService {
 				    <title>%s</title>
 				    <link rel="stylesheet" href="../styles.css" />
 				    <script src="../scorm_api.js"></script>
+				    %s
 				  </head>
 				  <body>
 				    <div class="shell">
@@ -1101,8 +1114,17 @@ public class ScormDraftService {
 				              var text = node.querySelector("input[type=text]");
 				              if (text) selected = text.value;
 				            }
-				            if (String(selected || "").trim().toLowerCase() === correct && correct !== "") {
+				            var isCorrect = String(selected || "").trim().toLowerCase() === correct && correct !== "";
+				            if (isCorrect) {
 				              earned += points;
+				            }
+				            if (window.__xapiTracker) {
+				              window.__xapiTracker.send("answered", {
+				                success: isCorrect,
+				                response: selected,
+				                activityId: node.getAttribute("data-qid") || (quizKey + "-q" + index),
+				                activityName: node.getAttribute("data-prompt") || ""
+				              });
 				            }
 				          });
 
@@ -1139,6 +1161,7 @@ public class ScormDraftService {
 				</html>
 				""".formatted(
 				escapeHtml(quiz.title() != null ? quiz.title() : "Quiz " + index),
+				trackerTag,
 				escapeHtml(quiz.title() != null ? quiz.title() : "Quiz " + index),
 				heroDescriptionHtml,
 				questionsHtml.length() == 0 ? "<div class=\"panel\">No questions authored for this quiz.</div>" : questionsHtml,
@@ -1287,6 +1310,19 @@ public class ScormDraftService {
 				.replace("<", "&lt;")
 				.replace(">", "&gt;")
 				.replace("\"", "&quot;");
+	}
+
+	/** Escapes a value for safe embedding inside a double-quoted JavaScript string literal. */
+	private String escapeJs(String value) {
+		if (value == null) {
+			return "";
+		}
+		return value
+				.replace("\\", "\\\\")
+				.replace("\"", "\\\"")
+				.replace("\n", " ")
+				.replace("\r", " ")
+				.replace("<", "\\u003C");
 	}
 
 	private String escapeXml(String value) {

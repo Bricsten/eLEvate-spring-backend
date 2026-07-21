@@ -22,6 +22,8 @@ public interface XapiStatementRepository
 
     List<XapiStatement> findByRegistrationId(UUID registrationId);
 
+    List<XapiStatement> findByScormContentIdOrderByRecordedAtAsc(UUID scormContentId);
+
     @Query("select distinct s.hostOrigin from XapiStatement s where s.scormContentId = :scormContentId and s.hostOrigin is not null")
     List<String> findDistinctHostOriginsByScormContentId(UUID scormContentId);
 }
