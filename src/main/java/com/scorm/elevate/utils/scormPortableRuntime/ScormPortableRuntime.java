@@ -110,7 +110,7 @@ public class ScormPortableRuntime {
 		                try {
 		                    var p = (window.location && window.location.pathname) || "";
 		                    var marker = "/content/";
-		                    var idx = p.indexOf(marker);
+		                    var idx = p.lastIndexOf(marker); // last: the host LMS path may contain /content/ too
 		                    var base = idx >= 0 ? p.substring(0, idx) : p.replace(/[^/]*$/, "");
 		                    return "elevate_time:" + base;
 		                } catch (err) {
@@ -284,7 +284,7 @@ public class ScormPortableRuntime {
 		                try {
 		                    var p = (window.location && window.location.pathname) || "";
 		                    var marker = "/content/";
-		                    var idx = p.indexOf(marker);
+		                    var idx = p.lastIndexOf(marker); // last: the host LMS path may contain /content/ too
 		                    var base = idx >= 0 ? p.substring(0, idx) : p.replace(/[^/]*$/, "");
 		                    return "elevate_progress:" + base;
 		                } catch (err) {
