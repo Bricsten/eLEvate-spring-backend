@@ -3,8 +3,11 @@ package com.scorm.elevate.service.xapiService;
 import com.scorm.elevate.dtos.lrsConfiguration.XapiAnalyticsSummaryDto;
 import com.scorm.elevate.dtos.xapiAnalytics.LessonFunnelDto;
 import com.scorm.elevate.dtos.xapiAnalytics.PackageQualityDto;
+import com.scorm.elevate.dtos.xapiAnalytics.PackageQualitySummaryDto;
 import com.scorm.elevate.dtos.xapiAnalytics.QuestionStatDto;
+import com.scorm.elevate.entity.scormContent.ScormContent;
 import com.scorm.elevate.entity.xapiStatement.XapiStatement;
+import com.scorm.elevate.repository.scormContentRepository.ScormContentRepository;
 import com.scorm.elevate.repository.scormRegistrationRepository.ScormRegistrationRepository;
 import com.scorm.elevate.repository.xapiStatementRepository.XapiStatementRepository;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +23,7 @@ public class XapiAnalyticsService {
 
     private final XapiStatementRepository xapiStatementRepository;
     private final ScormRegistrationRepository scormRegistrationRepository;
+    private final ScormContentRepository scormContentRepository;
 
     @Transactional(readOnly = true)
     public XapiAnalyticsSummaryDto getSummary() {
@@ -39,7 +43,56 @@ public class XapiAnalyticsService {
      */
     @Transactional(readOnly = true)
     public PackageQualityDto getPackageQuality(UUID scormContentId) {
-        List<XapiStatement> statements = xapiStatementRepository.findByScormContentIdOrderByRecordedAtAsc(scormContentId);
+        return aggregate(scormContentId, xapiStatementRepository.findByScormContentIdOrderByRecordedAtAsc(scormContentId));
+    }
+
+    /**
+     * Cross-package overview — one row per package that has xAPI data, weakest first,
+     * so the author can see at a glance which packages need fixing and why.
+     */
+    @Transactional(readOnly = true)
+    public List<PackageQualitySummaryDto> getPackagesQuality() {
+        Map<UUID, List<XapiStatement>> byPackage = xapiStatementRepository.findAll().stream()
+                .filter(s -> s.getScormContentId() != null)
+                .collect(Collectors.groupingBy(XapiStatement::getScormContentId));
+
+        return byPackage.entrySet().stream()
+                .map(entry -> toSummary(aggregate(entry.getKey(), entry.getValue())))
+                .sorted(Comparator.comparingInt(PackageQualitySummaryDto::completionRate)
+                        .thenComparing(Comparator.comparingLong(PackageQualitySummaryDto::learners).reversed()))
+                .collect(Collectors.toList());
+    }
+
+    private PackageQualitySummaryDto toSummary(PackageQualityDto quality) {
+        String title = scormContentRepository.findById(quality.scormContentId())
+                .map(ScormContent::getTitle)
+                .orElse("Unknown package");
+
+        QuestionStatDto worst = quality.questions().isEmpty() ? null : quality.questions().get(0);
+
+        // Biggest fall-off between two consecutive lessons = where the content loses people.
+        String dropLesson = null;
+        Integer dropPercent = null;
+        List<LessonFunnelDto> funnel = quality.lessonFunnel();
+        long biggestDrop = 0;
+        for (int i = 1; i < funnel.size(); i++) {
+            long drop = funnel.get(i - 1).reached() - funnel.get(i).reached();
+            if (drop > biggestDrop) {
+                biggestDrop = drop;
+                dropLesson = funnel.get(i - 1).lessonName();
+                dropPercent = quality.learners() > 0 ? (int) Math.round(drop * 100.0 / quality.learners()) : 0;
+            }
+        }
+
+        return new PackageQualitySummaryDto(
+                quality.scormContentId(), title, quality.learners(), quality.completions(), quality.completionRate(),
+                quality.passes(), quality.passRate(), quality.averageScore(), quality.questions().size(),
+                worst != null ? worst.questionName() : null,
+                worst != null ? worst.correctPercent() : null,
+                dropLesson, dropPercent);
+    }
+
+    private PackageQualityDto aggregate(UUID scormContentId, List<XapiStatement> statements) {
 
         Set<UUID> learners = new HashSet<>();
         Set<UUID> completions = new HashSet<>();

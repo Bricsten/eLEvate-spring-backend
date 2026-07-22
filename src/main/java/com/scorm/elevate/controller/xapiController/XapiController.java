@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.scorm.elevate.dtos.apiStatementRequest.XapiStatementQueryDto;
 import com.scorm.elevate.dtos.apiStatementRequest.XapiStatementsPagedResponseDto;
 import com.scorm.elevate.dtos.xapiAnalytics.PackageQualityDto;
+import com.scorm.elevate.dtos.xapiAnalytics.PackageQualitySummaryDto;
 import com.scorm.elevate.service.xapiService.XapiAnalyticsService;
 import com.scorm.elevate.service.xapiService.XapiService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,6 +14,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -69,5 +71,12 @@ public class XapiController {
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
     public ResponseEntity<PackageQualityDto> packageQuality(@PathVariable UUID scormContentId) {
         return ResponseEntity.ok(xapiAnalyticsService.getPackageQuality(scormContentId));
+    }
+
+    /** Cross-package overview of how every downloaded package is performing (weakest first). */
+    @GetMapping("/analytics/packages")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+    public ResponseEntity<List<PackageQualitySummaryDto>> packagesQuality() {
+        return ResponseEntity.ok(xapiAnalyticsService.getPackagesQuality());
     }
 }
