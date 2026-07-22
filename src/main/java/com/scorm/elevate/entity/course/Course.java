@@ -35,9 +35,8 @@ public class Course {
 		@Column(nullable = false, columnDefinition = "TEXT")
 		private String description;
 		
-		@Enumerated(EnumType.STRING)
-		@Column(nullable = false)
-		private CategoryType category;
+				@Column(nullable = false)
+		private String category;
 
 		@Column(nullable = false)
 		@Builder.Default

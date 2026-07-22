@@ -14,7 +14,7 @@ public record CourseAssignmentResponseDto(
 		UUID courseId,
 		String courseTitle,
 		String courseDescription,
-		CategoryType courseCategory,
+		String courseCategory,
 		LanguageType courseLanguage,
 		Long estimatedDuration,
 		String courseThumbnail,

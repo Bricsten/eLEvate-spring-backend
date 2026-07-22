@@ -94,12 +94,14 @@ public class ScormAssignmentService {
 			return scormAssignmentRepository.findByLearnerIdOrderByCreatedAtDesc(currentUser.getId())
 					.stream()
 					.map(assignment -> toDto(assignment, assignment.getScormContentId(), currentUser.getId()))
+					.filter(java.util.Objects::nonNull)
 					.toList();
 		}
 
 		return scormAssignmentRepository.findAllByOrderByCreatedAtDesc()
 				.stream()
 				.map(assignment -> toDto(assignment, assignment.getScormContentId(), assignment.getLearnerId()))
+				.filter(java.util.Objects::nonNull)
 				.toList();
 	}
 
@@ -110,6 +112,7 @@ public class ScormAssignmentService {
 			return scormAssignmentRepository.findByLearnerIdAndCanDownloadTrueAndAccessRevokedFalseOrderByCreatedAtDesc(currentUser.getId())
 					.stream()
 					.map(assignment -> toDto(assignment, assignment.getScormContentId(), currentUser.getId()))
+					.filter(java.util.Objects::nonNull)
 					.toList();
 		}
 
@@ -117,6 +120,7 @@ public class ScormAssignmentService {
 				.stream()
 				.filter(assignment -> Boolean.TRUE.equals(assignment.getCanDownload()) && !Boolean.TRUE.equals(assignment.getAccessRevoked()))
 				.map(assignment -> toDto(assignment, assignment.getScormContentId(), assignment.getLearnerId()))
+				.filter(java.util.Objects::nonNull)
 				.toList();
 	}
 
@@ -128,6 +132,7 @@ public class ScormAssignmentService {
 		return scormAssignmentRepository.findByLearnerIdOrderByCreatedAtDesc(learnerId)
 				.stream()
 				.map(assignment -> toDto(assignment, assignment.getScormContentId(), learner.getId()))
+				.filter(java.util.Objects::nonNull)
 				.toList();
 	}
 
@@ -136,6 +141,7 @@ public class ScormAssignmentService {
 		return scormAssignmentRepository.findAllByOrderByCreatedAtDesc()
 				.stream()
 				.map(assignment -> toDto(assignment, assignment.getScormContentId(), assignment.getLearnerId()))
+				.filter(java.util.Objects::nonNull)
 				.toList();
 	}
 
@@ -254,10 +260,16 @@ public class ScormAssignmentService {
 				.orElseThrow(() -> new NotFoundException("SCORM package not found with id: " + id));
 	}
 
+	/**
+	 * Null-tolerant mapper used by listings: an assignment whose SCORM package or learner has
+	 * since been deleted is skipped (returns null) rather than failing the whole list with a 404.
+	 */
 	private ScormAssignmentResponseDto toDto(ScormAssignment assignment, UUID scormContentId, UUID learnerId) {
-		ScormContent scormContent = findContentOrThrow(scormContentId);
-		User learner = userRepository.findById(learnerId)
-				.orElseThrow(() -> new NotFoundException("Learner not found with id: " + learnerId));
+		ScormContent scormContent = scormContentRepository.findById(scormContentId).orElse(null);
+		User learner = userRepository.findById(learnerId).orElse(null);
+		if (scormContent == null || learner == null) {
+			return null;
+		}
 		User assigner = assignment.getAssignedById() != null
 				? userRepository.findById(assignment.getAssignedById()).orElse(null)
 				: null;
@@ -280,7 +292,7 @@ public class ScormAssignmentService {
 				scormContent.getDescription(),
 				scormContent.getPackageVersion(),
 				scormContent.getScormVersion(),
-				scormContent.getCategory() != null ? scormContent.getCategory().name() : null,
+				scormContent.getCategory(),
 				scormContent.getThumbnail(),
 				scormContent.getEstimatedDuration(),
 				learner.getId(),
@@ -297,6 +309,32 @@ public class ScormAssignmentService {
 				assignment.getCreatedAt(),
 				assignment.getUpdatedAt()
 		);
+	}
+
+	/**
+	 * Authorizes the current user to download a SCORM package. Staff (admin/super-admin/teacher)
+	 * may download anything; a learner may only download a package that has been assigned to them
+	 * with download access granted and not revoked.
+	 */
+	@Transactional(readOnly = true)
+	public void assertCurrentUserCanDownload(UUID scormContentId) {
+		User user = getCurrentUser();
+		if (user.getRole() == UserRole.ADMIN
+				|| user.getRole() == UserRole.SUPER_ADMIN
+				|| user.getRole() == UserRole.TEACHER) {
+			return;
+		}
+
+		ScormAssignment assignment = scormAssignmentRepository
+				.findByScormContentIdAndLearnerId(scormContentId, user.getId())
+				.orElseThrow(() -> new com.scorm.elevate.exception.forbiddenException.ForbiddenException(
+						"This package has not been assigned to you for download"));
+
+		if (!Boolean.TRUE.equals(assignment.getCanDownload())
+				|| Boolean.TRUE.equals(assignment.getAccessRevoked())) {
+			throw new com.scorm.elevate.exception.forbiddenException.ForbiddenException(
+					"Download access for this package has not been granted");
+		}
 	}
 
 	private User getCurrentUser() {
@@ -332,8 +370,17 @@ public class ScormAssignmentService {
 		LocalDate issueDate = assignment.getCompletedAt() != null
 				? assignment.getCompletedAt().atZone(ZoneId.systemDefault()).toLocalDate()
 				: LocalDate.now();
+		Long completionDurationMinutes = content.getEstimatedDuration();
 
-		certificateService.issueCertificateForCompletion(recipientName, content.getTitle(), issueDate);
+		certificateService.issueCertificateForCompletion(
+				recipientName,
+				content.getTitle(),
+				issueDate,
+				completionDurationMinutes,
+				learner.getId(),
+				"SCORM_ASSIGNMENT",
+				assignment.getId()
+		);
 		log.info("Certificate issued or already existed for learner '{}' and SCORM '{}'", recipientName, content.getTitle());
 	}
 }

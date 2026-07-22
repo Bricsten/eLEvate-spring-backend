@@ -16,7 +16,9 @@ import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -79,6 +81,7 @@ public class ScormManifestParser {
 		NodeList resources = document.getElementsByTagNameNS("*", "resource");
 		int resourceCount = resources != null ? resources.getLength() : 0;
 		String launchFile = null;
+		Map<String, String> resourceHrefByIdentifier = new HashMap<>();
 		java.util.List<ScormManifestResourceDto> resourceDtos = new java.util.ArrayList<>();
 
 		for (int i = 0; i < resourceCount; i++) {
@@ -87,7 +90,7 @@ public class ScormManifestParser {
 				String href = element.getAttribute("href");
 				String identifier = element.getAttribute("identifier");
 				String resourceType = element.getAttribute("type");
-				String scormType = element.getAttributeNS("http://www.adlnet.org/xsd/adlcp_rootv1p2", "scormtype");
+				String scormType = readScormType(element);
 				String title = element.getAttribute("title");
 				if (title == null || title.isBlank()) {
 					title = href;
@@ -99,20 +102,26 @@ public class ScormManifestParser {
 						resourceType == null || resourceType.isBlank() ? null : resourceType.trim(),
 						scormType == null || scormType.isBlank() ? null : scormType.trim()
 				));
+				if (identifier != null && !identifier.isBlank() && href != null && !href.isBlank()) {
+					resourceHrefByIdentifier.put(identifier.trim(), normalizeZipPath(href));
+				}
 				if ((launchFile == null || launchFile.isBlank()) && href != null && !href.isBlank()) {
 					launchFile = normalizeZipPath(href);
 				}
 			}
 		}
 
-		if ((launchFile == null || launchFile.isBlank()) && document.getElementsByTagNameNS("*", "item").getLength() > 0) {
-			Node item = document.getElementsByTagNameNS("*", "item").item(0);
-			if (item instanceof Element element) {
-				String identifierRef = element.getAttribute("identifierref");
-				if (identifierRef != null && !identifierRef.isBlank()) {
-					launchFile = findResourceHrefByIdentifier(document, identifierRef);
-				}
-			}
+		String resolvedFromOrganization = resolveLaunchFromOrganizations(document, resourceHrefByIdentifier);
+		if (resolvedFromOrganization != null && !resolvedFromOrganization.isBlank()) {
+			launchFile = resolvedFromOrganization;
+		}
+
+		if ((launchFile == null || launchFile.isBlank()) && !resourceDtos.isEmpty()) {
+			launchFile = resourceDtos.stream()
+					.map(ScormManifestResourceDto::href)
+					.filter(href -> href != null && !href.isBlank())
+					.findFirst()
+					.orElse(null);
 		}
 
 		if (launchFile != null && !launchFile.isBlank() && !entryNames.contains(launchFile)) {
@@ -123,6 +132,70 @@ public class ScormManifestParser {
 		}
 
 		return new ManifestDetails(launchFile, resourceCount, resourceDtos);
+	}
+
+	private String resolveLaunchFromOrganizations(Document document, Map<String, String> resourceHrefByIdentifier) {
+		NodeList organizations = document.getElementsByTagNameNS("*", "organization");
+		if (organizations == null || organizations.getLength() == 0) {
+			return null;
+		}
+
+		String defaultOrganizationId = document.getDocumentElement().getAttribute("default");
+		NodeList organizationsNodes = document.getElementsByTagNameNS("*", "organizations");
+		if (organizationsNodes != null && organizationsNodes.getLength() > 0 && organizationsNodes.item(0) instanceof Element organizationsElement) {
+			String explicitDefault = organizationsElement.getAttribute("default");
+			if (explicitDefault != null && !explicitDefault.isBlank()) {
+				defaultOrganizationId = explicitDefault;
+			}
+		}
+		Element selectedOrganization = null;
+		for (int i = 0; i < organizations.getLength(); i++) {
+			Node node = organizations.item(i);
+			if (node instanceof Element element) {
+				if (selectedOrganization == null) {
+					selectedOrganization = element;
+				}
+				String identifier = element.getAttribute("identifier");
+				if (defaultOrganizationId != null && !defaultOrganizationId.isBlank() && defaultOrganizationId.equals(identifier)) {
+					selectedOrganization = element;
+					break;
+				}
+			}
+		}
+
+		if (selectedOrganization == null) {
+			return null;
+		}
+
+		NodeList items = selectedOrganization.getElementsByTagNameNS("*", "item");
+		for (int i = 0; i < items.getLength(); i++) {
+			Node node = items.item(i);
+			if (node instanceof Element element) {
+				String identifierRef = element.getAttribute("identifierref");
+				if (identifierRef != null && !identifierRef.isBlank()) {
+					String href = resourceHrefByIdentifier.get(identifierRef.trim());
+					if (href != null && !href.isBlank()) {
+						return normalizeZipPath(href);
+					}
+				}
+			}
+		}
+
+		return null;
+	}
+
+	private String readScormType(Element element) {
+		String scormType = element.getAttributeNS("http://www.adlnet.org/xsd/adlcp_rootv1p2", "scormtype");
+		if (scormType == null || scormType.isBlank()) {
+			scormType = element.getAttributeNS("http://www.adlnet.org/xsd/adlcp_v1p3", "scormType");
+		}
+		if (scormType == null || scormType.isBlank()) {
+			scormType = element.getAttribute("adlcp:scormtype");
+		}
+		if (scormType == null || scormType.isBlank()) {
+			scormType = element.getAttribute("adlcp:scormType");
+		}
+		return scormType;
 	}
 
 	private String findResourceHrefByIdentifier(Document document, String identifierRef) {

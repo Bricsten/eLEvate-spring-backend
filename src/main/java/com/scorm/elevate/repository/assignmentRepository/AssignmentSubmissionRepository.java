@@ -1,0 +1,21 @@
+package com.scorm.elevate.repository.assignmentRepository;
+
+import com.scorm.elevate.entity.assignment.AssignmentSubmission;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface AssignmentSubmissionRepository extends JpaRepository<AssignmentSubmission, UUID> {
+
+	List<AssignmentSubmission> findByAssignmentIdOrderByCreatedAtAsc(UUID assignmentId);
+
+	List<AssignmentSubmission> findByLearnerIdOrderByCreatedAtDesc(UUID learnerId);
+
+	Optional<AssignmentSubmission> findByIdAndLearnerId(UUID id, UUID learnerId);
+
+	long countByAssignmentId(UUID assignmentId);
+
+	long countByAssignmentIdAndStatus(UUID assignmentId, com.scorm.elevate.enums.AssignmentSubmissionStatus status);
+}

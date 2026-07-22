@@ -48,9 +48,11 @@ spring:
   jpa:
     hibernate:
       format_sql: true
-      ddl-auto: validate
+      # Prefer Flyway for schema changes; update keeps local DBs bootable when a new column lands ahead of migrate.
+      ddl-auto: update
       show-sql: true
       open-in-view: false
+
 
 server:
   port: ${SERVER_PORT}

@@ -25,7 +25,7 @@ public record CreateScormContentRequestDto(
 		ScormVersionType scormVersion,
 		
 		@NotNull(message = "Category is required")
-		CategoryType category,
+		String category,
 		
 		@NotNull(message = "Difficulty is required")
 		DifficultyType difficulty,

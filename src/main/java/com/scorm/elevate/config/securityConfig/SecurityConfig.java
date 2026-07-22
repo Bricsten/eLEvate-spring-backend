@@ -37,6 +37,9 @@ public class SecurityConfig {
 		private final FirebaseAuthenticationFilter firebaseAuthenticationFilter;
 		@Value ( "${api.version}" )
 		private String apiVersion;
+
+		@Value("${cors.allowed-origins:${FRONTEND_DOMAINS:http://localhost:3000}}")
+		private String allowedOrigins;
 		
 		private String[] publicEndpoints ( ) {
 			String base = "/api/" + apiVersion + "/auth";
@@ -61,6 +64,17 @@ public class SecurityConfig {
 					"/actuator/health",
 					"/actuator/health/**"
 			};
+		}
+
+		private String buildFrameAncestorsDirective() {
+			if (allowedOrigins == null || allowedOrigins.isBlank()) {
+				return "http://localhost:3000";
+			}
+			return java.util.Arrays.stream(allowedOrigins.split(","))
+					.map(String::trim)
+					.filter(origin -> !origin.isBlank())
+					.reduce((left, right) -> left + " " + right)
+					.orElse("http://localhost:3000");
 		}
 		
 		@Bean
@@ -131,11 +145,18 @@ public class SecurityConfig {
 		
 		@Bean
 		public SecurityFilterChain securityFilterChain ( HttpSecurity http ) throws Exception {
+			String frameAncestors = buildFrameAncestorsDirective();
 			http
 					.cors ( cors -> cors
 							                .configurationSource ( corsConfig.corsConfigurationSource ( ) )
 					)
 					.csrf ( AbstractHttpConfigurer::disable )
+					.headers(headers -> headers
+							.frameOptions(frame -> frame.disable())
+							.contentSecurityPolicy(csp -> csp.policyDirectives(
+									"frame-ancestors 'self' " + frameAncestors
+							))
+					)
 					.sessionManagement ( session -> session
 							                                .sessionCreationPolicy ( SessionCreationPolicy.STATELESS )
 					)
@@ -172,7 +193,9 @@ public class SecurityConfig {
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/bulk-import")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
-							                                 .requestMatchers(HttpMethod.POST,  "/api" + apiVersion + "/xapi/statements").hasRole("ADMIN")
+							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/xapi/statements").permitAll()
+							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/xapi/statements").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers("/api/" + apiVersion + "/xapi/lrs/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
 							                                 .requestMatchers("/api/" + apiVersion + "/scorm-drafts/**")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/registrations").hasRole("ADMIN")
@@ -193,9 +216,12 @@ public class SecurityConfig {
 
 							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/scorm-content/*")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN")
-															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/download").hasRole("ADMIN")
+															.requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/*/versions/*/restore").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/download").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER", "STUDENT")
 															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/preview").permitAll()
 															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/document").permitAll()
+															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/launch").permitAll()
+															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/assets/**").permitAll()
 
 
 							                                 // ─── Profile Management Endpoints ────────────────────────────────────────────
@@ -241,6 +267,36 @@ public class SecurityConfig {
 							                                 // ─── Feedback Management Endpoints ─────────────────────────────────────────────
 							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/feedback")
 							                                 .hasAnyRole("ADMIN", "STUDENT")
+
+															 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/feedback")
+							                                 .hasAnyRole("ADMIN", "STUDENT")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/learner/certificates").hasRole("STUDENT")
+							                                 
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/feedback")
+							                                 .hasAnyRole("ADMIN", "STUDENT")
+							                                 
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/feedback/count")
+							                                 .hasAnyRole("ADMIN")
+							                                 
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/feedback/*")
+							                                 .hasAnyRole("ADMIN", "STUDENT")
+							                                 
+							                                 .requestMatchers(HttpMethod.PUT,    "/api/" + apiVersion + "/feedback/*")
+							                                 .hasAnyRole("ADMIN", "STUDENT")
+							                                 
+							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/feedback/*")
+							                                 .hasAnyRole("ADMIN")
+
+															 // ─── Certificate Management Endpoints ─────────────────────────────────────────────
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/certificates/templates").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/certificates/templates/*").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.PUT,    "/api/" + apiVersion + "/certificates/templates/*").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/certificates").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/certificates/*").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/certificates").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.PATCH,  "/api/" + apiVersion + "/certificates/*").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/certificates/*").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/certificates/backfill-completions").hasAnyRole("ADMIN", "SUPER_ADMIN")
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/learner/certificates").hasRole("STUDENT")
 							                                 
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/feedback")

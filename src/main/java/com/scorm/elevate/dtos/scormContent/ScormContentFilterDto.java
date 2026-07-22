@@ -9,7 +9,7 @@ import com.scorm.elevate.enums.ScormStatus;
 public record ScormContentFilterDto(
 		
 		String keyword,
-		CategoryType category,
+		String category,
 		DifficultyType difficulty,
 		LanguageType language,
 		ContentVisibilityType visibility,

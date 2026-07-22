@@ -51,6 +51,7 @@ public class User  {
 		private boolean accountBlocked = false;
 		
 		@JsonIgnore
+		@Column ( columnDefinition = "TEXT" )
 		private String magicLinkToken;
 		
 		@JsonIgnore
@@ -72,15 +73,18 @@ public class User  {
 		private Instant lockedUntil;
 
 		@JsonIgnore
+		@Column ( columnDefinition = "TEXT" )
 		private String invitationToken;
 		
 		@JsonIgnore
 		private Instant invitationExpirationDate;
 
 		@JsonIgnore
+		@Column ( columnDefinition = "TEXT" )
 		private String accessToken;
 
 		@JsonIgnore
+		@Column ( columnDefinition = "TEXT" )
 		private String refreshToken;
 
 		@JsonIgnore
@@ -111,6 +115,7 @@ public class User  {
 		private List< Course > courses = new ArrayList<>();
 
 		@JsonIgnore
+		@Column ( columnDefinition = "TEXT" )
 		private String invalidatedToken;
 		
 		@JsonIgnore

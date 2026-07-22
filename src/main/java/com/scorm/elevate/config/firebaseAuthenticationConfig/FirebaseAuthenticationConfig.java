@@ -14,19 +14,19 @@ import java.nio.charset.StandardCharsets;
 @Configuration
 public class FirebaseAuthenticationConfig {
 		
-		@Value("${firebase.project-id}")
+		@Value("${firebase.project-id:${FIREBASE_PROJECT_ID}}")
 		private String projectId;
 		
-		@Value("${firebase.private-key-id}")
+		@Value("${firebase.private-key-id:${FIREBASE_PRIVATE_KEY_ID}}")
 		private String privateKeyId;
 		
-		@Value("${firebase.private-key}")
+		@Value("${firebase.private-key:${FIREBASE_PRIVATE_KEY}}")
 		private String privateKey;
 		
-		@Value("${firebase.client-email}")
+		@Value("${firebase.client-email:${FIREBASE_CLIENT_EMAIL}}")
 		private String clientEmail;
 		
-		@Value("${firebase.client-id}")
+		@Value("${firebase.client-id:${FIREBASE_CLIENT_ID}}")
 		private String clientId;
 		
 		@Bean

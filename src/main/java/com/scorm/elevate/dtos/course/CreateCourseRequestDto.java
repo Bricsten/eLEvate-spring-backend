@@ -24,7 +24,7 @@ public record CreateCourseRequestDto(
 		String description,
 		
 		@NotNull(message = "Category is required")
-		CategoryType category,
+		String category,
 
 		@NotBlank(message = "Difficulty is required")
 		String difficulty,

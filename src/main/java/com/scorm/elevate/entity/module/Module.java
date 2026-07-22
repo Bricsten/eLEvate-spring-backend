@@ -41,6 +41,10 @@ public class Module {
 		
 		@Column(name = "upload_video", columnDefinition = "TEXT")
 		private String uploadVideo;
+
+		/** JSON array of this module's media: [{"type":"Video|PDF","url":"...","title":"..."}, ...] */
+		@Column(name = "media_items", columnDefinition = "TEXT")
+		private String mediaItemsJson;
 		
 		@OneToMany(
 				mappedBy = "module",

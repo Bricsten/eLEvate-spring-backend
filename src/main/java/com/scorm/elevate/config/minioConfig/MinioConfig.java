@@ -65,6 +65,10 @@ public class MinioConfig {
 			"video/mp4", "video/mpeg", "video/quicktime", "video/webm"
 	);
 
+	public static final List<String> ALLOWED_AUDIO_TYPES = Arrays.asList(
+			"audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/ogg", "audio/webm", "audio/mp4", "audio/x-m4a", "audio/aac"
+	);
+
 	@PostConstruct
 	public void ensureBucketExists() {
 		try {
@@ -75,35 +79,38 @@ public class MinioConfig {
 				minioClient.makeBucket(MakeBucketArgs.builder().bucket(bucketName).build());
 				log.info("Created MinIO bucket: {}", bucketName);
 			}
-			applyPublicPrefixPolicy();
+			ensurePublicReadPolicy();
 		} catch (Exception e) {
 			log.error("Failed to verify/create MinIO bucket '{}': {}", bucketName, e.getMessage());
 			throw new BadRequestException("MinIO bucket initialization failed", e);
 		}
 	}
 
-	private void applyPublicPrefixPolicy() throws Exception {
-		String policyJson = """
+	private void ensurePublicReadPolicy() {
+		String policy = """
 				{
 				  "Version": "2012-10-17",
 				  "Statement": [
 				    {
 				      "Effect": "Allow",
-				      "Principal": {"AWS": ["*"]},
+				      "Principal": { "AWS": ["*"] },
 				      "Action": ["s3:GetObject"],
-				      "Resource": ["arn:aws:s3:::%s/%s/*"]
+				      "Resource": ["arn:aws:s3:::%s/*"]
 				    }
 				  ]
 				}
-				""".formatted(bucketName, PUBLIC_PREFIX);
-
-		minioClient.setBucketPolicy(
-				SetBucketPolicyArgs.builder()
-						.bucket(bucketName)
-						.config(policyJson)
-						.build()
-		);
-		log.info("Applied public-read policy to '{}/{}/*'", bucketName, PUBLIC_PREFIX);
+				""".formatted(bucketName);
+		try {
+			minioClient.setBucketPolicy(
+					SetBucketPolicyArgs.builder()
+							.bucket(bucketName)
+							.config(policy)
+							.build()
+			);
+			log.info("Applied public-read policy on MinIO bucket: {}", bucketName);
+		} catch (Exception e) {
+			log.warn("Could not apply public-read policy on bucket '{}': {}", bucketName, e.getMessage());
+		}
 	}
 
 	public String uploadProfilePicture(MultipartFile file, UUID entityId) {
@@ -205,6 +212,43 @@ public class MinioConfig {
 		return getPresignedUrl(objectKey, DEFAULT_VIDEO_EXPIRY_MINUTES);
 	}
 
+	/**
+	 * Upload mixed media for SCORM authoring (images, video, audio, documents).
+	 */
+	public String uploadScormAsset(MultipartFile file, String subFolder, String publicIdPrefix) {
+		validateScormAsset(file);
+		// Public URL (like course images/thumbnails) so the asset previews directly in the browser
+		// and can be embedded into exported packages. Returns a full URL, not a bare object key;
+		// downloadBytes() still resolves it on export via extractObjectKey().
+		return uploadPublic(file, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
+	}
+
+	public void validateScormAsset(MultipartFile file) {
+		validateNotEmpty(file);
+		String mimeType = file.getContentType() != null ? file.getContentType().toLowerCase() : "";
+
+		if (ALLOWED_IMAGE_TYPES.contains(mimeType) || mimeType.startsWith("image/")) {
+			validateSize(file, MAX_IMAGE_SIZE, "Image");
+			return;
+		}
+		if (ALLOWED_VIDEO_TYPES.contains(mimeType) || mimeType.startsWith("video/")) {
+			validateSize(file, MAX_VIDEO_SIZE, "Video");
+			return;
+		}
+		if (ALLOWED_AUDIO_TYPES.contains(mimeType) || mimeType.startsWith("audio/")) {
+			validateSize(file, MAX_DOCUMENT_SIZE, "Audio");
+			return;
+		}
+		if (ALLOWED_DOCUMENT_TYPES.contains(mimeType) || ALLOWED_ARCHIVE_TYPES.contains(mimeType)) {
+			validateSize(file, MAX_ARCHIVE_SIZE, "Document");
+			return;
+		}
+
+		throw new BadRequestException(
+				"Unsupported asset type. Upload an image, video, audio, PDF/Office document, or ZIP " +
+						"(received: " + (file.getContentType() != null ? file.getContentType() : "unknown") + ")"
+		);
+	}
 
 	public void deleteByUrl(String fileUrl) {
 		if (fileUrl == null || fileUrl.isBlank()) return;
@@ -300,7 +344,15 @@ public class MinioConfig {
 		return base.replaceAll("/$", "") + "/" + bucketName + "/" + objectKey;
 	}
 
-	private String extractObjectKey(String fileUrl) {
+	/**
+	 * Extracts the object key from a stored media value (a full — possibly expired —
+	 * presigned URL, or a plain key). Presigned URLs must never be persisted and served
+	 * directly since they expire; callers store the key and re-sign on read via this.
+	 */
+	public String extractObjectKey(String fileUrl) {
+		if (fileUrl == null || fileUrl.isBlank()) {
+			return fileUrl;
+		}
 		try {
 			String cleanUrl = fileUrl.split("\\?")[0];
 			String marker = "/" + bucketName + "/";
