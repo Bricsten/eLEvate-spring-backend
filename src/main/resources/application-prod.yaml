@@ -44,12 +44,6 @@ spring:
       baseline-on-migrate: false
       repair-on-migrate: false
       clean-disabled: true
-
-mail:
-  host: ${MAIL_TRAP_HOST}
-  port: ${MAIL_TRAP_PORT}
-  username: ${MAIL_TRAP_USERNAME}
-  password: ${MAIL_TRAP_PASSWORD}
   properties:
     mail:
       smtp:
@@ -102,11 +96,6 @@ firebase:
   private-key: ${FIREBASE_PRIVATE_KEY}
   client-email: ${FIREBASE_CLIENT_EMAIL}
   client-id: ${FIREBASE_CLIENT_ID}
-
-cloudinary:
-  cloud-name: ${CLOUDINARY_CLOUD_NAME}
-  api-key: ${CLOUDINARY_API_KEY}
-  api-secret: ${CLOUDINARY_API_SECRET}
 
 logging:
   level:
