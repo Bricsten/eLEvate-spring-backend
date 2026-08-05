@@ -39,9 +39,8 @@ public class ScormPackageDraft {
 	@Column(name = "scorm_version", nullable = false)
 	private ScormVersionType scormVersion;
 
-	@Enumerated(EnumType.STRING)
-	@Column(nullable = false)
-	private CategoryType category;
+		@Column(nullable = false)
+	private String category;
 
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false)

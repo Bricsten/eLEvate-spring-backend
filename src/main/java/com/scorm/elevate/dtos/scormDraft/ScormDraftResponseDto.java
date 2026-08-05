@@ -16,7 +16,7 @@ public record ScormDraftResponseDto(
 		String description,
 		Integer packageVersion,
 		ScormVersionType scormVersion,
-		CategoryType category,
+		String category,
 		DifficultyType difficulty,
 		Long estimatedDuration,
 		String tags,

@@ -8,6 +8,8 @@ public record ChatThreadListItemResponse(
         String title,
         String agentType,
         String status,
+        String contextId,
+        String contextTitle,
         String lastMessagePreview,
         Instant lastMessageAt,
         int messageCount

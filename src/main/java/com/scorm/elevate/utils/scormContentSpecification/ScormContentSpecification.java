@@ -16,7 +16,7 @@ public class ScormContentSpecification {
 
 		public static Specification<ScormContent> withFilters(
 				String keyword,
-				CategoryType category,
+				String category,
 				DifficultyType difficulty,
 				LanguageType language,
 				ContentVisibilityType visibility,

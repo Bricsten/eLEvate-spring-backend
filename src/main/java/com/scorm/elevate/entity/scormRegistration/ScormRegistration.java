@@ -28,6 +28,9 @@ public class ScormRegistration {
     @Column
     private String issuedTo;
 
+    @Column(name = "ingest_token", length = 128)
+    private String ingestToken;
+
     @PrePersist
     protected void onCreate() {
         this.issuedAt = Instant.now();

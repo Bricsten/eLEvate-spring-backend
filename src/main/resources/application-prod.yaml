@@ -6,8 +6,7 @@ spring:
       enabled: true
   config:
     import: optional:file:.env.properties
-  mvc:
-    throw-exception-if-no-handler-found: true
+
   web:
     resources:
       add-mappings: false
@@ -85,10 +84,6 @@ cors:
   allowed-origins: ${FRONTEND_DOMAINS}
   allowed-methods: ${ALLOWED_METHODS}
 
-mailtrap:
-  api-token: ${MAILTRAP_API_TOKEN}
-  from-email: ${MAIL_FROM}
-  from-name: ${MAIL_FROM_NAME}
 
 firebase:
   project-id: ${FIREBASE_PROJECT_ID}
@@ -110,6 +105,13 @@ openai:
   max-tokens: 2000
   base-url: https://api.groq.com/openai/v1
 
+minio:
+  endpoint: ${MINIO_ENDPOINT}
+  access-key: ${MINIO_ADMIN_USERNAME}
+  secret-key: ${MINIO_ADMIN_PASSWORD}
+  bucket-name: ${MINIO_BUCKET_NAME}
+  public-url: ${MINIO_PUBLIC_URL}
+
 management:
   endpoints:
     web:
@@ -118,7 +120,7 @@ management:
   endpoint:
     health:
       show-details: when-authorized
-  metrics:
-    export:
-      prometheus:
+  prometheus:
+    metrics:
+      export:
         enabled: true

@@ -7,6 +7,7 @@ import com.scorm.elevate.enums.DifficultyType;
 import com.scorm.elevate.enums.LanguageType;
 import com.scorm.elevate.enums.ScormStatus;
 import com.scorm.elevate.service.scormContentService.ScormContentService;
+import com.scorm.elevate.service.scormAssignmentService.ScormAssignmentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -30,10 +31,11 @@ import java.util.concurrent.TimeUnit;
 public class ScormContentController {
 
 		private final ScormContentService scormContentService;
+		private final ScormAssignmentService scormAssignmentService;
 		
 		@Operation(
 				summary = "Create a new SCORM package",
-				description = "Uploads a SCORM package ZIP or a supported legacy package file along with a thumbnail image. Files are stored on Cloudinary."
+				description = "Uploads a SCORM package ZIP or a supported legacy package file along with a thumbnail image. Files are stored on MinIO."
 		)
 		@ApiResponses({
 				@ApiResponse(responseCode = "201", description = "SCORM package created successfully"),
@@ -156,6 +158,26 @@ public class ScormContentController {
 		}
 
 		@Operation(
+				summary = "Restore a SCORM package version",
+				description = "Re-publishes an earlier version as a new current version (non-destructive). Returns the refreshed version history."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "SCORM package version restored successfully"),
+				@ApiResponse(responseCode = "400", description = "Version already current or package unavailable", content = @Content),
+				@ApiResponse(responseCode = "404", description = "SCORM package or version not found", content = @Content)
+		})
+		@PostMapping("/{id}/versions/{versionNumber}/restore")
+		public ResponseEntity<CustomSuccessResponseMessage<List<ScormPackageVersionResponseDto>>> restoreScormPackageVersion(
+				@Parameter(description = "UUID of the SCORM package", required = true)
+				@PathVariable UUID id,
+				@Parameter(description = "Version number to restore", required = true)
+				@PathVariable int versionNumber
+		) {
+			List<ScormPackageVersionResponseDto> response = scormContentService.restoreVersion(id, versionNumber);
+			return ResponseEntity.ok(new CustomSuccessResponseMessage<>("SCORM package version restored successfully", 200, response));
+		}
+
+		@Operation(
 				summary = "Get SCORM package files",
 				description = "Returns the stored package file snapshots for a SCORM package."
 		)
@@ -192,7 +214,7 @@ public class ScormContentController {
 		
 		@Operation(
 				summary = "Update a SCORM package",
-				description = "Partially updates a SCORM package. Only provided fields are updated. New files replace old ones on Cloudinary."
+				description = "Partially updates a SCORM package. Only provided fields are updated. New files replace old ones in MinIO."
 		)
 		@ApiResponses({
 				@ApiResponse(responseCode = "200", description = "SCORM package updated successfully"),
@@ -215,7 +237,7 @@ public class ScormContentController {
 
 		@Operation(
 				summary = "Delete a SCORM package",
-				description = "Deletes a SCORM package by ID and removes its associated files from Cloudinary."
+				description = "Deletes a SCORM package by ID and removes its associated files from MinIO."
 		)
 		@ApiResponses({
 				@ApiResponse(responseCode = "200", description = "SCORM package deleted successfully"),
@@ -247,7 +269,7 @@ public class ScormContentController {
 				@RequestParam(required = false) String keyword,
 				
 				@Parameter(description = "Filter by category")
-				@RequestParam(required = false) CategoryType category,
+				@RequestParam(required = false) String category,
 				
 				@Parameter(description = "Filter by difficulty level")
 				@RequestParam(required = false) DifficultyType difficulty,
@@ -368,6 +390,8 @@ public class ScormContentController {
 				@Parameter(description = "UUID of the SCORM package", required = true)
 				@PathVariable UUID id
 		) {
+			// Learners may only download packages assigned to them with download access; staff download anything.
+			scormAssignmentService.assertCurrentUserCanDownload(id);
 			byte[] zipBytes = scormContentService.downloadScormPackage(id);
 			String filename = "scorm-package-" + id + ".zip";
 			
@@ -423,6 +447,29 @@ public class ScormContentController {
 					.header(HttpHeaders.CONTENT_TYPE, MediaType.TEXT_HTML_VALUE)
 					.header("X-Content-Type-Options", "nosniff")
 					.body(html);
+		}
+
+		@Operation(
+				summary = "Get a file from inside a SCORM ZIP package",
+				description = "Serves an individual asset from a SCORM ZIP using its internal path so the package can render with the original folder structure."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "SCORM asset returned successfully"),
+				@ApiResponse(responseCode = "404", description = "SCORM asset not found", content = @Content)
+		})
+		@GetMapping("/{id}/assets/{*assetPath}")
+		public ResponseEntity<byte[]> getScormPackageAsset(
+				@Parameter(description = "UUID of the SCORM package", required = true)
+				@PathVariable UUID id,
+				@Parameter(description = "Path to the internal asset inside the ZIP", required = true)
+				@PathVariable String assetPath
+		) {
+			ScormPackageAssetResponseDto response = scormContentService.getScormPackageAsset(id, assetPath);
+			return ResponseEntity.ok()
+					.header(HttpHeaders.CONTENT_TYPE, response.contentType())
+					.header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + response.fileName() + "\"")
+					.header("X-Content-Type-Options", "nosniff")
+					.body(response.content());
 		}
 
 	@Operation(

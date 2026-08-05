@@ -281,6 +281,8 @@ public class ChatConversationService {
                 thread.getTitle(),
                 thread.getAgentType().name(),
                 thread.getStatus().name(),
+                thread.getContextId(),
+                thread.getContextTitle(),
                 thread.getLastMessagePreview(),
                 thread.getLastMessageAt(),
                 Math.toIntExact(chatMessageRepository.countByThreadId(thread.getId()))

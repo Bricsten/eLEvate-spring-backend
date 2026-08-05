@@ -5,7 +5,7 @@ import com.scorm.elevate.enums.LanguageType;
 
 public record CourseSearchRequestDto(
 		String       keyword,
-		CategoryType category,
+		String category,
 		LanguageType language,
 		ContentVisibilityType visibility,
 		int          page,

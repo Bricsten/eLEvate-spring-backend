@@ -1,0 +1,93 @@
+package com.scorm.elevate.controller.assignmentController;
+
+import com.scorm.elevate.config.customSuccessResponseMessage.CustomSuccessResponseMessage;
+import com.scorm.elevate.dtos.assignment.*;
+import com.scorm.elevate.service.assignmentService.AssignmentService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/${api.version}/assignments")
+@RequiredArgsConstructor
+@Tag(name = "Assignment Endpoints", description = "Admin creates assignments and sends them to learners; learners submit answers/files")
+public class AssignmentController {
+
+	private final AssignmentService assignmentService;
+
+	@Operation(summary = "Upload an assignment/submission file")
+	@PreAuthorize("isAuthenticated()")
+	@PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	public ResponseEntity<CustomSuccessResponseMessage<AssignmentUploadResponseDto>> upload(
+			@RequestPart("file") MultipartFile file
+	) {
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"File uploaded successfully", 200, assignmentService.uploadFile(file)));
+	}
+
+	// ── Admin ────────────────────────────────────────────────
+
+	@Operation(summary = "Create and send an assignment to learners")
+	@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+	@PostMapping
+	public ResponseEntity<CustomSuccessResponseMessage<AssignmentResponseDto>> create(
+			@Valid @RequestBody CreateAssignmentRequestDto request
+	) {
+		return ResponseEntity.status(201).body(new CustomSuccessResponseMessage<>(
+				"Assignment created successfully", 201, assignmentService.createAssignment(request)));
+	}
+
+	@Operation(summary = "List all assignments (admin)")
+	@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+	@GetMapping
+	public ResponseEntity<CustomSuccessResponseMessage<List<AssignmentResponseDto>>> list() {
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"Assignments retrieved successfully", 200, assignmentService.listAssignments()));
+	}
+
+	@Operation(summary = "Get an assignment with its submissions (admin)")
+	@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+	@GetMapping("/{id}")
+	public ResponseEntity<CustomSuccessResponseMessage<AssignmentResponseDto>> get(@PathVariable UUID id) {
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"Assignment retrieved successfully", 200, assignmentService.getAssignment(id)));
+	}
+
+	@Operation(summary = "Delete an assignment (admin)")
+	@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+	@DeleteMapping("/{id}")
+	public ResponseEntity<CustomSuccessResponseMessage<Void>> delete(@PathVariable UUID id) {
+		assignmentService.deleteAssignment(id);
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>("Assignment deleted successfully", 200, null));
+	}
+
+	// ── Learner ──────────────────────────────────────────────
+
+	@Operation(summary = "List assignments assigned to the current learner")
+	@PreAuthorize("isAuthenticated()")
+	@GetMapping("/mine")
+	public ResponseEntity<CustomSuccessResponseMessage<List<LearnerAssignmentResponseDto>>> mine() {
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"Your assignments retrieved successfully", 200, assignmentService.listMyAssignments()));
+	}
+
+	@Operation(summary = "Submit a learner's answer/files for an assignment")
+	@PreAuthorize("isAuthenticated()")
+	@PatchMapping("/submissions/{submissionId}/submit")
+	public ResponseEntity<CustomSuccessResponseMessage<LearnerAssignmentResponseDto>> submit(
+			@PathVariable UUID submissionId,
+			@RequestBody SubmitAssignmentRequestDto request
+	) {
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"Assignment submitted successfully", 200, assignmentService.submit(submissionId, request)));
+	}
+}

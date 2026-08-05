@@ -70,9 +70,20 @@ public class CertificateCompletionBackfillService {
 			LocalDate issueDate = assignment.getCompletedAt() != null
 					? assignment.getCompletedAt().atZone(ZoneId.systemDefault()).toLocalDate()
 					: LocalDate.now();
+			Long completionDurationMinutes = course.getTimeRequirement() != null && course.getTimeRequirement() > 0
+					? course.getTimeRequirement()
+					: course.getEstimatedDuration();
 
 			try {
-				certificateService.issueCertificateForCompletion(recipientName, course.getTitle(), issueDate);
+				certificateService.issueCertificateForCompletion(
+						recipientName,
+						course.getTitle(),
+						issueDate,
+						completionDurationMinutes,
+						learner.getId(),
+						"COURSE_ASSIGNMENT",
+						assignment.getId()
+				);
 				issued++;
 			} catch (Exception error) {
 				log.warn("Failed to backfill native course certificate for learner '{}' and course '{}': {}",
@@ -108,9 +119,18 @@ public class CertificateCompletionBackfillService {
 			LocalDate issueDate = session.getCompletedAt() != null
 					? session.getCompletedAt().atZone(ZoneId.systemDefault()).toLocalDate()
 					: LocalDate.now();
+			Long completionDurationMinutes = content.getEstimatedDuration();
 
 			try {
-				certificateService.issueCertificateForCompletion(recipientName, content.getTitle(), issueDate);
+				certificateService.issueCertificateForCompletion(
+						recipientName,
+						content.getTitle(),
+						issueDate,
+						completionDurationMinutes,
+						learner.getId(),
+						"SCORM_SESSION",
+						session.getId()
+				);
 				issued++;
 			} catch (Exception error) {
 				log.warn("Failed to backfill SCORM certificate for learner '{}' and content '{}': {}",

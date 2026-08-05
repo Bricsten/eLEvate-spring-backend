@@ -1,0 +1,271 @@
+package com.scorm.elevate.service.assignmentService;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.scorm.elevate.config.minioConfig.MinioConfig;
+import com.scorm.elevate.dtos.assignment.*;
+import com.scorm.elevate.entity.assignment.Assignment;
+import com.scorm.elevate.entity.assignment.AssignmentSubmission;
+import com.scorm.elevate.entity.user.User;
+import com.scorm.elevate.enums.AssignmentSubmissionStatus;
+import com.scorm.elevate.exception.badRequestException.BadRequestException;
+import com.scorm.elevate.exception.notFoundException.NotFoundException;
+import com.scorm.elevate.repository.assignmentRepository.AssignmentRepository;
+import com.scorm.elevate.repository.assignmentRepository.AssignmentSubmissionRepository;
+import com.scorm.elevate.repository.userRepository.UserRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.time.Instant;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class AssignmentService {
+
+	private static final ObjectMapper MAPPER = new ObjectMapper();
+
+	private final AssignmentRepository assignmentRepository;
+	private final AssignmentSubmissionRepository submissionRepository;
+	private final UserRepository userRepository;
+	private final MinioConfig minioConfig;
+
+	// ── Uploads ──────────────────────────────────────────────────
+
+	public AssignmentUploadResponseDto uploadFile(MultipartFile file) {
+		if (file == null || file.isEmpty()) {
+			throw new BadRequestException("File cannot be empty");
+		}
+		String contentType = file.getContentType() != null ? file.getContentType().toLowerCase(Locale.ROOT) : "";
+		boolean isVideo = contentType.startsWith("video/");
+		String key = isVideo
+				? minioConfig.uploadVideo(file, "assignments/files", "assignment")
+				: minioConfig.uploadDocument(file, "assignments/files", "assignment");
+		String url = isVideo ? minioConfig.getVideoPresignedUrl(key) : minioConfig.getDocumentPresignedUrl(key);
+		return new AssignmentUploadResponseDto(file.getOriginalFilename(), key, url, file.getContentType());
+	}
+
+	// ── Admin ────────────────────────────────────────────────────
+
+	@Transactional
+	public AssignmentResponseDto createAssignment(CreateAssignmentRequestDto dto) {
+		User creator = getCurrentUser();
+
+		Assignment assignment = Assignment.builder()
+				.title(dto.title().trim())
+				.instructions(dto.instructions())
+				.dueDate(dto.dueDate())
+				.createdById(creator.getId())
+				.attachmentsJson(serializeAttachments(dto.attachments()))
+				.build();
+		Assignment saved = assignmentRepository.save(assignment);
+
+		List<UUID> learnerIds = dto.learnerIds().stream().distinct().collect(Collectors.toList());
+		for (UUID learnerId : learnerIds) {
+			if (!userRepository.existsById(learnerId)) {
+				log.warn("Skipping assignment for unknown learner {}", learnerId);
+				continue;
+			}
+			submissionRepository.save(AssignmentSubmission.builder()
+					.assignmentId(saved.getId())
+					.learnerId(learnerId)
+					.status(AssignmentSubmissionStatus.ASSIGNED)
+					.build());
+		}
+
+		return toAdminDto(saved, false);
+	}
+
+	public List<AssignmentResponseDto> listAssignments() {
+		return assignmentRepository.findAllByOrderByCreatedAtDesc()
+				.stream()
+				.map(assignment -> toAdminDto(assignment, false))
+				.collect(Collectors.toList());
+	}
+
+	public AssignmentResponseDto getAssignment(UUID id) {
+		Assignment assignment = assignmentRepository.findById(id)
+				.orElseThrow(() -> new NotFoundException("Assignment not found"));
+		return toAdminDto(assignment, true);
+	}
+
+	@Transactional
+	public void deleteAssignment(UUID id) {
+		Assignment assignment = assignmentRepository.findById(id)
+				.orElseThrow(() -> new NotFoundException("Assignment not found"));
+		submissionRepository.deleteAll(submissionRepository.findByAssignmentIdOrderByCreatedAtAsc(id));
+		assignmentRepository.delete(assignment);
+	}
+
+	// ── Learner ──────────────────────────────────────────────────
+
+	public List<LearnerAssignmentResponseDto> listMyAssignments() {
+		User learner = getCurrentUser();
+		Map<UUID, Assignment> cache = new HashMap<>();
+		return submissionRepository.findByLearnerIdOrderByCreatedAtDesc(learner.getId())
+				.stream()
+				.map(submission -> {
+					Assignment assignment = cache.computeIfAbsent(submission.getAssignmentId(),
+							aid -> assignmentRepository.findById(aid).orElse(null));
+					return assignment == null ? null : toLearnerDto(assignment, submission);
+				})
+				.filter(Objects::nonNull)
+				.collect(Collectors.toList());
+	}
+
+	@Transactional
+	public LearnerAssignmentResponseDto submit(UUID submissionId, SubmitAssignmentRequestDto dto) {
+		User learner = getCurrentUser();
+		AssignmentSubmission submission = submissionRepository.findByIdAndLearnerId(submissionId, learner.getId())
+				.orElseThrow(() -> new NotFoundException("Assignment submission not found"));
+
+		boolean hasText = dto.answerText() != null && !dto.answerText().isBlank();
+		boolean hasFiles = dto.attachments() != null && !dto.attachments().isEmpty();
+		if (!hasText && !hasFiles) {
+			throw new BadRequestException("Enter an answer or attach at least one file before submitting.");
+		}
+
+		submission.setAnswerText(dto.answerText());
+		submission.setAttachmentsJson(serializeAttachments(dto.attachments()));
+		submission.setStatus(AssignmentSubmissionStatus.SUBMITTED);
+		submission.setSubmittedAt(Instant.now());
+		AssignmentSubmission updated = submissionRepository.save(submission);
+
+		Assignment assignment = assignmentRepository.findById(submission.getAssignmentId())
+				.orElseThrow(() -> new NotFoundException("Assignment not found"));
+		return toLearnerDto(assignment, updated);
+	}
+
+	// ── Mapping ──────────────────────────────────────────────────
+
+	private AssignmentResponseDto toAdminDto(Assignment assignment, boolean includeSubmissions) {
+		List<AssignmentSubmission> submissions = submissionRepository.findByAssignmentIdOrderByCreatedAtAsc(assignment.getId());
+		int total = submissions.size();
+		int submitted = (int) submissions.stream()
+				.filter(s -> s.getStatus() == AssignmentSubmissionStatus.SUBMITTED)
+				.count();
+
+		List<AssignmentSubmissionResponseDto> submissionDtos = null;
+		if (includeSubmissions) {
+			submissionDtos = submissions.stream().map(this::toSubmissionDto).collect(Collectors.toList());
+		}
+
+		return new AssignmentResponseDto(
+				assignment.getId(),
+				assignment.getTitle(),
+				assignment.getInstructions(),
+				assignment.getDueDate(),
+				resignAttachments(assignment.getAttachmentsJson()),
+				total,
+				submitted,
+				assignment.getCreatedAt(),
+				assignment.getUpdatedAt(),
+				submissionDtos
+		);
+	}
+
+	private AssignmentSubmissionResponseDto toSubmissionDto(AssignmentSubmission submission) {
+		User learner = userRepository.findById(submission.getLearnerId()).orElse(null);
+		String name = learner != null
+				? (safe(learner.getFirstName()) + " " + safe(learner.getLastName())).trim()
+				: "Unknown learner";
+		return new AssignmentSubmissionResponseDto(
+				submission.getId(),
+				submission.getAssignmentId(),
+				submission.getLearnerId(),
+				name.isBlank() ? "Unknown learner" : name,
+				learner != null ? learner.getEmail() : null,
+				submission.getStatus(),
+				submission.getAnswerText(),
+				resignAttachments(submission.getAttachmentsJson()),
+				submission.getFeedback(),
+				submission.getSubmittedAt()
+		);
+	}
+
+	private LearnerAssignmentResponseDto toLearnerDto(Assignment assignment, AssignmentSubmission submission) {
+		return new LearnerAssignmentResponseDto(
+				submission.getId(),
+				assignment.getId(),
+				assignment.getTitle(),
+				assignment.getInstructions(),
+				assignment.getDueDate(),
+				resignAttachments(assignment.getAttachmentsJson()),
+				submission.getStatus(),
+				submission.getAnswerText(),
+				resignAttachments(submission.getAttachmentsJson()),
+				submission.getFeedback(),
+				submission.getSubmittedAt(),
+				submission.getCreatedAt()
+		);
+	}
+
+	// ── Attachments (stored as keys, re-signed on read) ──────────
+
+	private String serializeAttachments(List<AssignmentAttachmentDto> attachments) {
+		if (attachments == null || attachments.isEmpty()) {
+			return null;
+		}
+		try {
+			List<AssignmentAttachmentDto> stored = attachments.stream()
+					.filter(a -> a != null && a.key() != null && !a.key().isBlank())
+					.map(a -> {
+						// The upload already returns a bare object key; only strip a URL down to
+						// a key when the client happened to send a full URL.
+						String extracted = minioConfig.extractObjectKey(a.key());
+						String key = (extracted != null && !extracted.isBlank()) ? extracted : a.key();
+						return new AssignmentAttachmentDto(a.name(), key, null, a.mimeType());
+					})
+					.collect(Collectors.toList());
+			return stored.isEmpty() ? null : MAPPER.writeValueAsString(stored);
+		} catch (Exception e) {
+			log.warn("Could not serialize assignment attachments: {}", e.getMessage());
+			return null;
+		}
+	}
+
+	private List<AssignmentAttachmentDto> resignAttachments(String json) {
+		if (json == null || json.isBlank()) {
+			return List.of();
+		}
+		try {
+			List<AssignmentAttachmentDto> items = MAPPER.readValue(
+					json, MAPPER.getTypeFactory().constructCollectionType(List.class, AssignmentAttachmentDto.class));
+			return items.stream()
+					.map(a -> new AssignmentAttachmentDto(a.name(), a.key(), presign(a.key(), a.mimeType()), a.mimeType()))
+					.collect(Collectors.toList());
+		} catch (Exception e) {
+			log.warn("Could not read assignment attachments: {}", e.getMessage());
+			return List.of();
+		}
+	}
+
+	private String presign(String key, String mimeType) {
+		if (key == null || key.isBlank()) {
+			return null;
+		}
+		try {
+			String type = mimeType != null ? mimeType.toLowerCase(Locale.ROOT) : "";
+			boolean isVideo = type.startsWith("video/") || key.toLowerCase(Locale.ROOT).contains("/videos/");
+			return isVideo ? minioConfig.getVideoPresignedUrl(key) : minioConfig.getDocumentPresignedUrl(key);
+		} catch (Exception e) {
+			log.warn("Could not re-sign assignment attachment '{}': {}", key, e.getMessage());
+			return null;
+		}
+	}
+
+	private String safe(String value) {
+		return value != null ? value : "";
+	}
+
+	private User getCurrentUser() {
+		String email = SecurityContextHolder.getContext().getAuthentication().getName();
+		return userRepository.findByEmail(email)
+				.orElseThrow(() -> new NotFoundException("Authenticated user not found: " + email));
+	}
+}

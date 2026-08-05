@@ -16,9 +16,11 @@ public record CreateModuleRequestDto(
 		String description,
 		
 		String contentUrl,
-		
+
 		String uploadVideo,
-		
+
+		java.util.List<ModuleMediaItemDto> mediaItems,
+
 		@Valid
 		@NotEmpty(message = "Each module must have at least one quiz")
 		List< CreateQuizRequestDto > quizzes,

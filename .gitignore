@@ -33,3 +33,7 @@ build/
 ### VS Code ###
 .vscode/
 text
+
+# Runtime-generated local storage and SCORM test fixtures
+/src/main/resources/uploads/
+/test scorm/

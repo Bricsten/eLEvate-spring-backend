@@ -28,7 +28,7 @@ public class ScormQuiz {
 	@JoinColumn(name = "scorm_package_draft_id", nullable = false, foreignKey = @ForeignKey(name = "fk_scorm_quiz_draft"))
 	private ScormPackageDraft draft;
 
-	@Column(nullable = false)
+	@Column(nullable = false, columnDefinition = "TEXT")
 	private String title;
 
 	@Column(columnDefinition = "TEXT")

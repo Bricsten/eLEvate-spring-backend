@@ -129,35 +129,9 @@ public class CourseService {
 			}
 			
 			if (dto.modules() != null && !dto.modules().isEmpty()) {
-				List< Module > modules = dto.modules().stream().map( moduleDto -> {
-					
-					Module module = moduleMapper.toEntity(moduleDto);
-					module.setCourse(course);
-					
-					if (moduleDto.quizzes() != null && !moduleDto.quizzes().isEmpty()) {
-						List< Quiz > quizzes = moduleDto.quizzes().stream().map( quizDto -> {
-							Quiz quiz = quizMapper.toEntity(quizDto);
-							quiz.setModule(module);
-							return quiz;
-						}).collect( Collectors.toList());
-						module.setQuizzes(quizzes);
-					}
-					
-					if (moduleDto.questions() != null && !moduleDto.questions().isEmpty()) {
-						List<Question> questions = moduleDto.questions().stream().map(questionDto -> {
-							Question question = questionMapper.toEntity(questionDto);
-							question.setModule(module);
-							return question;
-						}).collect(Collectors.toList());
-						module.setQuestions(questions);
-					}
-					
-					return module;
-				}).collect(Collectors.toList());
-				
-				course.setModules(modules);
+				course.setModules(buildModulesFor(course, dto.modules()));
 			}
-			
+
 			Course saved = courseRepository.save(course);
 			log.info("Course created — id: {}, owner: {}, modules: {}",
 					saved.getId(), owner.getEmail(), saved.getModules().size());
@@ -295,7 +269,14 @@ public class CourseService {
 			if (dto.dueDate()           != null) course.setDueDate(dto.dueDate());
 			if (dto.completionRule()    != null) course.setCompletionRule(dto.completionRule());
 			if (dto.visibility()        != null) course.setVisibility(dto.visibility());
-			
+
+			// When the editor re-sends the module list, fully replace the existing modules so
+			// updated media (multiple videos/PDFs), quizzes, and questions are persisted.
+			if (dto.modules() != null && !dto.modules().isEmpty()) {
+				course.getModules().clear();
+				course.getModules().addAll(buildModulesFor(course, dto.modules()));
+			}
+
 			boolean hasVideo = dto.uploadVideo() != null && !dto.uploadVideo().isEmpty();
 			boolean hasQuiz  = dto.uploadQuiz()  != null && !dto.uploadQuiz().isEmpty();
 			
@@ -482,6 +463,49 @@ public class CourseService {
 			return owner;
 		}
 
+		private static final com.fasterxml.jackson.databind.ObjectMapper MEDIA_MAPPER =
+				new com.fasterxml.jackson.databind.ObjectMapper();
+
+		/** Builds fully-wired Module entities (media JSON + quizzes + questions) for a course. */
+		private List<Module> buildModulesFor(Course course, List<com.scorm.elevate.dtos.module.CreateModuleRequestDto> moduleDtos) {
+			return moduleDtos.stream().map(moduleDto -> {
+				Module module = moduleMapper.toEntity(moduleDto);
+				module.setCourse(course);
+				module.setMediaItemsJson(serializeMediaItems(moduleDto.mediaItems()));
+
+				if (moduleDto.quizzes() != null && !moduleDto.quizzes().isEmpty()) {
+					List<Quiz> quizzes = moduleDto.quizzes().stream().map(quizDto -> {
+						Quiz quiz = quizMapper.toEntity(quizDto);
+						quiz.setModule(module);
+						return quiz;
+					}).collect(Collectors.toList());
+					module.setQuizzes(quizzes);
+				}
+
+				if (moduleDto.questions() != null && !moduleDto.questions().isEmpty()) {
+					List<Question> questions = moduleDto.questions().stream().map(questionDto -> {
+						Question question = questionMapper.toEntity(questionDto);
+						question.setModule(module);
+						return question;
+					}).collect(Collectors.toList());
+					module.setQuestions(questions);
+				}
+
+				return module;
+			}).collect(Collectors.toList());
+		}
+
+		private String serializeMediaItems(java.util.List<com.scorm.elevate.dtos.module.ModuleMediaItemDto> items) {
+			if (items == null || items.isEmpty()) {
+				return null;
+			}
+			try {
+				return MEDIA_MAPPER.writeValueAsString(items);
+			} catch (Exception e) {
+				return null;
+			}
+		}
+
 		private CreateCourseResponseDto resolveMediaUrls(CreateCourseResponseDto dto) {
 			String videoUrl = (dto.uploadVideo() != null && !dto.uploadVideo().isBlank())
 					? minioConfig.getVideoPresignedUrl(dto.uploadVideo())
@@ -510,9 +534,79 @@ public class CourseService {
 					dto.price(),
 					dto.teacherId(),
 					dto.teacherName(),
-					dto.modules(),
+					resolveModuleMedia(dto.modules()),
 					dto.createdAt(),
 					dto.updatedAt()
 			);
+		}
+
+		/** Re-signs every module's media (contentUrl, uploadVideo, media list) into fresh presigned URLs. */
+		private java.util.List<com.scorm.elevate.dtos.module.CreateModuleResponseDto> resolveModuleMedia(
+				java.util.List<com.scorm.elevate.dtos.module.CreateModuleResponseDto> modules) {
+			if (modules == null || modules.isEmpty()) {
+				return modules;
+			}
+			return modules.stream().map(m -> new com.scorm.elevate.dtos.module.CreateModuleResponseDto(
+					m.id(),
+					m.title(),
+					m.description(),
+					resignMediaUrl(m.contentUrl(), false),
+					resignMediaUrl(m.uploadVideo(), true),
+					resignMediaItemsJson(m.mediaItemsJson()),
+					m.quizzes(),
+					m.questions(),
+					m.createdAt(),
+					m.updatedAt()
+			)).collect(Collectors.toList());
+		}
+
+		/** Turns a stored media value (expired presigned URL or key) into a fresh presigned URL. */
+		private String resignMediaUrl(String stored, boolean video) {
+			if (stored == null || stored.isBlank()) {
+				return stored;
+			}
+			try {
+				String key = minioConfig.extractObjectKey(stored);
+				if (key == null || key.isBlank()) {
+					// Not a bucket URL — it may already be a bare object key. Use it directly
+					// unless it's some other absolute URL we can't resolve.
+					boolean isUrl = stored.startsWith("http://") || stored.startsWith("https://");
+					if (isUrl) {
+						return stored;
+					}
+					key = stored.startsWith("/") ? stored.substring(1) : stored;
+				}
+				String lower = key.toLowerCase();
+				boolean isVideo = video || lower.contains("/videos/")
+						|| lower.endsWith(".mp4") || lower.endsWith(".webm")
+						|| lower.endsWith(".mov") || lower.endsWith(".m4v");
+				return isVideo ? minioConfig.getVideoPresignedUrl(key) : minioConfig.getDocumentPresignedUrl(key);
+			} catch (Exception e) {
+				log.warn("Could not re-sign module media '{}': {}", stored, e.getMessage());
+				return stored;
+			}
+		}
+
+		/** Re-signs each URL inside a module's media-items JSON array. */
+		private String resignMediaItemsJson(String mediaItemsJson) {
+			if (mediaItemsJson == null || mediaItemsJson.isBlank()) {
+				return mediaItemsJson;
+			}
+			try {
+				java.util.List<com.scorm.elevate.dtos.module.ModuleMediaItemDto> items = MEDIA_MAPPER.readValue(
+						mediaItemsJson,
+						MEDIA_MAPPER.getTypeFactory().constructCollectionType(
+								java.util.List.class, com.scorm.elevate.dtos.module.ModuleMediaItemDto.class));
+				java.util.List<com.scorm.elevate.dtos.module.ModuleMediaItemDto> resigned = items.stream()
+						.map(it -> new com.scorm.elevate.dtos.module.ModuleMediaItemDto(
+								it.type(),
+								resignMediaUrl(it.url(), "Video".equalsIgnoreCase(it.type())),
+								it.title()))
+						.collect(Collectors.toList());
+				return MEDIA_MAPPER.writeValueAsString(resigned);
+			} catch (Exception e) {
+				log.warn("Could not re-sign module media list: {}", e.getMessage());
+				return mediaItemsJson;
+			}
 		}
 }

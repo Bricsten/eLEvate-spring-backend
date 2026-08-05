@@ -239,13 +239,41 @@ public class ScormSessionService {
 				content.getManifestIdentifier(),
 				content.getLaunchFile(),
 				content.getResourceCount(),
-					"/api/" + "v1" + "/scorm-content/" + content.getId() + "/launch",
+					buildLaunchUrl(content),
 					session.getStartedAt(),
 					session.getLastAccessedAt(),
 					session.getCompletedAt(),
 				session.getCreatedAt(),
 				session.getUpdatedAt()
 		);
+	}
+
+	private String buildLaunchUrl(ScormContent content) {
+		if (content.getUploadPackages() != null && isZipPackage(content.getUploadPackages())) {
+			String launchFile = content.getLaunchFile();
+			if (launchFile != null && !launchFile.isBlank()) {
+				return "/api/v1/scorm-content/" + content.getId() + "/assets/" + encodeLaunchPath(launchFile);
+			}
+		}
+
+		return "/api/v1/scorm-content/" + content.getId() + "/launch";
+	}
+
+	private boolean isZipPackage(String uploadPackages) {
+		String lower = uploadPackages.toLowerCase();
+		return lower.contains(".zip") || lower.contains("format=zip") || lower.contains("/zip/");
+	}
+
+	private String encodeLaunchPath(String path) {
+		if (path == null || path.isBlank()) {
+			return "";
+		}
+
+		return java.util.Arrays.stream(path.replace("\\", "/").replaceFirst("^/+", "").split("/"))
+				.filter(segment -> !segment.isBlank())
+				.map(segment -> java.net.URLEncoder.encode(segment, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20"))
+				.reduce((left, right) -> left + "/" + right)
+				.orElse("");
 	}
 
 	private void upsertEnrollment(UUID scormContentId, UUID learnerId, ScormSession session, boolean isNewSession) {
@@ -336,8 +364,17 @@ public class ScormSessionService {
 		LocalDate issueDate = session.getCompletedAt() != null
 				? session.getCompletedAt().atZone(ZoneId.systemDefault()).toLocalDate()
 				: LocalDate.now();
+		Long completionDurationMinutes = content.getEstimatedDuration();
 
-		certificateService.issueCertificateForCompletion(recipientName, content.getTitle(), issueDate);
+		certificateService.issueCertificateForCompletion(
+				recipientName,
+				content.getTitle(),
+				issueDate,
+				completionDurationMinutes,
+				session.getLearnerId(),
+				"SCORM_SESSION",
+				session.getId()
+		);
 		log.info("SCORM certificate issued or already existed for learner '{}' and content '{}'", recipientName, content.getTitle());
 	}
 }

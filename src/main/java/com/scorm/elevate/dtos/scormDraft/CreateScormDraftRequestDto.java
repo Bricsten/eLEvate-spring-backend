@@ -17,7 +17,7 @@ public record CreateScormDraftRequestDto(
 		@NotNull(message = "SCORM version is required")
 		ScormVersionType scormVersion,
 		@NotNull(message = "Category is required")
-		CategoryType category,
+		String category,
 		@NotNull(message = "Difficulty is required")
 		DifficultyType difficulty,
 		@NotNull(message = "Estimated duration is required")

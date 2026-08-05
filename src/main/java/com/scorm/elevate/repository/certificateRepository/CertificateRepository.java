@@ -8,8 +8,10 @@ import java.util.UUID;
 
 public interface CertificateRepository extends JpaRepository<Certificate, UUID> {
     List<Certificate> findAllByOrderByCreatedAtDesc();
+    List<Certificate> findAllByLearnerIdOrderByCreatedAtDesc(UUID learnerId);
     List<Certificate> findAllByRecipientNameIgnoreCaseOrderByCreatedAtDesc(String recipientName);
     boolean existsByRecipientNameIgnoreCaseAndCourseNameIgnoreCaseAndIssueDate(String recipientName, String courseName, java.time.LocalDate issueDate);
     java.util.Optional<Certificate> findFirstByRecipientNameIgnoreCaseAndCourseNameIgnoreCaseAndIssueDateOrderByCreatedAtDesc(String recipientName, String courseName, java.time.LocalDate issueDate);
+    java.util.Optional<Certificate> findFirstBySourceTypeAndSourceId(String sourceType, UUID sourceId);
     boolean existsByCertificateNumber(String certificateNumber);
 }

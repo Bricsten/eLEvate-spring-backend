@@ -12,6 +12,7 @@ public record CreateModuleResponseDto(
 		String description,
 		String contentUrl,
 		String uploadVideo,
+		String mediaItemsJson,
 		List< CreateQuizResponseDto > quizzes,
 		List< CreateQuestionResponseDto > questions,
 		Instant createdAt,

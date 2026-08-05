@@ -2,6 +2,7 @@ package com.scorm.elevate.controller.scormDraftController;
 
 import com.scorm.elevate.config.customSuccessResponseMessage.CustomSuccessResponseMessage;
 import com.scorm.elevate.dtos.scormDraft.CreateScormDraftRequestDto;
+import com.scorm.elevate.dtos.scormDraft.ScormAssetUploadResponseDto;
 import com.scorm.elevate.dtos.scormDraft.ScormDraftResponseDto;
 import com.scorm.elevate.dtos.scormDraft.ScormDraftStructureRequestDto;
 import com.scorm.elevate.dtos.scormDraft.UpdateScormDraftRequestDto;
@@ -16,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -27,6 +29,18 @@ import java.util.UUID;
 public class ScormDraftController {
 
 	private final ScormDraftService scormDraftService;
+
+	@Operation(summary = "Upload a SCORM draft asset", description = "Uploads an image, video, audio, or document asset to MinIO for use in authored SCORM packages.")
+	@ApiResponse(responseCode = "200", description = "Asset uploaded successfully")
+	@PostMapping(value = "/assets/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	public ResponseEntity<CustomSuccessResponseMessage<ScormAssetUploadResponseDto>> uploadAsset(
+			@RequestPart("file") MultipartFile file
+	) {
+		ScormAssetUploadResponseDto response = scormDraftService.uploadAsset(file);
+		return ResponseEntity.ok(
+				new CustomSuccessResponseMessage<>("SCORM asset uploaded successfully", 200, response)
+		);
+	}
 
 	@Operation(summary = "Create a SCORM draft", description = "Creates a new scratch-authoring draft package.")
 	@ApiResponse(responseCode = "201", description = "SCORM draft created successfully")

@@ -33,7 +33,7 @@ public interface ScormContentRepository  extends JpaRepository < ScormContent, U
 		    """)
 		Page <ScormContent> searchWithFilters(
 				@Param ("keyword")    String keyword,
-				@Param("category") CategoryType category,
+				@Param("category") String category,
 				@Param("difficulty") DifficultyType difficulty,
 				@Param("language") LanguageType language,
 				@Param("visibility") ContentVisibilityType visibility,
