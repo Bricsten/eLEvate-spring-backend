@@ -302,11 +302,57 @@ public class ScormPortableRuntime {
 		            }
 		
 		            function writeLocalProgress(data) {
+		                var ok = false;
 		                try {
 		                    window.localStorage.setItem(_progressKey(), JSON.stringify(data || {}));
-		                    return true;
+		                    ok = true;
+		                } catch (err) {}
+		                try {
+		                    // Mirror to the server State API for cross-device resume (best effort;
+		                    // the tracker exposes __elevateState when the package reports xAPI).
+		                    if (window.__elevateState) {
+		                        window.__elevateState.save("elevate-resume", data || {});
+		                    }
+		                } catch (err) {}
+		                return ok;
+		            }
+
+		            // Merge locally-stored progress with a server copy (from another device):
+		            // completion markers are unioned, percent/score take the better value.
+		            function _mergeProgress(local, remote) {
+		                local = local || {};
+		                remote = remote || {};
+		                var merged = {};
+		                merged.lessons = Object.assign({}, remote.lessons || {}, local.lessons || {});
+		                merged.quizzes = Object.assign({}, remote.quizzes || {}, local.quizzes || {});
+		                merged.total = local.total || remote.total || 0;
+		                merged.percent = Math.max(local.percent || 0, remote.percent || 0);
+		                var ls = local.score != null ? local.score : -1;
+		                var rs = remote.score != null ? remote.score : -1;
+		                var best = Math.max(ls, rs);
+		                merged.score = best >= 0 ? best : null;
+		                merged.lastLocation = local.lastLocation || remote.lastLocation || "index";
+		                return merged;
+		            }
+
+		            // Pull the server's resume copy (if any) and merge it into localStorage, then
+		            // invoke the callback so the page can re-render progress. This is what makes a
+		            // fresh device continue where another one left off.
+		            function syncFromServer(cb) {
+		                try {
+		                    if (!window.__elevateState) { if (cb) cb(false); return; }
+		                    window.__elevateState.load("elevate-resume", function (remote) {
+		                        if (remote && typeof remote === "object") {
+		                            try {
+		                                var raw = window.localStorage.getItem(_progressKey());
+		                                var local = raw ? JSON.parse(raw) : null;
+		                                window.localStorage.setItem(_progressKey(), JSON.stringify(_mergeProgress(local, remote)));
+		                            } catch (err) {}
+		                        }
+		                        if (cb) cb(true);
+		                    });
 		                } catch (err) {
-		                    return false;
+		                    if (cb) cb(false);
 		                }
 		            }
 		
@@ -318,6 +364,7 @@ public class ScormPortableRuntime {
 		                bankTime: bankTime,
 		                readLocalProgress: readLocalProgress,
 		                writeLocalProgress: writeLocalProgress,
+		                syncFromServer: syncFromServer,
 		                terminate: terminate,
 		                finish: terminate,
 		                getLastError: getLastError,

@@ -58,7 +58,7 @@ public class XapiLrsClient {
             String statementJson,
             boolean isTest
     ) {
-        String statementsUrl = endpointUrl + "/statements";
+        String statementsUrl = buildStatementsUrl(endpointUrl);
         Instant testedAt = Instant.now();
 
         try {
@@ -98,6 +98,19 @@ public class XapiLrsClient {
                     testedAt
             );
         }
+    }
+
+    /**
+     * Normalises the configured endpoint into the xAPI statements URL.
+     * Tolerates a trailing slash (e.g. Veracity's "https://.../xapi/") and a
+     * pasted full ".../statements" URL, so both resolve to a single valid path.
+     */
+    private static String buildStatementsUrl(String endpointUrl) {
+        String base = endpointUrl == null ? "" : endpointUrl.trim();
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        return base.endsWith("/statements") ? base : base + "/statements";
     }
 
     private static void applyAuth(

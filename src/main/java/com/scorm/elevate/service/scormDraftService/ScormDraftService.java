@@ -799,6 +799,10 @@ public class ScormDraftService {
 				              success: score >= passingScore,
 				              score: { scaled: score / 100, raw: score, min: 0, max: 100 }
 				            });
+				            window.__xapiTracker.send(score >= passingScore ? "passed" : "failed", {
+				              success: score >= passingScore,
+				              score: { scaled: score / 100, raw: score, min: 0, max: 100 }
+				            });
 				          }
 				          updateStatus("Marked complete and reported to the LMS.");
 				        });
@@ -817,6 +821,10 @@ public class ScormDraftService {
 				        saveProgress();
 				        if (window.__xapiTracker) {
 				          window.__xapiTracker.send("initialized");
+				          // Prior progress at open = the learner is resuming an earlier session.
+				          if (progress.percent > 0 || Object.keys(progress.lessons || {}).length > 0 || Object.keys(progress.quizzes || {}).length > 0) {
+				            window.__xapiTracker.send("resumed");
+				          }
 				        }
 				        refreshCompleteButton();
 				        // Reflect the latest quiz score on the LMS dashboard as soon as the learner
@@ -824,6 +832,19 @@ public class ScormDraftService {
 				        if (progress.score != null) {
 				          SCORM_API.setScore(progress.score, 0, 100);
 				          SCORM_API.commit();
+				        }
+				        // Cross-device resume: pull any progress this learner made on another device
+				        // (server State API) and re-render once it has merged into local progress.
+				        if (SCORM_API.syncFromServer) {
+				          SCORM_API.syncFromServer(function () {
+				            loadProgress();
+				            saveProgress();
+				            refreshCompleteButton();
+				            if (progress.score != null) {
+				              SCORM_API.setScore(progress.score, 0, 100);
+				              SCORM_API.commit();
+				            }
+				          });
 				        }
 				      })();
 				    </script>
@@ -948,7 +969,7 @@ public class ScormDraftService {
 				        SCORM_API.setLocation(key);
 				        SCORM_API.setStatus("incomplete");
 				        SCORM_API.commit();
-				        if (window.__xapiTracker) window.__xapiTracker.send("progressed", { progress: progress.percent || 0, activityId: key, activityName: "%s" });
+				        if (window.__xapiTracker) { window.__xapiTracker.send("experienced", { activityId: key, activityName: "%s" }); window.__xapiTracker.send("completed", { completion: true, activityId: key, activityName: "%s" }); }
 				        document.getElementById("statusText").textContent = "Lesson progress saved.";
 				      })();
 				    </script>
@@ -963,6 +984,7 @@ public class ScormDraftService {
 				blocksHtml,
 				nextHref,
 				index,
+				escapeJs(lesson.title() != null ? lesson.title() : "Lesson " + index),
 				escapeJs(lesson.title() != null ? lesson.title() : "Lesson " + index)
 		);
 	}
@@ -1061,9 +1083,11 @@ public class ScormDraftService {
 				      (function () {
 				        var passingScore = %d;
 				        var quizKey = "quiz-%d";
+				        var quizName = "%s";
 				        SCORM_API.initialize();
 				        SCORM_API.setLocation(quizKey);
 				        SCORM_API.commit();
+				        if (window.__xapiTracker) window.__xapiTracker.send("attempted", { activityId: quizKey, activityName: quizName });
 
 				        var quizForm = document.getElementById("quizForm");
 				        var submitBtn = quizForm.querySelector("button[type=submit]");
@@ -1146,6 +1170,9 @@ public class ScormDraftService {
 				          // course-home "Mark Complete" gate (which also requires all lessons opened).
 				          SCORM_API.setStatus("incomplete");
 				          SCORM_API.commit();
+				          if (window.__xapiTracker) {
+				            window.__xapiTracker.send(passed ? "passed" : "failed", { success: passed, activityId: quizKey, activityName: quizName, score: { scaled: percent / 100, raw: percent, min: 0, max: 100 } });
+				          }
 
 				          if (passed) {
 				            lockPassed(percent);
@@ -1167,7 +1194,8 @@ public class ScormDraftService {
 				questionsHtml.length() == 0 ? "<div class=\"panel\">No questions authored for this quiz.</div>" : questionsHtml,
 				nextHref,
 				passingScore,
-				index
+				index,
+				escapeJs(quiz.title() != null ? quiz.title() : "Quiz " + index)
 		);
 	}
 

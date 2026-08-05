@@ -48,6 +48,7 @@ public class XapiTrackerScriptBuilder {
         String safeApiVersion = apiVersion != null ? apiVersion.trim() : "v1";
         String activityId = base + "/activities/courses/" + scormContentId;
         String endpoint = base + "/api/" + safeApiVersion + "/xapi/statements?token=" + ingestToken;
+        String stateEndpoint = base + "/api/" + safeApiVersion + "/xapi/activities/state";
         String safeTitle = escapeJs(courseTitle != null ? courseTitle : "Course");
         int version = versionNumber != null ? versionNumber : 1;
 
@@ -60,6 +61,8 @@ public class XapiTrackerScriptBuilder {
               var REGISTRATION = "%s";
               var COURSE_TITLE = "%s";
               var VERSION_EXT = "%s";
+              var STATE_ENDPOINT = "%s";
+              var STATE_TOKEN = "%s";
               var sentCompletion = false;
 
               var VERBS = {
@@ -67,10 +70,12 @@ public class XapiTrackerScriptBuilder {
                 initialized: "http://adlnet.gov/expapi/verbs/initialized",
                 experienced: "http://adlnet.gov/expapi/verbs/experienced",
                 progressed: "http://adlnet.gov/expapi/verbs/progressed",
+                attempted: "http://adlnet.gov/expapi/verbs/attempted",
                 answered: "http://adlnet.gov/expapi/verbs/answered",
                 completed: "http://adlnet.gov/expapi/verbs/completed",
                 passed: "http://adlnet.gov/expapi/verbs/passed",
                 failed: "http://adlnet.gov/expapi/verbs/failed",
+                resumed: "http://adlnet.gov/expapi/verbs/resumed",
                 terminated: "http://adlnet.gov/expapi/verbs/terminated",
                 suspended: "http://adlnet.gov/expapi/verbs/suspended"
               };
@@ -195,6 +200,35 @@ public class XapiTrackerScriptBuilder {
                 send("completed", extra || { completion: true, success: true, score: { scaled: 1.0, raw: 100, min: 0, max: 100 } });
               }
 
+              // xAPI State API bridge — lets the SCORM runtime persist/restore resume
+              // data on the server (keyed by this registration) for cross-device continuation.
+              function _stateUrl(stateId) {
+                return STATE_ENDPOINT
+                  + "?activityId=" + encodeURIComponent(ACTIVITY_ID)
+                  + "&registration=" + encodeURIComponent(REGISTRATION)
+                  + "&stateId=" + encodeURIComponent(stateId)
+                  + "&token=" + encodeURIComponent(STATE_TOKEN);
+              }
+              function saveState(stateId, obj) {
+                try {
+                  fetch(_stateUrl(stateId), {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(obj || {}),
+                    keepalive: true
+                  });
+                } catch (e) { /* never break the course */ }
+              }
+              function loadState(stateId, cb) {
+                try {
+                  fetch(_stateUrl(stateId), { method: "GET" })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (data) { cb(data); })
+                    .catch(function () { cb(null); });
+                } catch (e) { cb(null); }
+              }
+              window.__elevateState = { save: saveState, load: loadState };
+
               window.__xapiTracker = { send: send, sendCompletion: sendCompletion };
               // Only the course home page opens/closes the session. Lesson and quiz pages
               // just expose the tracker so they can emit progressed/answered statements,
@@ -212,7 +246,9 @@ public class XapiTrackerScriptBuilder {
                 version,
                 regId,
                 safeTitle,
-                VERSION_EXTENSION
+                VERSION_EXTENSION,
+                stateEndpoint,
+                ingestToken
         );
     }
 
