@@ -7,6 +7,8 @@ import com.scorm.elevate.entity.shoppingCart.ShoppingCart;
 import com.scorm.elevate.entity.user.User;
 import com.scorm.elevate.enums.PaymentStatus;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
+import com.scorm.elevate.exception.globalStripeException.GlobalStripeException;
+import com.scorm.elevate.exception.internalServerErrorException.InternalServerErrorException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.exception.paymentProcessingException.PaymentProcessingException;
 import com.scorm.elevate.exception.unAuthorizedException.UnAuthorizedException;
@@ -16,9 +18,11 @@ import com.scorm.elevate.repository.cartRepository.ShoppingCartRepository;
 import com.scorm.elevate.repository.paymentRepository.PaymentRepository;
 import com.scorm.elevate.repository.userRepository.UserRepository;
 import com.stripe.Stripe;
+import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentIntent;
 import com.stripe.model.Refund;
 import com.stripe.model.checkout.Session;
+import com.stripe.net.RequestOptions;
 import com.stripe.param.PaymentIntentCancelParams;
 import com.stripe.param.RefundCreateParams;
 import com.stripe.param.checkout.SessionCreateParams;
@@ -33,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -61,86 +66,119 @@ public class PaymentService {
 			private long toCents(BigDecimal amount) {
 				return amount.multiply(BigDecimal.valueOf(100)).longValue();
 			}
-			
-			public PaymentResponse processPayment( PaymentRequest paymentRequest) {
-				Stripe.apiKey = stripeSecretKey;
-				
+
+			@Transactional
+			public PaymentResponse processPayment(PaymentRequest paymentRequest)  {
+
 				User student = currentStudent();
 				log.info("Processing payment for student [{}], cart [{}]",
 						student.getId(), paymentRequest.cartId());
-				
+
 				ShoppingCart cart = shoppingCartRepository
-						                    .findByIdWithItems(paymentRequest.cartId())
-						                    .orElseThrow(() -> new NotFoundException(
-								                    "Cart not found: " + paymentRequest.cartId()));
-				
+						.findByIdWithItems(paymentRequest.cartId())
+						.orElseThrow(() -> new NotFoundException(
+								"Cart not found: " + paymentRequest.cartId()));
+
 				if (!cart.getStudent().getId().equals(student.getId())) {
 					throw new UnAuthorizedException(
 							"Cart [" + paymentRequest.cartId() + "] does not belong to your account");
 				}
-				
+
 				if (cart.getItems().isEmpty()) {
 					throw new BadRequestException("Cannot checkout an empty cart");
 				}
-				
+
+				try {
+					Optional<Payment> existing = paymentRepository.findByCartIdAndStatus(
+							cart.getId(),
+							PaymentStatus.PENDING);
+
+					RequestOptions options = RequestOptions.builder()
+							.setApiKey(stripeSecretKey)
+							.build();
+
+					if (existing.isPresent()) {
+						Session session = Session.retrieve(
+								existing.get().getStripeSessionId(), options);
+
+						return paymentMapper.enrichWithCheckoutUrl(
+								paymentMapper.toResponse(existing.get()),
+								session.getUrl()
+						);
+					}
+				} catch (StripeException ex) {
+					throw new GlobalStripeException("Stripe processing failed for cart: "
+							+ paymentRequest.cartId(), ex);
+				}
+
+				boolean alreadyPurchased = paymentRepository.existsSuccessfulPayment(cart.getId());
+				if (alreadyPurchased) {
+					throw new BadRequestException("This cart has already been paid.");
+				}
+
 				BigDecimal serverTotal = cartItemRepository
-						                         .sumPriceSnapshotByCartId(cart.getId());
-				
+						.sumPriceSnapshotByCartId(cart.getId());
+
 				if (serverTotal.compareTo(paymentRequest.amount()) != 0) {
-					throw new BadRequestException (
+					throw new BadRequestException(
 							"Amount mismatch: client sent " + paymentRequest.amount()
 									+ " but server computed " + serverTotal);
 				}
-				
+
 				try {
-					List< SessionCreateParams.LineItem> lineItems = cart.getItems().stream()
-							                                               .map(item -> SessionCreateParams.LineItem.builder()
-									                                                            .setQuantity(1L)
-									                                                            .setPriceData(SessionCreateParams.LineItem.PriceData.builder()
-											                                                                          .setCurrency(paymentRequest.currency().name().toLowerCase())
-											                                                                          .setUnitAmount(toCents(item.getPriceSnapshot()))
-											                                                                          .setProductData(
-													                                                                          SessionCreateParams.LineItem.PriceData.ProductData
-															                                                                          .builder()
-															                                                                          .setName(item.getCourse().getTitle())
-															                                                                          .addImage(item.getCourse().getThumbnail())
-															                                                                          .build())
-											                                                                          .build())
-									                                                            .build())
-							                                               .toList();
-					
+					List<SessionCreateParams.LineItem> lineItems = cart.getItems().stream()
+							.map(item -> SessionCreateParams.LineItem.builder()
+									.setQuantity(1L)
+									.setPriceData(SessionCreateParams.LineItem.PriceData.builder()
+											.setCurrency(paymentRequest.currency().name().toLowerCase())
+											.setUnitAmount(toCents(item.getPriceSnapshot()))
+											.setProductData(
+													SessionCreateParams.LineItem.PriceData.ProductData
+															.builder()
+															.setName(item.getCourse().getTitle())
+															.addImage(item.getCourse().getThumbnail())
+															.build())
+											.build())
+									.build())
+							.toList();
+
 					SessionCreateParams params = SessionCreateParams.builder()
-							                             .setMode(SessionCreateParams.Mode.PAYMENT)
-							                             .setSuccessUrl(paymentRequest.successUrl())
-							                             .setCancelUrl(paymentRequest.cancelUrl())
-							                             .setCustomerEmail(student.getEmail())
-							                             .addAllLineItem(lineItems)
-							                             .build();
-					
-					Session session = Session.create(params);
-					
+							.setMode(SessionCreateParams.Mode.PAYMENT)
+							.setSuccessUrl(paymentRequest.successUrl())
+							.setCancelUrl(paymentRequest.cancelUrl())
+							.setCustomerEmail(student.getEmail())
+							.addAllLineItem(lineItems)
+							.build();
+
+					RequestOptions options = RequestOptions.builder()
+							.setApiKey(stripeSecretKey)
+							.setIdempotencyKey(cart.getId().toString())
+							.build();
+
+					Session session = Session.create(params, options);
+
 					Payment payment = paymentMapper.toEntity(paymentRequest);
 					payment.setStudent(student);
+					payment.setCart(cart);
 					payment.setStripeSessionId(session.getId());
 					payment.setStripePaymentIntentId(session.getPaymentIntent());
-					payment.setStatus( PaymentStatus.PENDING);
+					payment.setStatus(PaymentStatus.PENDING);
 					payment.setAmount(serverTotal);
-					
+
 					Payment saved = paymentRepository.save(payment);
 					log.info("Payment [{}] created with Stripe session [{}]",
 							saved.getId(), session.getId());
-					
+
 					PaymentResponse response = paymentMapper.toResponse(saved);
 					return paymentMapper.enrichWithCheckoutUrl(response, session.getUrl());
-					
-				} catch (Exception ex) {
+
+				} catch (StripeException ex) {
 					log.error("Stripe session creation failed for student [{}]: {}",
 							student.getId(), ex.getMessage(), ex);
 					throw new PaymentProcessingException(
 							"Failed to create Stripe checkout session: " + ex.getMessage());
 				}
 			}
-			
 
 			@Transactional(readOnly = true)
 			public Page<PaymentResponse> fetchPaymentHistories(Pageable pageable) {
@@ -190,85 +228,100 @@ public class PaymentService {
 				paymentRepository.delete(payment);
 				log.info("Payment record [{}] deleted", id);
 			}
-			
+
 			public PaymentResponse refundPayment(UUID id) {
 				Stripe.apiKey = stripeSecretKey;
-				
+
 				User student = currentStudent();
 				log.info("Student [{}] requesting refund for payment [{}]", student.getId(), id);
-				
-				Payment payment = paymentRepository.findById(id)
-						                  .orElseThrow(() -> new NotFoundException(
-								                  "Payment not found: " + id));
-				
+
+
+				Payment payment = paymentRepository.findByIdForUpdate(id)
+						.orElseThrow(() -> new NotFoundException("Payment not found: " + id));
+
 				if (!payment.getStudent().getId().equals(student.getId())) {
-					throw new UnAuthorizedException (
+					throw new UnAuthorizedException(
 							"Payment [" + id + "] does not belong to your account");
 				}
-				
+
+				if (payment.getStatus() == PaymentStatus.REFUNDED) {
+					throw new BadRequestException("Payment has already been refunded.");
+				}
+
 				if (payment.getStatus() != PaymentStatus.SUCCEEDED) {
-					throw new BadRequestException (
+					throw new BadRequestException(
 							"Only SUCCEEDED payments can be refunded. Current status: "
 									+ payment.getStatus());
 				}
-				
+
 				try {
 					RefundCreateParams params = RefundCreateParams.builder()
-							                            .setPaymentIntent(payment.getStripePaymentIntentId())
-							                            .build();
-					
-					Refund.create(params);
-					
+							.setPaymentIntent(payment.getStripePaymentIntentId())
+							.build();
+
+					RequestOptions options = RequestOptions.builder()
+							.setIdempotencyKey("refund-" + id.toString())
+							.build();
+
+					Refund refund = Refund.create(params, options);
 					payment.setStatus(PaymentStatus.REFUNDED);
 					Payment saved = paymentRepository.save(payment);
-					log.info("Payment [{}] refunded via Stripe", id);
-					
+					log.info("Payment [{}] refunded via Stripe. Refund ID: {}", id, refund.getId());
+
 					return paymentMapper.toResponse(saved);
-					
-				} catch (Exception ex) {
-					log.error("Stripe refund failed for payment [{}]: {}", id, ex.getMessage(), ex);
-					throw new PaymentProcessingException (
+
+				} catch (StripeException ex) {
+					log.error("Stripe refund failed for payment [{}]", id, ex);
+					throw new InternalServerErrorException(
 							"Stripe refund failed: " + ex.getMessage());
 				}
 			}
 
+			@Transactional
 			public PaymentResponse cancelPayment(UUID id) {
-				Stripe.apiKey = stripeSecretKey;
-				
 				User student = currentStudent();
 				log.info("Student [{}] cancelling payment [{}]", student.getId(), id);
-				
-				Payment payment = paymentRepository.findById(id)
-						                  .orElseThrow(() -> new NotFoundException(
-								                  "Payment not found: " + id));
-				
+
+				Payment payment = paymentRepository.findByIdForUpdate(id)
+						.orElseThrow(() -> new NotFoundException("Payment not found: " + id));
+
 				if (!payment.getStudent().getId().equals(student.getId())) {
-					throw new UnAuthorizedException (
+					throw new UnAuthorizedException(
 							"Payment [" + id + "] does not belong to your account");
 				}
-				
+
+				if (payment.getStatus() == PaymentStatus.CANCELLED) {
+					throw new BadRequestException(
+							"Payment has already been cancelled. Status: " + payment.getStatus());
+				}
+
 				if (payment.getStatus() != PaymentStatus.PENDING) {
-					throw new BadRequestException (
+					throw new BadRequestException(
 							"Only PENDING payments can be cancelled. Current status: "
 									+ payment.getStatus());
 				}
-				
+
 				try {
 					if (payment.getStripePaymentIntentId() != null) {
+						RequestOptions options = RequestOptions.builder()
+								.setApiKey(stripeSecretKey)
+								.setIdempotencyKey("cancel-" + id.toString())
+								.build();
+
 						PaymentIntent intent = PaymentIntent.retrieve(
-								payment.getStripePaymentIntentId());
-						intent.cancel( PaymentIntentCancelParams.builder().build());
+								payment.getStripePaymentIntentId(), options);
+						intent.cancel(PaymentIntentCancelParams.builder().build(), options);
 					}
-					
+
 					payment.setStatus(PaymentStatus.CANCELLED);
 					Payment saved = paymentRepository.save(payment);
 					log.info("Payment [{}] cancelled", id);
-					
+
 					return paymentMapper.toResponse(saved);
-					
-				} catch (Exception ex) {
-					log.error("Stripe cancel failed for payment [{}]: {}", id, ex.getMessage(), ex);
-					throw new PaymentProcessingException(
+
+				} catch (StripeException ex) {
+					log.error("Stripe cancel failed for payment [{}]", id, ex);
+					throw new InternalServerErrorException(
 							"Stripe cancel failed: " + ex.getMessage());
 				}
 			}

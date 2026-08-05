@@ -1,5 +1,6 @@
 package com.scorm.elevate.entity.payment;
 
+import com.scorm.elevate.entity.shoppingCart.ShoppingCart;
 import com.scorm.elevate.entity.user.User;
 import com.scorm.elevate.enums.CurrencyType;
 import com.scorm.elevate.enums.PaymentStatus;
@@ -46,6 +47,10 @@ public class Payment {
 		
 		@Column(nullable = false, precision = 10, scale = 2)
 		private BigDecimal amount;
+
+		@ManyToOne(fetch = FetchType.LAZY)
+		@JoinColumn(name = "cart_id")
+		private ShoppingCart cart;
 		
 		@Column(updatable = false, nullable = false)
 		private Instant createdAt;

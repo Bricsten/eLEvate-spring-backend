@@ -4,11 +4,11 @@ public class UnAuthorizedException extends RuntimeException {
 		super ( message );
 	}
 	
-	public  UnAuthorizedException ( String message, Throwable cause ) {
+	public UnAuthorizedException ( String message, Throwable cause ) {
 		super ( message, cause );
 	}
 	
-	public  UnAuthorizedException ( Throwable cause ) {
+	public UnAuthorizedException ( Throwable cause ) {
 		super ( cause );
 	}
 }

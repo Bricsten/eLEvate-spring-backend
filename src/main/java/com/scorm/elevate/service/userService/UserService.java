@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriComponentsBuilder;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -304,7 +305,7 @@ public UserService(
 
 			long remainingTtlSeconds = Math.max(
 					1,
-					Instant.now().until(jwtConfig.extractExpiration(presentedRefreshToken), java.time.temporal.ChronoUnit.SECONDS)
+					Instant.now().until(jwtConfig.extractExpiration(presentedRefreshToken), ChronoUnit.SECONDS)
 			);
 			tokenBlacklistService.invalidateToken(presentedRefreshToken, remainingTtlSeconds);
 
@@ -383,8 +384,10 @@ public UserService(
 		}
 		
 		@Transactional
-		public LoginResponseDto verifyMagicLink(VerifyMagicLinkToken verifyMagicLinkToken,
-		                                        HttpServletResponse response) {
+		public LoginResponseDto verifyMagicLink(
+				VerifyMagicLinkToken verifyMagicLinkToken,
+				HttpServletResponse response
+		) {
 			User user = userRepository.findByMagicLinkToken(verifyMagicLinkToken.token())
 					            .orElseThrow(() -> new BadRequestException("Invalid or expired magic link"));
 			
@@ -462,8 +465,7 @@ public UserService(
 			User   user  = userRepository.findByEmail(email)
 					               .orElseThrow(() -> new NotFoundException("User not found"));
 			
-			if (user.getPassword() != null &&
-					    passwordEncoder.matches(request.newPassword(), user.getPassword())) {
+			if (user.getPassword() != null && passwordEncoder.matches(request.newPassword(), user.getPassword())) {
 				throw new BadRequestException("New password must be different from the old password");
 			}
 			
