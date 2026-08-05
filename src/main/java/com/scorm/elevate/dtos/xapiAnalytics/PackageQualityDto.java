@@ -13,5 +13,6 @@ public record PackageQualityDto(
 		int passRate,           // passes / completions, %
 		Integer averageScore,   // average score of completions, 0..100, or null
 		List<LessonFunnelDto> lessonFunnel,   // ordered by lesson; where learners drop off
-		List<QuestionStatDto> questions       // per-question correct %, worst first
+		List<QuestionStatDto> questions,      // per-question correct %, worst first
+		List<QuizStatDto> quizzes             // per-quiz pass rate, in quiz order
 ) {}

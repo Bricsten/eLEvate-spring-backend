@@ -195,6 +195,8 @@ public class SecurityConfig {
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/xapi/statements").permitAll()
 							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/xapi/statements").hasAnyRole("ADMIN", "SUPER_ADMIN")
+							                                 // xAPI State API — authenticated by per-registration ingest token in the service layer.
+							                                 .requestMatchers("/api/" + apiVersion + "/xapi/activities/state").permitAll()
 							                                 .requestMatchers("/api/" + apiVersion + "/xapi/lrs/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
 							                                 .requestMatchers("/api/" + apiVersion + "/scorm-drafts/**")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")

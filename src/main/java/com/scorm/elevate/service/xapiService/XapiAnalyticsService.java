@@ -5,6 +5,7 @@ import com.scorm.elevate.dtos.xapiAnalytics.LessonFunnelDto;
 import com.scorm.elevate.dtos.xapiAnalytics.PackageQualityDto;
 import com.scorm.elevate.dtos.xapiAnalytics.PackageQualitySummaryDto;
 import com.scorm.elevate.dtos.xapiAnalytics.QuestionStatDto;
+import com.scorm.elevate.dtos.xapiAnalytics.QuizStatDto;
 import com.scorm.elevate.entity.scormContent.ScormContent;
 import com.scorm.elevate.entity.xapiStatement.XapiStatement;
 import com.scorm.elevate.repository.scormContentRepository.ScormContentRepository;
@@ -105,32 +106,46 @@ public class XapiAnalyticsService {
         Map<String, long[]> questionCounts = new LinkedHashMap<>(); // [total, correct]
         Map<String, String> questionName = new LinkedHashMap<>();
 
+        Map<String, long[]> quizCounts = new LinkedHashMap<>(); // [attempts, passes, fails]
+        Map<String, String> quizName = new LinkedHashMap<>();
+
         for (XapiStatement s : statements) {
             String verb = s.getVerb() != null ? s.getVerb() : "";
             UUID reg = s.getRegistrationId();
+            // Course-level statements carry no object id; per-lesson / per-quiz statements do.
+            // Gating on this keeps item-level completed/passed from inflating course rates.
+            String obj = s.getObjectId();
 
             if (verb.endsWith("launched") || verb.endsWith("initialized")) {
                 if (reg != null) learners.add(reg);
-            } else if (verb.endsWith("completed")) {
+            } else if (verb.endsWith("completed") && obj == null) {
                 if (reg != null) {
                     completions.add(reg);
                     if (Boolean.TRUE.equals(s.getSuccess())) passes.add(reg);
                 }
                 if (s.getScoreScaled() != null) completionScores.add(s.getScoreScaled());
-            } else if (verb.endsWith("passed")) {
+            } else if (verb.endsWith("passed") && obj == null) {
                 if (reg != null) passes.add(reg);
-            } else if (verb.endsWith("progressed") || verb.endsWith("experienced")) {
-                if (s.getObjectId() != null && reg != null) {
-                    lessonReach.computeIfAbsent(s.getObjectId(), k -> new HashSet<>()).add(reg);
-                    if (s.getObjectName() != null) lessonName.putIfAbsent(s.getObjectId(), s.getObjectName());
+            } else if ((verb.endsWith("progressed") || verb.endsWith("experienced") || verb.endsWith("completed"))
+                    && obj != null) {
+                // Lesson-level reach: a lesson viewed, progressed through, or finished.
+                if (reg != null) {
+                    lessonReach.computeIfAbsent(obj, k -> new HashSet<>()).add(reg);
+                    if (s.getObjectName() != null) lessonName.putIfAbsent(obj, s.getObjectName());
                 }
-            } else if (verb.endsWith("answered")) {
-                if (s.getObjectId() != null) {
-                    long[] c = questionCounts.computeIfAbsent(s.getObjectId(), k -> new long[2]);
-                    c[0]++;
-                    if (Boolean.TRUE.equals(s.getSuccess())) c[1]++;
-                    if (s.getObjectName() != null) questionName.putIfAbsent(s.getObjectId(), s.getObjectName());
-                }
+            } else if (verb.endsWith("answered") && obj != null) {
+                long[] c = questionCounts.computeIfAbsent(obj, k -> new long[2]);
+                c[0]++;
+                if (Boolean.TRUE.equals(s.getSuccess())) c[1]++;
+                if (s.getObjectName() != null) questionName.putIfAbsent(obj, s.getObjectName());
+            } else if (verb.endsWith("attempted") && obj != null) {
+                quizCounts.computeIfAbsent(obj, k -> new long[3])[0]++;
+                if (s.getObjectName() != null) quizName.putIfAbsent(obj, s.getObjectName());
+            } else if ((verb.endsWith("passed") || verb.endsWith("failed")) && obj != null) {
+                // Quiz-level outcome (course-level passed/failed carry no object id and are handled above).
+                long[] c = quizCounts.computeIfAbsent(obj, k -> new long[3]);
+                if (verb.endsWith("passed")) c[1]++; else c[2]++;
+                if (s.getObjectName() != null) quizName.putIfAbsent(obj, s.getObjectName());
             }
         }
 
@@ -162,9 +177,22 @@ public class XapiAnalyticsService {
                 .sorted(Comparator.comparingInt(QuestionStatDto::correctPercent))
                 .collect(Collectors.toList());
 
+        List<QuizStatDto> quizzes = quizCounts.entrySet().stream()
+                .map(e -> {
+                    long attempts = e.getValue()[0];
+                    long quizPasses = e.getValue()[1];
+                    long quizFails = e.getValue()[2];
+                    long submissions = quizPasses + quizFails;
+                    int pct = submissions > 0 ? (int) Math.round(quizPasses * 100.0 / submissions) : 0;
+                    return new QuizStatDto(e.getKey(), quizName.getOrDefault(e.getKey(), e.getKey()),
+                            attempts, quizPasses, quizFails, pct);
+                })
+                .sorted(Comparator.comparingInt(q -> lessonSortKey(q.quizId())))
+                .collect(Collectors.toList());
+
         return new PackageQualityDto(
                 scormContentId, learnerCount, completionCount, completionRate,
-                passCount, passRate, averageScore, lessonFunnel, questions);
+                passCount, passRate, averageScore, lessonFunnel, questions, quizzes);
     }
 
     private int lessonSortKey(String lessonId) {
