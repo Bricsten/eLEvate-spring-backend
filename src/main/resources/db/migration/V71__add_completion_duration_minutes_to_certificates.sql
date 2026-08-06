@@ -1,6 +1,14 @@
 ALTER TABLE certificates
     ADD COLUMN IF NOT EXISTS completion_duration_minutes BIGINT;
 
+-- The backfills below join on source_type/source_id, which historically were
+-- only added in V72 — that ordering breaks on a fresh database. Added here
+-- idempotently; V72 remains a no-op where this has run.
+ALTER TABLE certificates
+    ADD COLUMN IF NOT EXISTS learner_id UUID,
+    ADD COLUMN IF NOT EXISTS source_type VARCHAR(64),
+    ADD COLUMN IF NOT EXISTS source_id UUID;
+
 UPDATE certificates c
 SET completion_duration_minutes = COALESCE(
     c.completion_duration_minutes,
