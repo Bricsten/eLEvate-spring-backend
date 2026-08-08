@@ -16,6 +16,9 @@ public class XapiTrackerScriptBuilder {
     @Value("${api.version:v1}")
     private String apiVersion;
 
+    @Value("${app.frontend-base-url:http://localhost:3000}")
+    private String frontendBaseUrl;
+
     /**
      * Builds an xAPI 1.0.3 tracker script for injection into exported SCORM packages.
      *
@@ -49,6 +52,9 @@ public class XapiTrackerScriptBuilder {
         String activityId = base + "/activities/courses/" + scormContentId;
         String endpoint = base + "/api/" + safeApiVersion + "/xapi/statements?token=" + ingestToken;
         String stateEndpoint = base + "/api/" + safeApiVersion + "/xapi/activities/state";
+        String certEndpoint = base + "/api/" + safeApiVersion + "/xapi/certificates/claim-link";
+        String configEndpoint = base + "/api/" + safeApiVersion + "/xapi/packages/config";
+        String frontendBase = frontendBaseUrl != null ? frontendBaseUrl.trim().replaceAll("/+$", "") : "";
         String safeTitle = escapeJs(courseTitle != null ? courseTitle : "Course");
         int version = versionNumber != null ? versionNumber : 1;
 
@@ -63,6 +69,9 @@ public class XapiTrackerScriptBuilder {
               var VERSION_EXT = "%s";
               var STATE_ENDPOINT = "%s";
               var STATE_TOKEN = "%s";
+              var CERT_ENDPOINT = "%s";
+              var CONFIG_ENDPOINT = "%s";
+              var FRONTEND_BASE = "%s";
               var sentCompletion = false;
 
               var VERBS = {
@@ -76,6 +85,9 @@ public class XapiTrackerScriptBuilder {
                 passed: "http://adlnet.gov/expapi/verbs/passed",
                 failed: "http://adlnet.gov/expapi/verbs/failed",
                 resumed: "http://adlnet.gov/expapi/verbs/resumed",
+                interacted: "http://adlnet.gov/expapi/verbs/interacted",
+                submitted: "http://adlnet.gov/expapi/verbs/submitted",
+                participated: "http://adlnet.gov/expapi/verbs/participated",
                 terminated: "http://adlnet.gov/expapi/verbs/terminated",
                 suspended: "http://adlnet.gov/expapi/verbs/suspended"
               };
@@ -229,6 +241,37 @@ public class XapiTrackerScriptBuilder {
               }
               window.__elevateState = { save: saveState, load: loadState };
 
+              // Live per-package config (certificate/participation/submission toggles + links),
+              // so the package reflects admin changes without needing a re-download.
+              function loadConfig(cb) {
+                try {
+                  fetch(CONFIG_ENDPOINT + "?registration=" + encodeURIComponent(REGISTRATION) + "&token=" + encodeURIComponent(STATE_TOKEN), { method: "GET" })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (data) { cb(data || {}); })
+                    .catch(function () { cb({}); });
+                } catch (e) { cb({}); }
+              }
+              // Ask eLEvate to mint a signed certificate-claim link for this completion.
+              function mintCertificateClaim(cb) {
+                try {
+                  fetch(CERT_ENDPOINT + "?registration=" + encodeURIComponent(REGISTRATION) + "&token=" + encodeURIComponent(STATE_TOKEN), {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" }
+                  })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (data) { cb(data && data.claimUrl ? data.claimUrl : null); })
+                    .catch(function () { cb(null); });
+                } catch (e) { cb(null); }
+              }
+              window.__elevateConfig = { load: loadConfig };
+              window.__elevateCert = { mintClaim: mintCertificateClaim };
+              // Builds the eLEvate participation page URL for this learner (carries reg + token).
+              window.__elevateActivities = {
+                participateUrl: function () {
+                  return FRONTEND_BASE + "/participate?reg=" + encodeURIComponent(REGISTRATION) + "&token=" + encodeURIComponent(STATE_TOKEN);
+                }
+              };
+
               window.__xapiTracker = { send: send, sendCompletion: sendCompletion };
               // Only the course home page opens/closes the session. Lesson and quiz pages
               // just expose the tracker so they can emit progressed/answered statements,
@@ -248,7 +291,10 @@ public class XapiTrackerScriptBuilder {
                 safeTitle,
                 VERSION_EXTENSION,
                 stateEndpoint,
-                ingestToken
+                ingestToken,
+                certEndpoint,
+                configEndpoint,
+                frontendBase
         );
     }
 

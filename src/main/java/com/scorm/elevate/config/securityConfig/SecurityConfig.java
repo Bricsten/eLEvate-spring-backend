@@ -197,6 +197,12 @@ public class SecurityConfig {
 							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/xapi/statements").hasAnyRole("ADMIN", "SUPER_ADMIN")
 							                                 // xAPI State API — authenticated by per-registration ingest token in the service layer.
 							                                 .requestMatchers("/api/" + apiVersion + "/xapi/activities/state").permitAll()
+							                                 // External-learner certificate flow — token / signed-claim auth in the service layer.
+							                                 .requestMatchers("/api/" + apiVersion + "/xapi/certificates/**").permitAll()
+							                                 // Live package config — read by exported packages (registration-token auth in the service).
+							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/xapi/packages/config").permitAll()
+							                                 // Participation activity — registration-token auth in the service layer.
+							                                 .requestMatchers("/api/" + apiVersion + "/xapi/participation/**").permitAll()
 							                                 .requestMatchers("/api/" + apiVersion + "/xapi/lrs/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
 							                                 .requestMatchers("/api/" + apiVersion + "/scorm-drafts/**")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
