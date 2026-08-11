@@ -1,0 +1,9 @@
+target
+.git
+.github
+.idea
+.mvn/wrapper/maven-wrapper.jar
+*.log
+.env
+.env.properties
+deploy

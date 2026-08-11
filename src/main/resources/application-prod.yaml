@@ -23,8 +23,10 @@ spring:
 
   data:
     redis:
-      host: localhost
-      port: 6379
+      # Must stay env-driven: in the container deployment Redis is reached at the
+      # compose service hostname, not localhost.
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
       password: ${REDIS_PASSWORD}
       timeout: 2000ms
   cache:

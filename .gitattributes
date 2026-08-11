@@ -1,2 +1,11 @@
-/mvnw text eol=lf
-*.cmd text eol=crlf
+# Scripts and container files are executed on Linux; CRLF endings would break
+# the shebang line ("bad interpreter: /usr/bin/env bash^M").
+*.sh        text eol=lf
+mvnw        text eol=lf
+Dockerfile  text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+Caddyfile   text eol=lf
+
+# Windows batch wrappers must keep CRLF.
+*.cmd       text eol=crlf

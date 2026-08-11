@@ -1,0 +1,77 @@
+# Caddy handles Let's Encrypt issuance/renewal automatically for every site
+# block below. DNS for each hostname must point at the VPS before it can issue.
+
+{
+	email {$ACME_EMAIL}
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+# ─── Frontend ────────────────────────────────────────────────────────
+{$APP_DOMAIN}, www.{$APP_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	reverse_proxy web:80
+}
+
+# ─── API ─────────────────────────────────────────────────────────────
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# `handle` blocks are mutually exclusive and matched in the order written,
+	# unlike bare directives which Caddy reorders by its own precedence.
+
+	# Health stays public so uptime checks and the deploy script can poll it.
+	handle /actuator/health* {
+		reverse_proxy api:8080
+	}
+
+	# Everything else under /actuator (metrics, prometheus, info) is internal.
+	handle /actuator/* {
+		respond 404
+	}
+
+	handle {
+		reverse_proxy api:8080 {
+			# SCORM package uploads can be large and slow; don't cut them off.
+			transport http {
+				read_timeout 600s
+				write_timeout 600s
+			}
+		}
+	}
+}
+
+# ─── Object storage (MinIO S3 API) ───────────────────────────────────
+# Presigned URLs are signed for this hostname, so it must reach MinIO with the
+# Host header intact.
+{$STORAGE_DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+
+	reverse_proxy minio:9000 {
+		transport http {
+			read_timeout 600s
+			write_timeout 600s
+		}
+	}
+}

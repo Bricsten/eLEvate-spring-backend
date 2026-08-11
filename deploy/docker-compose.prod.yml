@@ -1,0 +1,155 @@
+# Production stack for the Hostinger VPS (elevateym.org).
+#
+# Application images are built by GitHub Actions and pulled from GHCR — nothing
+# is compiled on the VPS. Postgres, Redis and MinIO stay on the private compose
+# network; only Caddy publishes ports to the host.
+#
+# Secrets live in /opt/elevate/.env (mode 600, owned by deploy) and are never
+# committed here.
+
+name: elevate
+
+services:
+  # ─── Reverse proxy / automatic TLS ──────────────────────────────────
+  caddy:
+    image: caddy:2-alpine
+    container_name: elevate-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN}
+      STORAGE_DOMAIN: ${STORAGE_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - web
+    networks:
+      - elevate
+
+  # ─── Frontend (static build served by nginx) ────────────────────────
+  web:
+    image: ${WEB_IMAGE:-ghcr.io/elevate-youth-mentoring-inc/elevate-web:main}
+    container_name: elevate-web
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - elevate
+
+  # ─── Spring Boot API ────────────────────────────────────────────────
+  api:
+    image: ${API_IMAGE:-ghcr.io/elevate-youth-mentoring-inc/elevate-api:main}
+    container_name: elevate-api
+    restart: unless-stopped
+    env_file:
+      - /opt/elevate/.env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8080
+      SPRING_DATABASE_HOST: postgres
+      SPRING_DATABASE_PORT: 5432
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      # Presigned URLs are signed against this endpoint, so it must be the
+      # public HTTPS hostname the browser will use — not the internal one.
+      MINIO_ENDPOINT: https://${STORAGE_DOMAIN}
+      MINIO_PUBLIC_URL: https://${STORAGE_DOMAIN}/${MINIO_BUCKET_NAME}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+    networks:
+      - elevate
+
+  # ─── PostgreSQL ─────────────────────────────────────────────────────
+  postgres:
+    image: postgres:15-alpine
+    container_name: elevate-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${SPRING_DATABASE_NAME}
+      POSTGRES_USER: ${SPRING_DATABASE_USERNAME}
+      POSTGRES_PASSWORD: ${SPRING_DATABASE_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SPRING_DATABASE_USERNAME} -d ${SPRING_DATABASE_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - elevate
+
+  # ─── Redis ──────────────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: elevate-redis
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    networks:
+      - elevate
+
+  # ─── MinIO object storage ───────────────────────────────────────────
+  minio:
+    image: minio/minio:latest
+    container_name: elevate-minio
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ADMIN_USERNAME}
+      MINIO_ROOT_PASSWORD: ${MINIO_ADMIN_PASSWORD}
+      # Makes MinIO generate/validate signatures against the public hostname
+      # that Caddy terminates TLS for.
+      MINIO_SERVER_URL: https://${STORAGE_DOMAIN}
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "mc ready local || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - elevate
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  elevate:
+    driver: bridge
