@@ -31,7 +31,7 @@ spring:
   cache:
     ttl-minutes: ${REDIS_TTL_MINUTES}
   datasource:
-    url: jdbc:postgresql://localhost:${SPRING_DATABASE_PORT}/${SPRING_DATABASE_NAME}
+    url: jdbc:postgresql://localhost:${SPRING_DATABASE_PORT}/${SPRING_DATABASE_NAME}?sslmode=require
     username: ${SPRING_DATABASE_USERNAME}
     password: ${SPRING_DATABASE_PASSWORD}
     driver-class-name: org.postgresql.Driver

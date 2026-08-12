@@ -139,7 +139,7 @@ public class EmailTemplateConfig {
 	}
 
 	public void sendMagicLinkEmail(String toEmail, String studentName, String token) {
-		String magicLinkUrl = "http://localhost:3000/api/v1/auth/magic-link/verify?token=" + token;
+		String magicLinkUrl = "https://www.elevateym.org/api/v1/auth/magic-link/verify?token=" + token;
 		sendEmail(toEmail, "✨ Your Magic Link Login – Elevate",
 				buildMagicLinkEmailBody(studentName, magicLinkUrl), "magic link email");
 	}
