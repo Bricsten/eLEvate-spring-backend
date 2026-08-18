@@ -13,5 +13,6 @@ public interface CertificateRepository extends JpaRepository<Certificate, UUID> 
     boolean existsByRecipientNameIgnoreCaseAndCourseNameIgnoreCaseAndIssueDate(String recipientName, String courseName, java.time.LocalDate issueDate);
     java.util.Optional<Certificate> findFirstByRecipientNameIgnoreCaseAndCourseNameIgnoreCaseAndIssueDateOrderByCreatedAtDesc(String recipientName, String courseName, java.time.LocalDate issueDate);
     java.util.Optional<Certificate> findFirstBySourceTypeAndSourceId(String sourceType, UUID sourceId);
+    java.util.Optional<Certificate> findByCertificateNumber(String certificateNumber);
     boolean existsByCertificateNumber(String certificateNumber);
 }

@@ -689,6 +689,13 @@ public class ScormDraftService {
 				        <button type="button" id="exitBtn" class="secondary">Save &amp; Exit</button>
 				      </div>
 				      <div class="status" id="statusText">Initializing SCORM runtime...</div>
+				      <div id="certArea" style="display:none;margin-top:14px;">
+				        <a id="certBtn" class="btn" href="#" target="_blank" rel="noopener">&#127891; Claim your certificate</a>
+				      </div>
+				      <div id="activitiesArea" class="actions" style="display:none;margin-top:14px;">
+				        <a id="participateLink" class="btn secondary" href="#" target="_blank" rel="noopener" style="display:none;"></a>
+				        <a id="submitLink" class="btn secondary" href="#" target="_blank" rel="noopener" style="display:none;"></a>
+				      </div>
 				    </div>
 				    <script>
 				      (function () {
@@ -790,9 +797,11 @@ public class ScormDraftService {
 				          var score = progress.score != null ? progress.score : 100;
 				          SCORM_API.setScore(score, 0, 100);
 				          SCORM_API.setStatus(score >= passingScore ? "passed" : "completed");
+				          // Commit records completion + score with the LMS. We deliberately DEFER the final
+				          // LMSFinish (SCORM_API.terminate) — on hosts like SCORM Cloud, LMSFinish closes the
+				          // content window immediately, which would hide the certificate button. We finalize
+				          // only after the learner has had a chance to claim, or right away if there's no cert.
 				          saveProgress();
-				          // Finalize the attempt (LMSFinish) so the LMS records completion, score, and total time.
-				          SCORM_API.terminate("");
 				          if (window.__xapiTracker) {
 				            window.__xapiTracker.sendCompletion({
 				              completion: true,
@@ -804,7 +813,26 @@ public class ScormDraftService {
 				              score: { scaled: score / 100, raw: score, min: 0, max: 100 }
 				            });
 				          }
-				          updateStatus("Marked complete and reported to the LMS.");
+				          var completeBtnEl = document.getElementById("completeBtn");
+				          if (completeBtnEl) { completeBtnEl.disabled = true; completeBtnEl.textContent = "Course Completed"; }
+				          function _finalizeAttempt() { SCORM_API.terminate(""); }
+				          if (window.__elevateCert) {
+				            updateStatus("Course complete! Preparing your certificate…");
+				            window.__elevateCert.mintClaim(function (claimUrl) {
+				              if (claimUrl) {
+				                var area = document.getElementById("certArea");
+				                var btn = document.getElementById("certBtn");
+				                if (btn && area) { btn.setAttribute("href", claimUrl); area.style.display = "block"; }
+				                updateStatus("Course complete! Your certificate is ready below — claim it, then close this window.");
+				              } else {
+				                updateStatus("Marked complete and reported to the LMS. You can close this window.");
+				                _finalizeAttempt();
+				              }
+				            });
+				          } else {
+				            updateStatus("Marked complete and reported to the LMS. You can close this window.");
+				            _finalizeAttempt();
+				          }
 				        });
 
 				        document.getElementById("exitBtn").addEventListener("click", function () {
@@ -844,6 +872,32 @@ public class ScormDraftService {
 				              SCORM_API.setScore(progress.score, 0, 100);
 				              SCORM_API.commit();
 				            }
+				          });
+				        }
+				        // Show participation / submission activity links based on the live package config.
+				        if (window.__elevateConfig) {
+				          window.__elevateConfig.load(function (cfg) {
+				            cfg = cfg || {};
+				            var area = document.getElementById("activitiesArea");
+				            var shown = false;
+				            if (cfg.participationEnabled && window.__elevateActivities) {
+				              var pl = document.getElementById("participateLink");
+				              pl.textContent = cfg.participationPrompt || "Submit your answer here";
+				              pl.setAttribute("href", window.__elevateActivities.participateUrl());
+				              pl.style.display = "inline-block";
+				              shown = true;
+				            }
+				            if (cfg.submissionEnabled && cfg.submissionUrl) {
+				              var sl = document.getElementById("submitLink");
+				              sl.textContent = cfg.submissionLabel || "Submit your document here";
+				              sl.setAttribute("href", cfg.submissionUrl);
+				              sl.style.display = "inline-block";
+				              sl.addEventListener("click", function () {
+				                if (window.__xapiTracker) window.__xapiTracker.send("submitted", { activityId: "submission", activityName: cfg.submissionLabel || "Document submission" });
+				              });
+				              shown = true;
+				            }
+				            if (shown && area) area.style.display = "flex";
 				          });
 				        }
 				      })();
@@ -971,6 +1025,22 @@ public class ScormDraftService {
 				        SCORM_API.commit();
 				        if (window.__xapiTracker) { window.__xapiTracker.send("experienced", { activityId: key, activityName: "%s" }); window.__xapiTracker.send("completed", { completion: true, activityId: key, activityName: "%s" }); }
 				        document.getElementById("statusText").textContent = "Lesson progress saved.";
+				        // Content interactions (video play, content links) → interacted
+				        if (window.__xapiTracker) {
+				          var _lessonName = "%s";
+				          document.querySelectorAll("video").forEach(function (v, i) {
+				            var played = false;
+				            v.addEventListener("play", function () {
+				              if (played) return; played = true;
+				              window.__xapiTracker.send("interacted", { activityId: key + "-video-" + (i + 1), activityName: "Video · " + _lessonName });
+				            });
+				          });
+				          document.querySelectorAll(".shell a[href]:not(.btn)").forEach(function (a) {
+				            a.addEventListener("click", function () {
+				              window.__xapiTracker.send("interacted", { activityId: key + "-link", activityName: (a.textContent || a.getAttribute("href") || "Link").trim().substring(0, 80) });
+				            });
+				          });
+				        }
 				      })();
 				    </script>
 				  </body>
@@ -984,6 +1054,7 @@ public class ScormDraftService {
 				blocksHtml,
 				nextHref,
 				index,
+				escapeJs(lesson.title() != null ? lesson.title() : "Lesson " + index),
 				escapeJs(lesson.title() != null ? lesson.title() : "Lesson " + index),
 				escapeJs(lesson.title() != null ? lesson.title() : "Lesson " + index)
 		);

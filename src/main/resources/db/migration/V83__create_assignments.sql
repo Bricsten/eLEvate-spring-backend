@@ -1,6 +1,3 @@
--- Homework-style assignments: an admin creates an assignment (with optional file
--- attachments) and sends it to one or more learners; each learner gets a submission
--- row where they enter a text answer and/or upload files.
 CREATE TABLE IF NOT EXISTS assignments (
     id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     title            TEXT NOT NULL,

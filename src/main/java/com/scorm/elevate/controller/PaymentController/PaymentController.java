@@ -1,7 +1,9 @@
 package com.scorm.elevate.controller.PaymentController;
 import com.scorm.elevate.dtos.payment.PaymentRequest;
 import com.scorm.elevate.dtos.payment.PaymentResponse;
+import com.scorm.elevate.exception.globalStripeException.GlobalStripeException;
 import com.scorm.elevate.service.paymentService.PaymentService;
+import com.stripe.exception.StripeException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -50,7 +52,7 @@ public class PaymentController {
 		@PostMapping("/checkout")
 		@PreAuthorize("hasRole('STUDENT')")
 		public ResponseEntity<PaymentResponse> processPayment(
-				@Valid @RequestBody PaymentRequest request) {
+				@Valid @RequestBody PaymentRequest request)  {
 			
 			return ResponseEntity
 					       .status(HttpStatus.CREATED)

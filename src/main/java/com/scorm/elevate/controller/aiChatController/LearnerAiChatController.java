@@ -1,5 +1,4 @@
 package com.scorm.elevate.controller.aiChatController;
-
 import com.scorm.elevate.dtos.aiChat.ChatThreadListItemResponse;
 import com.scorm.elevate.dtos.aiChat.ChatThreadMessageRequest;
 import com.scorm.elevate.dtos.aiChat.ChatThreadResponse;

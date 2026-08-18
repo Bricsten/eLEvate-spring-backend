@@ -1,6 +1,3 @@
--- xAPI State API document store.
--- Enables server-side resume data (cross-device) for exported SCORM packages,
--- replacing the browser-only localStorage store as the source of truth.
 CREATE TABLE IF NOT EXISTS xapi_state_document (
     id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     activity_id      TEXT        NOT NULL,

@@ -1,6 +1,9 @@
 package com.scorm.elevate.exception.globalExceptionHandler;
+import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.globalExceptionResponseHandler.GlobalExceptionResponseHandler;
+import com.scorm.elevate.exception.globalStripeException.GlobalStripeException;
+import com.scorm.elevate.exception.httpMessageNotReadableException.HttpMessageNotReadableException;
 import com.scorm.elevate.exception.internalServerErrorException.InternalServerErrorException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.exception.unAuthorizedException.UnAuthorizedException;
@@ -12,7 +15,6 @@ import org.apache.tomcat.util.http.fileupload.impl.FileSizeLimitExceededExceptio
 import org.apache.tomcat.util.http.fileupload.impl.SizeLimitExceededException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.ErrorResponse;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -150,19 +153,19 @@ public class GlobalExceptionHandler {
 			);
 		}
 
-		@ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+		@ExceptionHandler(HttpMessageNotReadableException.class)
 		public ResponseEntity<GlobalExceptionResponseHandler> handleMessageNotReadable(
-				org.springframework.http.converter.HttpMessageNotReadableException ex,
+				HttpMessageNotReadableException ex,
 				HttpServletRequest request
 		) {
 			String message = "Malformed or missing request body";
 			
-			if (ex.getCause() instanceof com.fasterxml.jackson.databind.exc.InvalidFormatException ife
+			if (ex.getCause() instanceof InvalidFormatException ife
 					    && ife.getTargetType() != null
 					    && ife.getTargetType().isEnum()) {
 				message = "Invalid value '" + ife.getValue() + "' for field '"
 						          + ife.getPath().get(0).getFieldName() + "'. "
-						          + "Accepted values: " + java.util.Arrays.toString(ife.getTargetType().getEnumConstants());
+						          + "Accepted values: " + Arrays.toString(ife.getTargetType().getEnumConstants());
 			}
 			
 			return buildResponse(
@@ -205,6 +208,20 @@ public class GlobalExceptionHandler {
 			return buildResponse(
 					message,
 					"Multipart request processing failed",
+					HttpStatus.BAD_REQUEST.getReasonPhrase(),
+					HttpStatus.BAD_REQUEST,
+					request
+			);
+		}
+
+		@ExceptionHandler(GlobalStripeException.class)
+		public ResponseEntity<GlobalExceptionResponseHandler> handleStripeBadRequest(
+				GlobalStripeException ex,
+				HttpServletRequest request
+		) {
+			return buildResponse(
+					ex.getMessage(),
+					"Bad request",
 					HttpStatus.BAD_REQUEST.getReasonPhrase(),
 					HttpStatus.BAD_REQUEST,
 					request

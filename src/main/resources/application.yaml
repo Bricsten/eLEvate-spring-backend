@@ -31,7 +31,7 @@ spring:
   cache:
     ttl-minutes: ${REDIS_TTL_MINUTES}
   datasource:
-    url: jdbc:postgresql://localhost:${SPRING_DATABASE_PORT}/${SPRING_DATABASE_NAME}
+    url: jdbc:postgresql://localhost:${SPRING_DATABASE_PORT}/${SPRING_DATABASE_NAME}?sslmode=require
     username: ${SPRING_DATABASE_USERNAME}
     password: ${SPRING_DATABASE_PASSWORD}
     driver-class-name: org.postgresql.Driver
@@ -239,16 +239,16 @@ management:
       base-path: /actuator
   endpoint:
     health:
-      show-details: when-authorized   # don't leak DB/redis/minio internals to anonymous callers
+      show-details: when-authorized
       probes:
-        enabled: true                 # enables /actuator/health/liveness and /readiness
+        enabled: true
   health:
     livenessstate:
       enabled: true
     readinessstate:
       enabled: true
     redis:
-      enabled: false                  # skip Redis in health checks — don't let a cache outage fail readiness
+      enabled: false
   info:
     env:
       enabled: true
