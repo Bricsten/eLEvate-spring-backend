@@ -58,7 +58,7 @@ public class CorsConfiguration  {
 			// requests in credentials mode), instead of an illegal "*"-with-credentials response.
 			org.springframework.web.cors.CorsConfiguration ingest = new org.springframework.web.cors.CorsConfiguration();
 			ingest.setAllowedOriginPatterns(List.of("*"));
-			ingest.setAllowedMethods(List.of("POST", "OPTIONS"));
+			ingest.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
 			ingest.setAllowedHeaders(List.of(
 					"Content-Type",
 					"Accept",
@@ -85,15 +85,16 @@ public class CorsConfiguration  {
 
 		private boolean isPackageIngest(HttpServletRequest request) {
 			String path = request.getRequestURI();
-			if (path == null || !path.endsWith("/xapi/statements")) {
+			if (path == null) {
 				return false;
 			}
-			String method = request.getMethod();
-			if ("POST".equalsIgnoreCase(method)) {
-				return true;
-			}
-			// Preflight for the ingest POST: OPTIONS carrying Access-Control-Request-Method: POST.
-			return "OPTIONS".equalsIgnoreCase(method)
-					&& "POST".equalsIgnoreCase(request.getHeader("Access-Control-Request-Method"));
+			// Every endpoint an exported package calls cross-origin from an external LMS
+			// (statements, certificate claim, live config, participation, resume state).
+			// All are authenticated by a per-registration token, so any origin may reach them.
+			return path.endsWith("/xapi/statements")
+					|| path.contains("/xapi/certificates/")
+					|| path.endsWith("/xapi/packages/config")
+					|| path.contains("/xapi/participation/")
+					|| path.endsWith("/xapi/activities/state");
 		}
 }
