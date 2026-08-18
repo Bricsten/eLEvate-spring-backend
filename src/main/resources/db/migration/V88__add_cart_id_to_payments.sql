@@ -10,10 +10,6 @@ SET cart_id = (
     )
 WHERE p.cart_id IS NULL;
 
-DELETE FROM payments WHERE cart_id IS NULL;
-
-ALTER TABLE payments ALTER COLUMN cart_id SET NOT NULL;
-
 ALTER TABLE payments DROP CONSTRAINT IF EXISTS fk_payments_cart;
 
 ALTER TABLE payments

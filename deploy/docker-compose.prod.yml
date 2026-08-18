@@ -65,7 +65,7 @@ services:
       # Presigned URLs are signed against this endpoint, so it must be the
       # public HTTPS hostname the browser will use — not the internal one.
       MINIO_ENDPOINT: https://${STORAGE_DOMAIN}
-      MINIO_PUBLIC_URL: https://${STORAGE_DOMAIN}/${MINIO_BUCKET_NAME}
+      MINIO_PUBLIC_URL: https://${STORAGE_DOMAIN}
     depends_on:
       postgres:
         condition: service_healthy
