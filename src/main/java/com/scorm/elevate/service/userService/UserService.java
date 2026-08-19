@@ -493,6 +493,28 @@ public UserService(
 		}
 		
 		@Transactional
+		public void changePassword(String email, ChangePasswordRequestDto request) {
+			if (!request.newPassword().equals(request.confirmNewPassword())) {
+				throw new BadRequestException("New password and confirmation do not match");
+			}
+
+			User user = findByEmail(email);
+
+			if (!passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
+				throw new BadRequestException("Current password is incorrect");
+			}
+
+			if (passwordEncoder.matches(request.newPassword(), user.getPassword())) {
+				throw new BadRequestException("New password must be different from the current password");
+			}
+
+			user.setPassword(passwordEncoder.encode(request.newPassword()));
+			userRepository.save(user);
+
+			log.info("Password changed for: {}", email);
+		}
+
+		@Transactional
 		public LoginResponseDto loginWithGoogle(String idToken, HttpServletResponse response) {
 			try {
 				FirebaseToken firebaseToken = firebaseAuth.verifyIdToken(idToken);
