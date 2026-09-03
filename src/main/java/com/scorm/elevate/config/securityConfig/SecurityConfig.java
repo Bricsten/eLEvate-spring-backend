@@ -15,6 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -28,6 +29,12 @@ import java.time.Instant;
 @Slf4j
 @Configuration
 @EnableWebSecurity
+// Ten controllers annotate their endpoints with @PreAuthorize, but Spring Boot
+// does not enable method security by default, so every one of those annotations
+// was being ignored. Endpoints relying on them fell through to the catch-all
+// .anyRequest().authenticated(), which let any signed-in user reach them --
+// including admin-only assignment data.
+@EnableMethodSecurity
 @RequiredArgsConstructor
 public class SecurityConfig {
 
@@ -323,6 +330,11 @@ public class SecurityConfig {
 							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/feedback/*")
 							                                 .hasAnyRole("ADMIN")
 							                                 
+							                                 // ─── Assignment Endpoints ─────────────────────────────────────────────────
+							                                 .requestMatchers(HttpMethod.GET,  "/api/" + apiVersion + "/assignments/mine").hasAnyRole("STUDENT", "ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 .requestMatchers(HttpMethod.PATCH, "/api/" + apiVersion + "/assignments/submissions/*/submit").hasAnyRole("STUDENT", "ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 .requestMatchers("/api/" + apiVersion + "/assignments/**").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+
 							                                 // ─── Platform Settings ────────────────────────────────────────────────────
 							                                 // Readable by any signed-in user so the UI can reflect branding and
 							                                 // policy; only administrators may change them.

@@ -19,7 +19,8 @@ import java.util.List;
 @RequestMapping("/api/${api.version}/learner/certificates")
 @Tag(name = "Learner Certificate Endpoints", description = "Endpoints for learners to view their issued certificates")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('STUDENT')")
+// Staff need this too: previewing as a learner keeps the reviewer's own role.
+@PreAuthorize("hasAnyRole('STUDENT', 'ADMIN', 'SUPER_ADMIN', 'TEACHER')")
 public class LearnerCertificateController {
 
     private final CertificateService certificateService;

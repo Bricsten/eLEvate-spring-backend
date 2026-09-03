@@ -46,7 +46,13 @@ public class Assignment {
 	@Column(name = "course_id")
 	private UUID courseId;
 
-	/** Position within the owning course's item sequence. */
+	/**
+	 * Position within the owning course's item sequence.
+	 *
+	 * <p>@Builder.Default is required: Lombok's builder ignores field
+	 * initialisers, which would leave this null against a NOT NULL column.
+	 */
+	@Builder.Default
 	@Column(name = "order_index", nullable = false)
 	private Integer orderIndex = 0;
 
