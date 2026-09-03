@@ -62,8 +62,12 @@ spring:
 server:
   port: ${SERVER_PORT}
   tomcat:
-    max-swallow-size: 60MB
-    max-http-form-post-size: 60MB
+    # Kept at or above the multipart limits above. When Tomcat rejects an oversized
+    # upload it stops reading after max-swallow-size and resets the connection, which
+    # the browser surfaces as a stalled request rather than the 413 -- the same
+    # "spinner that never finishes" the size limit was meant to report.
+    max-swallow-size: ${MAX_UPLOAD_REQUEST_SIZE:220MB}
+    max-http-form-post-size: ${MAX_UPLOAD_REQUEST_SIZE:220MB}
     max-connections: ${TOMCAT_MAX_CONNECTIONS:200}
   error:
     whitelabel:
