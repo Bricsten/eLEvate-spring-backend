@@ -14,8 +14,10 @@ spring:
   servlet:
     multipart:
       enabled: true
-      max-file-size: 50MB
-      max-request-size: 60MB
+      # Course media includes video: a 50MB cap rejected ordinary MP4 lesson
+      # assets. file-size-threshold keeps these streamed to disk, not buffered.
+      max-file-size: ${MAX_UPLOAD_FILE_SIZE:200MB}
+      max-request-size: ${MAX_UPLOAD_REQUEST_SIZE:220MB}
       file-size-threshold: 2KB
       resolve-lazily: false
 

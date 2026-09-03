@@ -3,7 +3,10 @@ import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.globalExceptionResponseHandler.GlobalExceptionResponseHandler;
 import com.scorm.elevate.exception.globalStripeException.GlobalStripeException;
-import com.scorm.elevate.exception.httpMessageNotReadableException.HttpMessageNotReadableException;
+// Spring's exception, not the project's same-named class: the latter is never
+// thrown, so a malformed or missing JSON body fell through to the catch-all
+// RuntimeException handler and surfaced to clients as a 500 instead of a 400.
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import com.scorm.elevate.exception.internalServerErrorException.InternalServerErrorException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.exception.unAuthorizedException.UnAuthorizedException;
@@ -20,6 +23,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import java.time.Instant;
@@ -27,6 +31,12 @@ import java.util.Arrays;
 import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+		@org.springframework.beans.factory.annotation.Value("${spring.servlet.multipart.max-file-size:unknown}")
+		private String maxFileSize;
+
+		@org.springframework.beans.factory.annotation.Value("${spring.servlet.multipart.max-request-size:unknown}")
+		private String maxRequestSize;
 
 		private ResponseEntity < GlobalExceptionResponseHandler > buildResponse(
 				String message,
@@ -197,19 +207,28 @@ public class GlobalExceptionHandler {
 				HttpServletRequest request
 		) {
 			String message = "Failed to process multipart request";
+			HttpStatus status = HttpStatus.BAD_REQUEST;
 			
-			if (ex.getCause() instanceof FileCountLimitExceededException ) {
+			// Report the limits actually in force. These were previously hardcoded to
+			// values that did not match the configuration, so users were told a file
+			// was over "10MB" when the real cap was different.
+			Throwable cause = ex.getCause();
+			
+			if (cause instanceof FileCountLimitExceededException ) {
 				message = "Too many form fields. Please reduce the number of fields in your request";
-			} else if (ex.getCause() instanceof FileSizeLimitExceededException ) {
-				message = "File size exceeds the maximum allowed limit of 10MB";
-			} else if (ex.getCause() instanceof SizeLimitExceededException ) {
-				message = "Total request size exceeds the maximum allowed limit of 50MB";
+			} else if (cause instanceof FileSizeLimitExceededException ) {
+				message = "This file is larger than the maximum upload size of " + maxFileSize + ".";
+				status = HttpStatus.PAYLOAD_TOO_LARGE;
+			} else if (cause instanceof SizeLimitExceededException
+					|| ex instanceof MaxUploadSizeExceededException ) {
+				message = "The upload exceeds the maximum request size of " + maxRequestSize + ".";
+				status = HttpStatus.PAYLOAD_TOO_LARGE;
 			}
 			return buildResponse(
 					message,
 					"Multipart request processing failed",
-					HttpStatus.BAD_REQUEST.getReasonPhrase(),
-					HttpStatus.BAD_REQUEST,
+					status.getReasonPhrase(),
+					status,
 					request
 			);
 		}

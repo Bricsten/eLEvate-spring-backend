@@ -1,6 +1,5 @@
 package com.scorm.elevate.config.jwtConfig;
 import com.scorm.elevate.enums.UserRole;
-import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
@@ -41,6 +40,12 @@ public class JWTAuthenticationFilter extends OncePerRequestFilter {
 					FilterChain filterChain
 			) throws ServletException, IOException {
 				
+				// A bad or expired token must not short-circuit the chain. Aborting here
+				// also blocked /auth/refresh-token — the one endpoint that can recover
+				// an expired session — and every other permitAll route. Instead leave
+				// the context unauthenticated and let the authorization layer decide:
+				// public endpoints proceed, protected ones get a 401 from the
+				// AuthenticationEntryPoint.
 				try {
 					String token = resolveToken(request);
 					
@@ -49,19 +54,16 @@ public class JWTAuthenticationFilter extends OncePerRequestFilter {
 					}
 					
 				} catch (ExpiredJwtException e) {
-					log.warn("JWT token has expired: {}", e.getMessage());
-					response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Token has expired");
-					return;
+					log.debug("JWT token has expired: {}", e.getMessage());
+					SecurityContextHolder.clearContext();
 					
 				} catch (JwtException e) {
-					log.warn("Invalid JWT token: {}", e.getMessage());
-					response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Invalid token");
-					return;
+					log.debug("Invalid JWT token: {}", e.getMessage());
+					SecurityContextHolder.clearContext();
 					
 				} catch (Exception e) {
-					log.error("Authentication error: {}", e.getMessage());
-					response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Authentication error");
-					return;
+					log.warn("Unexpected error while authenticating request: {}", e.getMessage());
+					SecurityContextHolder.clearContext();
 				}
 				
 				filterChain.doFilter(request, response);
@@ -119,7 +121,7 @@ public class JWTAuthenticationFilter extends OncePerRequestFilter {
 				}
 				try {
 					return UserRole.valueOf(roleStr);
-				} catch ( BadRequestException e) {
+				} catch (IllegalArgumentException e) {
 					log.warn("Unknown role '{}' in JWT, defaulting to STUDENT", roleStr);
 					return UserRole.STUDENT;
 				}

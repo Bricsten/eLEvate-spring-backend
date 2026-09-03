@@ -32,6 +32,8 @@ import java.util.concurrent.TimeUnit;
 public class AuthController {
 		private final UserService userService;
 
+		private static final String REFRESH_TOKEN_COOKIE = "refreshToken";
+
 		@Operation(
 				summary = "Register a new user",
 				description = "Registers a new user and sends an OTP to their email for verification"
@@ -151,16 +153,46 @@ public class AuthController {
 		@PostMapping("/refresh-token")
 		@ResponseStatus(HttpStatus.OK)
 		public ResponseEntity<CustomSuccessResponseMessage<RefreshTokenResponseDto>> refreshToken(
-				@Valid @RequestBody RefreshTokenRequestDto request,
+				@RequestBody(required = false) RefreshTokenRequestDto request,
+				HttpServletRequest httpRequest,
 				HttpServletResponse response
 		) {
-			RefreshTokenResponseDto data = userService.refreshToken(request, response);
+			// Browsers cannot supply the refresh token in the body: it lives in an
+			// HttpOnly cookie that JavaScript is not allowed to read. Prefer the
+			// cookie and fall back to the body so non-browser API clients still work.
+			RefreshTokenResponseDto data = userService.refreshToken(
+					resolveRefreshToken(request, httpRequest),
+					response
+			);
 			return ResponseEntity.ok(
 					new CustomSuccessResponseMessage<>(
 							"Access token refreshed successfully.",
 							HttpStatus.OK.value(),
 							data
 					)
+			);
+		}
+
+		private RefreshTokenRequestDto resolveRefreshToken(
+				RefreshTokenRequestDto body,
+				HttpServletRequest request
+		) {
+			if (body != null && body.refreshToken() != null && !body.refreshToken().isBlank()) {
+				return body;
+			}
+
+			if (request.getCookies() != null) {
+				for (jakarta.servlet.http.Cookie cookie : request.getCookies()) {
+					if (REFRESH_TOKEN_COOKIE.equals(cookie.getName())
+							&& cookie.getValue() != null
+							&& !cookie.getValue().isBlank()) {
+						return new RefreshTokenRequestDto(cookie.getValue());
+					}
+				}
+			}
+
+			throw new com.scorm.elevate.exception.unAuthorizedException.UnAuthorizedException(
+					"No refresh token supplied. Please log in again."
 			);
 		}
 
