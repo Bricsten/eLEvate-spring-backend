@@ -323,6 +323,12 @@ public class SecurityConfig {
 							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/feedback/*")
 							                                 .hasAnyRole("ADMIN")
 							                                 
+							                                 // ─── Platform Settings ────────────────────────────────────────────────────
+							                                 // Readable by any signed-in user so the UI can reflect branding and
+							                                 // policy; only administrators may change them.
+							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/settings").authenticated()
+							                                 .requestMatchers(HttpMethod.PUT, "/api/" + apiVersion + "/settings").hasAnyRole("ADMIN", "SUPER_ADMIN")
+
 							                                 // ─── AI Chat Endpoints ────────────────────────────────────────────────────
 							                                 // Staff need these too: previewing a course as a learner keeps the
 							                                 // reviewer's own role, so restricting to STUDENT made the learner
