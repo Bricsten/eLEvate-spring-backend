@@ -38,6 +38,18 @@ public class Assignment {
 	@Column(name = "created_by_id", nullable = false)
 	private UUID createdById;
 
+	/**
+	 * The course this assignment belongs to, or null when it stands alone.
+	 * Nullable so assignments created before assignments could live inside a
+	 * course remain valid.
+	 */
+	@Column(name = "course_id")
+	private UUID courseId;
+
+	/** Position within the owning course's item sequence. */
+	@Column(name = "order_index", nullable = false)
+	private Integer orderIndex = 0;
+
 	/** JSON array of admin-provided attachments: [{name,key,mimeType}, ...] */
 	@Column(name = "attachments_json", columnDefinition = "TEXT")
 	private String attachmentsJson;

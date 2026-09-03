@@ -11,6 +11,8 @@ public record AssignmentResponseDto(
 		String title,
 		String instructions,
 		LocalDate dueDate,
+		UUID courseId,
+		Integer orderIndex,
 		List<AssignmentAttachmentDto> attachments,
 		int totalAssignees,
 		int submittedCount,

@@ -54,6 +54,34 @@ public class AssignmentController {
 				"Assignments retrieved successfully", 200, assignmentService.listAssignments()));
 	}
 
+	@Operation(
+			summary = "List a course's assignments in sequence order",
+			description = "The assignments placed inside a course, ordered as the author arranged them."
+	)
+	@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+	@GetMapping("/course/{courseId}")
+	public ResponseEntity<CustomSuccessResponseMessage<List<AssignmentResponseDto>>> listForCourse(
+			@PathVariable UUID courseId
+	) {
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"Course assignments retrieved successfully",
+				200,
+				assignmentService.listAssignmentsForCourse(courseId)));
+	}
+
+	@Operation(summary = "Reorder a course's assignments")
+	@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+	@PatchMapping("/course/{courseId}/order")
+	public ResponseEntity<CustomSuccessResponseMessage<List<AssignmentResponseDto>>> reorderForCourse(
+			@PathVariable UUID courseId,
+			@RequestBody List<UUID> orderedAssignmentIds
+	) {
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"Course assignments reordered successfully",
+				200,
+				assignmentService.reorderCourseAssignments(courseId, orderedAssignmentIds)));
+	}
+
 	@Operation(summary = "Get an assignment with its submissions (admin)")
 	@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
 	@GetMapping("/{id}")

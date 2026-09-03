@@ -14,6 +14,9 @@ public record LearnerAssignmentResponseDto(
 		String title,
 		String instructions,
 		LocalDate dueDate,
+		/** The course this assignment belongs to, or null when standalone. */
+		UUID courseId,
+		Integer orderIndex,
 		List<AssignmentAttachmentDto> assignmentAttachments,
 		AssignmentSubmissionStatus status,
 		String answerText,

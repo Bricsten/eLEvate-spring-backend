@@ -61,6 +61,8 @@ public class AssignmentService {
 				.instructions(dto.instructions())
 				.dueDate(dto.dueDate())
 				.createdById(creator.getId())
+				.courseId(dto.courseId())
+				.orderIndex(dto.orderIndex() == null ? 0 : dto.orderIndex())
 				.attachmentsJson(serializeAttachments(dto.attachments()))
 				.build();
 		Assignment saved = assignmentRepository.save(assignment);
@@ -86,6 +88,42 @@ public class AssignmentService {
 				.stream()
 				.map(assignment -> toAdminDto(assignment, false))
 				.collect(Collectors.toList());
+	}
+
+	/**
+	 * The assignments that belong to a course, in the order the author arranged
+	 * them. Assignment management and reporting continue to work off the full
+	 * list; this is the course-sequence view of the same records.
+	 */
+	public List<AssignmentResponseDto> listAssignmentsForCourse(UUID courseId) {
+		return assignmentRepository.findByCourseIdOrderByOrderIndexAscCreatedAtAsc(courseId)
+				.stream()
+				.map(assignment -> toAdminDto(assignment, false))
+				.collect(Collectors.toList());
+	}
+
+	/** Persists a new ordering for a course's assignments. */
+	@Transactional
+	public List<AssignmentResponseDto> reorderCourseAssignments(UUID courseId, List<UUID> orderedIds) {
+		if (orderedIds == null || orderedIds.isEmpty()) {
+			throw new BadRequestException("Provide the assignment ids in their new order.");
+		}
+
+		List<Assignment> assignments = assignmentRepository.findByCourseIdOrderByOrderIndexAscCreatedAtAsc(courseId);
+		Map<UUID, Assignment> byId = assignments.stream()
+				.collect(Collectors.toMap(Assignment::getId, assignment -> assignment));
+
+		int position = 0;
+		for (UUID assignmentId : orderedIds) {
+			Assignment assignment = byId.get(assignmentId);
+			if (assignment == null) {
+				throw new BadRequestException("Assignment " + assignmentId + " is not part of this course.");
+			}
+			assignment.setOrderIndex(position++);
+			assignmentRepository.save(assignment);
+		}
+
+		return listAssignmentsForCourse(courseId);
 	}
 
 	public AssignmentResponseDto getAssignment(UUID id) {
@@ -160,6 +198,8 @@ public class AssignmentService {
 				assignment.getTitle(),
 				assignment.getInstructions(),
 				assignment.getDueDate(),
+				assignment.getCourseId(),
+				assignment.getOrderIndex(),
 				resignAttachments(assignment.getAttachmentsJson()),
 				total,
 				submitted,
@@ -195,6 +235,8 @@ public class AssignmentService {
 				assignment.getTitle(),
 				assignment.getInstructions(),
 				assignment.getDueDate(),
+				assignment.getCourseId(),
+				assignment.getOrderIndex(),
 				resignAttachments(assignment.getAttachmentsJson()),
 				submission.getStatus(),
 				submission.getAnswerText(),

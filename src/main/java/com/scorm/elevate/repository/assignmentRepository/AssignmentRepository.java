@@ -9,4 +9,7 @@ import java.util.UUID;
 public interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
 
 	List<Assignment> findAllByOrderByCreatedAtDesc();
+
+	/** A course's assignments in the order the author arranged them. */
+	List<Assignment> findByCourseIdOrderByOrderIndexAscCreatedAtAsc(UUID courseId);
 }

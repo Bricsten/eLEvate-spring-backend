@@ -16,6 +16,12 @@ public record CreateAssignmentRequestDto(
 
 		LocalDate dueDate,
 
+		/** Optional: the course this assignment sits inside. */
+		UUID courseId,
+
+		/** Position within the course's item sequence. */
+		Integer orderIndex,
+
 		List<AssignmentAttachmentDto> attachments,
 
 		@NotEmpty(message = "Select at least one learner to assign to")
