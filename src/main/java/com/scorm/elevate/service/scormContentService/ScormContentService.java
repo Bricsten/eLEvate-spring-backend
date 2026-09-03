@@ -196,6 +196,46 @@ public class ScormContentService {
 		return toResponseDto(findOrThrow(id));
 	}
 
+	/**
+	 * Moves a package through its publication lifecycle. Authors previously had no
+	 * way to take a package back down once published: the status column and enum
+	 * existed, but nothing transitioned between them.
+	 *
+	 * <p>OTHERS is rejected as a target because it is not a lifecycle state; it
+	 * exists only to classify legacy imported rows.
+	 */
+	@Transactional
+	public CreateScormContentResponseDto changeStatus(UUID id, ScormStatus targetStatus) {
+		if (targetStatus == null || targetStatus == ScormStatus.OTHERS) {
+			throw new BadRequestException(
+					"Status must be one of PUBLISHED, UNPUBLISHED, ARCHIVED or DRAFT."
+			);
+		}
+
+		ScormContent entity = findOrThrow(id);
+		ScormStatus current = entity.getStatus();
+
+		if (current == targetStatus) {
+			log.info("SCORM package {} is already {}; nothing to change", id, targetStatus);
+			return toResponseDto(entity);
+		}
+
+		// Publishing is what learners are served, so it must not be possible to
+		// publish a package with no actual content behind it.
+		if (targetStatus == ScormStatus.PUBLISHED
+				&& (entity.getUploadPackages() == null || entity.getUploadPackages().isBlank())) {
+			throw new BadRequestException(
+					"This package has no uploaded content, so it cannot be published."
+			);
+		}
+
+		entity.setStatus(targetStatus);
+		ScormContent saved = scormContentRepository.save(entity);
+
+		log.info("SCORM package {} moved from {} to {}", id, current, targetStatus);
+		return toResponseDto(saved);
+	}
+
 	@Transactional(readOnly = true)
 	public ScormManifestResponseDto getScormManifest(UUID scormContentId) {
 		ScormManifest manifest = scormManifestRepository.findByScormContentId(scormContentId)

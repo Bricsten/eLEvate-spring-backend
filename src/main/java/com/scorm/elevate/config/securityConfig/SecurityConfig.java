@@ -224,6 +224,7 @@ public class SecurityConfig {
 
 							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/scorm-content/*")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN")
+															.requestMatchers(HttpMethod.PATCH, "/api/" + apiVersion + "/scorm-content/*/status").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 															.requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/*/versions/*/restore").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/download").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER", "STUDENT")
 															.requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/scorm-content/*/preview").permitAll()
@@ -278,7 +279,7 @@ public class SecurityConfig {
 
 															 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/feedback")
 							                                 .hasAnyRole("ADMIN", "STUDENT")
-							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/learner/certificates").hasRole("STUDENT")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/learner/certificates").hasAnyRole("STUDENT", "ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/feedback")
 							                                 .hasAnyRole("ADMIN", "STUDENT")
@@ -305,7 +306,7 @@ public class SecurityConfig {
 							                                 .requestMatchers(HttpMethod.PATCH,  "/api/" + apiVersion + "/certificates/*").hasAnyRole("ADMIN", "SUPER_ADMIN")
 							                                 .requestMatchers(HttpMethod.DELETE, "/api/" + apiVersion + "/certificates/*").hasAnyRole("ADMIN", "SUPER_ADMIN")
 							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/certificates/backfill-completions").hasAnyRole("ADMIN", "SUPER_ADMIN")
-							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/learner/certificates").hasRole("STUDENT")
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/learner/certificates").hasAnyRole("STUDENT", "ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/feedback")
 							                                 .hasAnyRole("ADMIN", "STUDENT")
@@ -323,9 +324,12 @@ public class SecurityConfig {
 							                                 .hasAnyRole("ADMIN")
 							                                 
 							                                 // ─── AI Chat Endpoints ────────────────────────────────────────────────────
-							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/chat").hasRole("STUDENT")
+							                                 // Staff need these too: previewing a course as a learner keeps the
+							                                 // reviewer's own role, so restricting to STUDENT made the learner
+							                                 // assistant unusable from Student View.
+							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/chat").hasAnyRole("STUDENT", "ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers("/api/" + apiVersion + "/ai/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
-							                                 .requestMatchers("/api/" + apiVersion + "/ai/learner/**").hasRole("STUDENT")
+							                                 .requestMatchers("/api/" + apiVersion + "/ai/learner/**").hasAnyRole("STUDENT", "ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 
 							                                 .requestMatchers("/ws/chat/**").permitAll()
 															 

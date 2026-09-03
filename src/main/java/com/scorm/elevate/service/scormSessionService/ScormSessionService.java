@@ -1,4 +1,5 @@
 package com.scorm.elevate.service.scormSessionService;
+import com.scorm.elevate.utils.displayNames.DisplayNames;
 
 import com.scorm.elevate.dtos.scormSession.CreateScormSessionRequestDto;
 import com.scorm.elevate.dtos.scormSession.ScormContentSessionSummaryDto;
@@ -353,7 +354,7 @@ public class ScormSessionService {
 				.map(String::trim)
 				.filter(name -> !name.isBlank())
 				.orElseGet(() -> userRepository.findById(session.getLearnerId())
-						.map(user -> (user.getFirstName() + " " + user.getLastName()).trim())
+						.map(user -> DisplayNames.join(user.getFirstName(), user.getLastName()))
 						.orElse(""));
 
 		if (recipientName.isBlank()) {

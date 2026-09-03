@@ -1,4 +1,5 @@
 package com.scorm.elevate.service.courseAssignmentService;
+import com.scorm.elevate.utils.displayNames.DisplayNames;
 
 import com.scorm.elevate.dtos.courseAssignment.AssignCourseRequestDto;
 import com.scorm.elevate.dtos.assignment.UpdateAssignmentAccessRequestDto;
@@ -242,10 +243,21 @@ public class CourseAssignmentService {
 				.map(Profile::getFullName)
 				.map(String::trim)
 				.filter(name -> !name.isBlank())
-				.orElseGet(() -> (learner.getFirstName() + " " + learner.getLastName()).trim());
+				.orElseGet(() -> DisplayNames.join(learner.getFirstName(), learner.getLastName()));
+
+		// A learner with no profile name previously got no certificate at all, with
+		// nothing surfaced to explain why. Fall back to the email local part so the
+		// certificate is still issued and can be corrected later.
+		if (recipientName.isBlank()) {
+			recipientName = learner.getEmail() == null ? "" : learner.getEmail().split("@")[0].trim();
+			log.warn(
+					"Learner {} has no profile name; issuing certificate as '{}'",
+					learner.getEmail(), recipientName
+			);
+		}
 
 		if (recipientName.isBlank()) {
-			log.warn("Skipping certificate issuance for learner {} because recipient name is blank", learner.getEmail());
+			log.error("Cannot issue certificate for {}: no usable recipient name", learner.getEmail());
 			return;
 		}
 

@@ -236,6 +236,33 @@ public class ScormContentController {
 		
 
 		@Operation(
+				summary = "Change a SCORM package's publication status",
+				description = "Publishes, unpublishes, archives or returns a package to draft."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "Status updated successfully"),
+				@ApiResponse(responseCode = "400", description = "Invalid target status, or package has no content to publish", content = @Content),
+				@ApiResponse(responseCode = "404", description = "SCORM package not found", content = @Content)
+		})
+		@PatchMapping(value = "/{id}/status", consumes = MediaType.APPLICATION_JSON_VALUE)
+		@ResponseStatus(HttpStatus.OK)
+		public ResponseEntity<CustomSuccessResponseMessage<CreateScormContentResponseDto>> changeScormPackageStatus(
+				@Parameter(description = "UUID of the SCORM package", required = true)
+				@PathVariable UUID id,
+				@Valid @RequestBody ScormStatusUpdateRequestDto requestDto
+		) {
+			CreateScormContentResponseDto response = scormContentService.changeStatus(id, requestDto.status());
+			return ResponseEntity.ok(
+					new CustomSuccessResponseMessage<>(
+							"SCORM package status updated to " + requestDto.status() + ".",
+							200,
+							response
+					)
+			);
+		}
+
+
+		@Operation(
 				summary = "Delete a SCORM package",
 				description = "Deletes a SCORM package by ID and removes its associated files from MinIO."
 		)

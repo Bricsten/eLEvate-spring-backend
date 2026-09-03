@@ -1,4 +1,5 @@
 package com.scorm.elevate.service.certificateService;
+import com.scorm.elevate.utils.displayNames.DisplayNames;
 import com.scorm.elevate.entity.course.Course;
 import com.scorm.elevate.entity.courseAssignment.CourseAssignment;
 import com.scorm.elevate.entity.profile.Profile;
@@ -166,6 +167,8 @@ public class CertificateCompletionBackfillService {
 			}
 		}
 
-		return (learner.getFirstName() + " " + learner.getLastName()).trim();
+		return DisplayNames.joinOrEmailLocalPart(
+				learner.getEmail(), learner.getFirstName(), learner.getLastName()
+		);
 	}
 }

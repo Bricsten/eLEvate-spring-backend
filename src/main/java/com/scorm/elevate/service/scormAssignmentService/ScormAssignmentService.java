@@ -1,4 +1,5 @@
 package com.scorm.elevate.service.scormAssignmentService;
+import com.scorm.elevate.utils.displayNames.DisplayNames;
 
 import com.scorm.elevate.dtos.assignment.UpdateAssignmentAccessRequestDto;
 import com.scorm.elevate.dtos.scormAssignment.AssignScormRequestDto;
@@ -360,7 +361,9 @@ public class ScormAssignmentService {
 				.map(Profile::getFullName)
 				.map(String::trim)
 				.filter(name -> !name.isBlank())
-				.orElseGet(() -> (learner.getFirstName() + " " + learner.getLastName()).trim());
+				.orElseGet(() -> DisplayNames.joinOrEmailLocalPart(
+						learner.getEmail(), learner.getFirstName(), learner.getLastName()
+				));
 
 		if (recipientName.isBlank()) {
 			log.warn("Skipping certificate issuance for learner {} because recipient name is blank", learner.getEmail());
