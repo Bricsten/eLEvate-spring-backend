@@ -187,6 +187,9 @@ public class SecurityConfig {
 							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/courses/add-course").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/courses/bulk").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses").permitAll()
+							                                 // Ordered before the public course reads below: completion is
+							                                 // per-learner and must not be readable anonymously.
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/*/completion").authenticated()
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/**").permitAll()
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/search").permitAll()
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/count").hasAnyRole("ADMIN", "SUPER_ADMIN")
