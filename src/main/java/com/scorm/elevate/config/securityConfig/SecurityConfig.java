@@ -336,6 +336,11 @@ public class SecurityConfig {
 							                                 .requestMatchers(HttpMethod.PATCH, "/api/" + apiVersion + "/assignments/submissions/*/submit").hasAnyRole("STUDENT", "ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers("/api/" + apiVersion + "/assignments/**").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 
+							                                 // ─── Quiz Attempts ────────────────────────────────────────────────────────
+							                                 // Staff reach these too, so a quiz can be exercised from Student View.
+							                                 .requestMatchers("/api/" + apiVersion + "/quiz-attempts/**")
+							                                 .hasAnyRole("STUDENT", "ADMIN", "SUPER_ADMIN", "TEACHER")
+
 							                                 // ─── Platform Settings ────────────────────────────────────────────────────
 							                                 // Readable by any signed-in user so the UI can reflect branding and
 							                                 // policy; only administrators may change them.
