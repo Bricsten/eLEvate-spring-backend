@@ -7,10 +7,12 @@ import com.scorm.elevate.dtos.scormSession.ScormSessionResponseDto;
 import com.scorm.elevate.dtos.scormSession.UpdateScormSessionProgressRequestDto;
 import com.scorm.elevate.service.scormSessionService.ScormSessionService;
 import jakarta.validation.Valid;
+import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -44,6 +46,18 @@ public class ScormSessionController {
 	@PostMapping("/{id}/finish")
 	public ResponseEntity<CustomSuccessResponseMessage<ScormSessionResponseDto>> finishSession(@PathVariable UUID id) {
 		return ResponseEntity.ok(new CustomSuccessResponseMessage<>("SCORM session finished successfully", 200, scormSessionService.finishSession(id)));
+	}
+
+	@Operation(summary = "Session summaries for several packages in one request")
+	@PostMapping("/content/summaries")
+	public ResponseEntity<CustomSuccessResponseMessage<List<ScormContentSessionSummaryDto>>> getPackageSummaries(
+			@RequestBody List<UUID> scormContentIds,
+			@RequestParam(defaultValue = "5") int limit
+	) {
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"SCORM package session summaries fetched successfully",
+				200,
+				scormSessionService.getPackageSessionSummaries(scormContentIds, limit)));
 	}
 
 	@GetMapping("/content/{scormContentId}/summary")

@@ -153,6 +153,35 @@ public class ScormSessionService {
 	}
 
 	@Transactional(readOnly = true)
+	/**
+	 * Summaries for several packages in one call.
+	 *
+	 * <p>The package list previously issued one request per row -- up to sixty on
+	 * a single page load -- which made the library slow to settle and hammered the
+	 * API for data that is always fetched together.
+	 *
+	 * <p>A package that cannot be summarised is skipped rather than failing the
+	 * batch, matching the per-row behaviour it replaces.
+	 */
+	public List<ScormContentSessionSummaryDto> getPackageSessionSummaries(List<UUID> scormContentIds, int limit) {
+		if (scormContentIds == null || scormContentIds.isEmpty()) {
+			return List.of();
+		}
+
+		// Bounded so a caller cannot ask for the whole library in one request.
+		List<UUID> requested = scormContentIds.stream().filter(java.util.Objects::nonNull).distinct().limit(100).toList();
+
+		List<ScormContentSessionSummaryDto> summaries = new java.util.ArrayList<>();
+		for (UUID id : requested) {
+			try {
+				summaries.add(getPackageSessionSummary(id, limit));
+			} catch (RuntimeException e) {
+				log.debug("Skipping summary for {}: {}", id, e.getMessage());
+			}
+		}
+		return summaries;
+	}
+
 	public ScormContentSessionSummaryDto getPackageSessionSummary(UUID scormContentId, int limit) {
 		ScormContent content = findContentOrThrow(scormContentId);
 		List<ScormSession> sessions = scormSessionRepository.findByScormContentIdOrderByLastAccessedAtDesc(scormContentId);

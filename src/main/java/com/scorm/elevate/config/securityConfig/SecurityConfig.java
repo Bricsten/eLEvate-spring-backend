@@ -339,6 +339,17 @@ public class SecurityConfig {
 							                                 .requestMatchers(HttpMethod.PATCH, "/api/" + apiVersion + "/assignments/submissions/*/submit").hasAnyRole("STUDENT", "ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers("/api/" + apiVersion + "/assignments/**").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 
+							                                 // ─── SCORM Sessions ───────────────────────────────────────────────────────
+							                                 // Learners create and update their own sessions while taking a package.
+							                                 .requestMatchers(HttpMethod.POST,  "/api/" + apiVersion + "/scorm-sessions").authenticated()
+							                                 .requestMatchers(HttpMethod.PATCH, "/api/" + apiVersion + "/scorm-sessions/*/progress").authenticated()
+							                                 .requestMatchers(HttpMethod.POST,  "/api/" + apiVersion + "/scorm-sessions/*/finish").authenticated()
+							                                 // Summaries carry every learner's id and completion status for a
+							                                 // package, so they are staff-only. Without a rule these fell through
+							                                 // to anyRequest().authenticated() and any learner could read them.
+							                                 .requestMatchers("/api/" + apiVersion + "/scorm-sessions/content/**")
+							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+
 							                                 // ─── Quiz Attempts ────────────────────────────────────────────────────────
 							                                 // Staff reach these too, so a quiz can be exercised from Student View.
 							                                 .requestMatchers("/api/" + apiVersion + "/quiz-attempts/**")
