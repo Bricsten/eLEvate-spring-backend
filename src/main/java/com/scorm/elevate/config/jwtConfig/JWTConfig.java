@@ -1,5 +1,8 @@
 package com.scorm.elevate.config.jwtConfig;
+import com.scorm.elevate.config.platformSettings.SettingKeys;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
+import com.scorm.elevate.service.platformSettingService.PlatformSettingService;
+import org.springframework.context.annotation.Lazy;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
 import lombok.extern.slf4j.Slf4j;
@@ -13,6 +16,16 @@ import java.util.UUID;
 @Component
 @Slf4j
 public class JWTConfig {
+
+		/**
+		 * Lazy to break the cycle: the settings service is reached through the
+		 * repository layer, which is itself secured by tokens this class issues.
+		 */
+		private final PlatformSettingService platformSettingService;
+
+		public JWTConfig(@Lazy PlatformSettingService platformSettingService) {
+			this.platformSettingService = platformSettingService;
+		}
 
 		@Value("${jwt.secret-key}")
 		private String jwtSecretKey;
@@ -44,6 +57,20 @@ public class JWTConfig {
 			return PASSWORD_RESET_EXPIRATION;
 		}
 		
+		/**
+		 * Access-token lifetime, taken from the configured session timeout when an
+		 * administrator has set one. Clamped so a mistyped value cannot issue
+		 * tokens that never expire or expire instantly.
+		 */
+		public long resolveAccessTokenExpirationMs() {
+			int configuredMinutes = platformSettingService.getInt(SettingKeys.SESSION_TIMEOUT, 0);
+			if (configuredMinutes <= 0) {
+				return accessTokenExpirationMs;
+			}
+			long clampedMinutes = Math.min(Math.max(configuredMinutes, 5), 24 * 60);
+			return clampedMinutes * 60_000L;
+		}
+
 		public String generateAccessToken(String email, String role) {
 			Instant now = Instant.now();
 			return Jwts.builder()
@@ -52,7 +79,7 @@ public class JWTConfig {
 					       .claim(ROLE_CLAIM, role)
 					       .claim(TOKEN_TYPE_CLAIM, ACCESS_TOKEN)
 					       .issuedAt(Date.from(now))
-					       .expiration(Date.from(now.plusMillis(accessTokenExpirationMs)))
+					       .expiration(Date.from(now.plusMillis(resolveAccessTokenExpirationMs())))
 					       .signWith(getSigningKey())
 					       .compact();
 		}
@@ -78,7 +105,9 @@ public class JWTConfig {
 		}
 		
 		public long getAccessTokenExpirationSeconds() {
-			return accessTokenExpirationMs / 1000;
+			// Cookie max-age must match the token's real lifetime, or the browser
+			// would discard a still-valid token (or keep a dead one).
+			return resolveAccessTokenExpirationMs() / 1000;
 		}
 		
 		public long getRefreshTokenExpirationSeconds() {

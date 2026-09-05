@@ -20,6 +20,22 @@ public class PlatformSettingController {
 
 	private final PlatformSettingService platformSettingService;
 
+	@Operation(
+			summary = "Read publicly visible settings",
+			description = "Branding and formatting needed before sign-in. No security policy is exposed."
+	)
+	@GetMapping("/public")
+	@ResponseStatus(HttpStatus.OK)
+	public ResponseEntity<CustomSuccessResponseMessage<Map<String, String>>> getPublicSettings() {
+		return ResponseEntity.ok(
+				new CustomSuccessResponseMessage<>(
+						"Public settings retrieved successfully.",
+						HttpStatus.OK.value(),
+						platformSettingService.getPublicSettings()
+				)
+		);
+	}
+
 	@Operation(summary = "Read all platform settings")
 	@GetMapping
 	@ResponseStatus(HttpStatus.OK)

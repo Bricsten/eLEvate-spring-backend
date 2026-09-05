@@ -3,7 +3,11 @@ import com.resend.Resend;
 import com.resend.core.exception.ResendException;
 import com.resend.services.emails.model.CreateEmailOptions;
 import com.resend.services.emails.model.CreateEmailResponse;
+import com.scorm.elevate.config.platformSettings.SettingKeys;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
+import com.scorm.elevate.service.platformSettingService.PlatformSettingService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -13,6 +17,11 @@ import org.springframework.stereotype.Component;
 public class EmailTemplateConfig {
 
 	private final Resend resend;
+
+	/** Lazy: the settings service is not needed until an email is actually sent. */
+	@Autowired
+	@Lazy
+	private PlatformSettingService platformSettingService;
 
 	@Value("${resend.sender-email}")
 	private String senderEmail;
@@ -27,8 +36,17 @@ public class EmailTemplateConfig {
 		this.resend = new Resend(resendApiKey);
 	}
 
+	/**
+	 * The configured sender wins over the deployment default, so an administrator
+	 * can change the name and address recipients see without a redeploy.
+	 *
+	 * <p>The address still has to be verified with the email provider, so a blank
+	 * or unset value falls back rather than sending from something undeliverable.
+	 */
 	private String fromHeader() {
-		return "%s <%s>".formatted(senderName, senderEmail);
+		String name = platformSettingService.getString(SettingKeys.FROM_NAME, senderName);
+		String address = platformSettingService.getString(SettingKeys.FROM_EMAIL, senderEmail);
+		return "%s <%s>".formatted(name, address);
 	}
 
 	private void sendEmail(String toEmail, String subject, String htmlBody, String logContext) {

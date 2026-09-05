@@ -42,6 +42,7 @@ public class SecurityConfig {
 		private final ObjectMapper objectMapper;
 		private final JWTAuthenticationFilter jwtAuthenticationFilter;
 		private final FirebaseAuthenticationFilter firebaseAuthenticationFilter;
+		private final com.scorm.elevate.config.maintenanceConfig.MaintenanceModeFilter maintenanceModeFilter;
 		@Value ( "${api.version}" )
 		private String apiVersion;
 
@@ -338,6 +339,7 @@ public class SecurityConfig {
 							                                 // ─── Platform Settings ────────────────────────────────────────────────────
 							                                 // Readable by any signed-in user so the UI can reflect branding and
 							                                 // policy; only administrators may change them.
+							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/settings/public").permitAll()
 							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/settings").authenticated()
 							                                 .requestMatchers(HttpMethod.PUT, "/api/" + apiVersion + "/settings").hasAnyRole("ADMIN", "SUPER_ADMIN")
 
@@ -359,7 +361,10 @@ public class SecurityConfig {
 							                                  .authenticationEntryPoint ( authenticationEntryPoint ( ) )
 					)
 					.addFilterBefore ( firebaseAuthenticationFilter , UsernamePasswordAuthenticationFilter.class )
-					.addFilterBefore ( jwtAuthenticationFilter , FirebaseAuthenticationFilter.class );
+					.addFilterBefore ( jwtAuthenticationFilter , FirebaseAuthenticationFilter.class )
+					// After authentication, so maintenance mode can recognise an
+					// administrator and not lock out the people who can lift it.
+					.addFilterAfter ( maintenanceModeFilter , FirebaseAuthenticationFilter.class );
 			
 			return http.build ();
 		}

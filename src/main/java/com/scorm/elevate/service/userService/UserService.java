@@ -5,7 +5,10 @@ import com.scorm.elevate.config.emailTemplateConfig.EmailTemplateConfig;
 import com.scorm.elevate.config.jwtConfig.JWTConfig;
 import com.scorm.elevate.dtos.auth.*;
 import com.scorm.elevate.entity.user.User;
+import com.scorm.elevate.config.platformSettings.SettingKeys;
 import com.scorm.elevate.enums.UserRole;
+import com.scorm.elevate.service.passwordPolicyService.PasswordPolicyService;
+import com.scorm.elevate.service.platformSettingService.PlatformSettingService;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.mappers.userMapper.UserMapper;
@@ -44,6 +47,8 @@ public class UserService {
 	    private final FirebaseAuth                firebaseAuth;
 		private final Executor                    fileUploadExecutor;
         private final InvitationService invitationService;
+		private final PlatformSettingService platformSettingService;
+		private final PasswordPolicyService passwordPolicyService;
 
 
 public UserService(
@@ -69,6 +74,7 @@ public UserService(
 		}
 		
 		private static final long   MAGIC_LINK_EXPIRY_MINUTES = 15;
+		// Defaults, used until an administrator sets these on the settings screen.
 		private static final int    MAX_FAILED_ATTEMPTS       = 5;
 		private static final long   LOCK_DURATION_MINUTES     = 30;
 		private static final String ACCESS_TOKEN_COOKIE       = "accessToken";
@@ -82,6 +88,12 @@ public UserService(
 
 		@Transactional
 		public RegistrationResponseDto register(RegistrationRequestDto request) {
+			if (!platformSettingService.getBoolean(SettingKeys.ALLOW_SELF_REGISTRATION, true)) {
+				throw new BadRequestException(
+						"Self-registration is disabled. Please ask an administrator for an invitation."
+				);
+			}
+
 			if (userRepository.existsByEmail(request.email())) {
 				throw new BadRequestException("Email already in use");
 			}
@@ -190,6 +202,7 @@ public UserService(
 				throw new BadRequestException("Passwords do not match");
 			}
 
+			passwordPolicyService.validate(dto.password());
 			user.setPassword(passwordEncoder.encode(dto.password()));
 			user.setAccountActive(true);
 			user.setAccountVerified(true);
@@ -481,6 +494,7 @@ public UserService(
 				throw new BadRequestException("Passwords do not match");
 			}
 			
+			passwordPolicyService.validate(request.newPassword());
 			user.setPassword(passwordEncoder.encode(request.newPassword()));
 			userRepository.save(user);
 			
@@ -508,6 +522,7 @@ public UserService(
 				throw new BadRequestException("New password must be different from the current password");
 			}
 
+			passwordPolicyService.validate(request.newPassword());
 			user.setPassword(passwordEncoder.encode(request.newPassword()));
 			userRepository.save(user);
 
@@ -621,11 +636,21 @@ public UserService(
 		}
 		
 		private void handleFailedLogin(User user) {
+			int maxAttempts = Math.max(
+					1,
+					platformSettingService.getInt(SettingKeys.FAILED_LOGIN_ATTEMPTS, MAX_FAILED_ATTEMPTS)
+			);
+			long lockMinutes = Math.max(
+					1,
+					platformSettingService.getInt(SettingKeys.LOCKOUT_DURATION, (int) LOCK_DURATION_MINUTES)
+			);
+
 			int attempts = user.getFailedLoginAttempts() + 1;
 			user.setFailedLoginAttempts(attempts);
-			if (attempts >= MAX_FAILED_ATTEMPTS) {
-				user.setLockedUntil(Instant.now().plus(Duration.ofMinutes(LOCK_DURATION_MINUTES)));
-				log.warn("Account locked after {} failed attempts: {}", attempts, user.getEmail());
+			if (attempts >= maxAttempts) {
+				user.setLockedUntil(Instant.now().plus(Duration.ofMinutes(lockMinutes)));
+				log.warn("Account locked for {} minutes after {} failed attempts: {}",
+						lockMinutes, attempts, user.getEmail());
 			}
 			userRepository.save(user);
 		}

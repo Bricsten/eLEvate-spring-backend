@@ -47,6 +47,7 @@ import java.util.zip.ZipOutputStream;
 public class ScormDraftService {
 
 	private final ScormPackageDraftRepository draftRepository;
+	private final com.scorm.elevate.service.platformSettingService.PlatformSettingService platformSettingService;
 	private final ObjectMapper objectMapper;
 	private final ScormPortableRuntime scormPortableRuntime;
 	private final MinioConfig minioConfig;
@@ -291,8 +292,18 @@ public class ScormDraftService {
 		if (keywords != null) draft.setKeywords(keywords);
 		else if (draft.getKeywords() == null) draft.setKeywords("");
 		if (thumbnail != null) draft.setThumbnail(thumbnail);
+		// A new package with no explicit value takes the organisation's configured
+		// defaults, so the settings screen governs what authors start from.
 		if (passingScore != null) draft.setPassingScore(passingScore);
+		else if (draft.getPassingScore() == null) {
+			draft.setPassingScore(platformSettingService.getInt(
+					com.scorm.elevate.config.platformSettings.SettingKeys.DEFAULT_PASSING_SCORE, 80));
+		}
 		if (maxAttempts != null) draft.setMaxAttempts(maxAttempts);
+		else if (draft.getMaxAttempts() == null) {
+			draft.setMaxAttempts(platformSettingService.getInt(
+					com.scorm.elevate.config.platformSettings.SettingKeys.DEFAULT_MAX_ATTEMPTS, 3));
+		}
 		if (completionRule != null && !completionRule.isBlank()) draft.setCompletionRule(completionRule);
 		if (allowReview != null) draft.setAllowReview(allowReview);
 		if (trackTime != null) draft.setTrackTime(trackTime);
