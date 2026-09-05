@@ -1,7 +1,6 @@
 package com.scorm.elevate.dtos.assignment;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -24,6 +23,10 @@ public record CreateAssignmentRequestDto(
 
 		List<AssignmentAttachmentDto> attachments,
 
-		@NotEmpty(message = "Select at least one learner to assign to")
+		/**
+		 * Explicit recipients. Optional when courseId is set: the assignment then
+		 * goes to everyone enrolled on that course, so an author does not have to
+		 * reselect a cohort the course already knows.
+		 */
 		List<UUID> learnerIds
 ) {}

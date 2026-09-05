@@ -82,6 +82,21 @@ public class AssignmentController {
 				assignmentService.reorderCourseAssignments(courseId, orderedAssignmentIds)));
 	}
 
+	@Operation(
+			summary = "Count the learners enrolled on a course",
+			description = "How many learners an assignment placed in this course would reach."
+	)
+	@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+	@GetMapping("/course/{courseId}/cohort-size")
+	public ResponseEntity<CustomSuccessResponseMessage<Integer>> courseCohortSize(
+			@PathVariable UUID courseId
+	) {
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"Course cohort size retrieved successfully",
+				200,
+				assignmentService.countCourseCohort(courseId)));
+	}
+
 	@Operation(summary = "Get an assignment with its submissions (admin)")
 	@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
 	@GetMapping("/{id}")

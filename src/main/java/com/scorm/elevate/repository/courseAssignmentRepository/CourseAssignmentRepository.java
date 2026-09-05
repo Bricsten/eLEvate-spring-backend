@@ -11,6 +11,9 @@ public interface CourseAssignmentRepository extends JpaRepository<CourseAssignme
 	Optional<CourseAssignment> findByCourseIdAndLearnerId(UUID courseId, UUID learnerId);
 	List<CourseAssignment> findByLearnerIdOrderByCreatedAtDesc(UUID learnerId);
 	List<CourseAssignment> findByCourseIdOrderByCreatedAtDesc(UUID courseId);
+
+	/** The course's active cohort: learners whose access has not been revoked. */
+	List<CourseAssignment> findByCourseIdAndAccessRevokedFalse(UUID courseId);
 	List<CourseAssignment> findAllByOrderByCreatedAtDesc();
 	List<CourseAssignment> findByLearnerIdAndAccessRevokedTrueOrderByCreatedAtDesc(UUID learnerId);
 }

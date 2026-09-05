@@ -30,6 +30,7 @@ public class AssignmentService {
 
 	private static final ObjectMapper MAPPER = new ObjectMapper();
 
+	private final com.scorm.elevate.repository.courseAssignmentRepository.CourseAssignmentRepository courseAssignmentRepository;
 	private final AssignmentRepository assignmentRepository;
 	private final AssignmentSubmissionRepository submissionRepository;
 	private final UserRepository userRepository;
@@ -67,7 +68,7 @@ public class AssignmentService {
 				.build();
 		Assignment saved = assignmentRepository.save(assignment);
 
-		List<UUID> learnerIds = dto.learnerIds().stream().distinct().collect(Collectors.toList());
+		List<UUID> learnerIds = resolveRecipients(dto);
 		for (UUID learnerId : learnerIds) {
 			if (!userRepository.existsById(learnerId)) {
 				log.warn("Skipping assignment for unknown learner {}", learnerId);
@@ -81,6 +82,58 @@ public class AssignmentService {
 		}
 
 		return toAdminDto(saved, false);
+	}
+
+	/** How many learners a course assignment would reach, for the authoring UI. */
+	public int countCourseCohort(UUID courseId) {
+		return (int) courseAssignmentRepository.findByCourseIdAndAccessRevokedFalse(courseId)
+				.stream()
+				.map(courseAssignment -> courseAssignment.getLearnerId())
+				.filter(Objects::nonNull)
+				.distinct()
+				.count();
+	}
+
+	/**
+	 * Who the assignment goes to.
+	 *
+	 * <p>When it belongs to a course, the course already knows its cohort, so the
+	 * author is not asked to reselect those learners by hand. Explicit recipients
+	 * still win, which allows assigning to a subset of a course.
+	 *
+	 * <p>Learners whose access to the course has been revoked are excluded.
+	 */
+	private List<UUID> resolveRecipients(CreateAssignmentRequestDto dto) {
+		List<UUID> explicit = dto.learnerIds() == null
+				? List.of()
+				: dto.learnerIds().stream().filter(Objects::nonNull).distinct().toList();
+
+		if (!explicit.isEmpty()) {
+			return explicit;
+		}
+
+		if (dto.courseId() == null) {
+			throw new BadRequestException(
+					"Select at least one learner, or choose a course to assign to everyone enrolled on it."
+			);
+		}
+
+		List<UUID> cohort = courseAssignmentRepository
+				.findByCourseIdAndAccessRevokedFalse(dto.courseId())
+				.stream()
+				.map(courseAssignment -> courseAssignment.getLearnerId())
+				.filter(Objects::nonNull)
+				.distinct()
+				.toList();
+
+		if (cohort.isEmpty()) {
+			throw new BadRequestException(
+					"No learners are enrolled on that course yet, so there is nobody to assign this to."
+			);
+		}
+
+		log.info("Assigning to {} learner(s) enrolled on course {}", cohort.size(), dto.courseId());
+		return cohort;
 	}
 
 	public List<AssignmentResponseDto> listAssignments() {

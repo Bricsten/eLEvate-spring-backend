@@ -60,6 +60,8 @@ public UserService(
 				TokenBlacklistService tokenBlacklistService,
 				FirebaseAuth firebaseAuth,
 				InvitationService invitationService,
+				PlatformSettingService platformSettingService,
+				PasswordPolicyService passwordPolicyService,
 				@Qualifier("fileUploadExecutor") Executor fileUploadExecutor
 		) {
 			this.userRepository      = userRepository;
@@ -71,6 +73,8 @@ public UserService(
 			this.firebaseAuth        = firebaseAuth;
 			this.invitationService =  invitationService;
 			this.fileUploadExecutor  = fileUploadExecutor;
+			this.platformSettingService = platformSettingService;
+			this.passwordPolicyService  = passwordPolicyService;
 		}
 		
 		private static final long   MAGIC_LINK_EXPIRY_MINUTES = 15;
