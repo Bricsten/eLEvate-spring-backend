@@ -10,6 +10,7 @@ import com.scorm.elevate.enums.UserRole;
 import com.scorm.elevate.service.passwordPolicyService.PasswordPolicyService;
 import com.scorm.elevate.service.platformSettingService.PlatformSettingService;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
+import com.scorm.elevate.exception.unAuthorizedException.UnAuthorizedException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.mappers.userMapper.UserMapper;
 import com.scorm.elevate.repository.userRepository.UserRepository;
@@ -277,6 +278,13 @@ public UserService(
 		}
 
 		@Transactional
+		/**
+		 * Every failure here is an authentication failure, so all of them answer
+		 * 401. They previously answered 400, which split the endpoint's contract:
+		 * a missing token gave 401 while a stale one gave 400, and a client that
+		 * keys its sign-in handling off 401 -- as browsers and our own API client
+		 * do -- could not tell that it simply needed to sign in again.
+		 */
 		public RefreshTokenResponseDto refreshToken(
 				RefreshTokenRequestDto request,
 				HttpServletResponse response
@@ -284,25 +292,25 @@ public UserService(
 			String presentedRefreshToken = request.refreshToken();
 
 			if (tokenBlacklistService.isTokenInvalidated(presentedRefreshToken)) {
-				throw new BadRequestException("Refresh token has been revoked. Please log in again.");
+				throw new UnAuthorizedException("Refresh token has been revoked. Please log in again.");
 			}
 
 			Claims claims;
 			try {
 				claims = jwtConfig.validateToken(presentedRefreshToken);
 			} catch (JwtException e) {
-				throw new BadRequestException("Invalid or expired refresh token.");
+				throw new UnAuthorizedException("Invalid or expired refresh token.");
 			}
 
 			if (!jwtConfig.isRefreshToken(presentedRefreshToken)) {
-				throw new BadRequestException("Invalid refresh token.");
+				throw new UnAuthorizedException("Invalid refresh token.");
 			}
 
 			String email = claims.getSubject();
 			User user = findByEmail(email);
 
 			if (user.isAccountBlocked()) {
-				throw new BadRequestException("Your account has been blocked. Contact support");
+				throw new UnAuthorizedException("Your account has been blocked. Contact support");
 			}
 
 			if (!presentedRefreshToken.equals(user.getRefreshToken())) {
@@ -314,12 +322,12 @@ public UserService(
 						presentedRefreshToken.length() > 20
 								? presentedRefreshToken.substring(presentedRefreshToken.length() - 20) : presentedRefreshToken
 				);
-				throw new BadRequestException("Refresh token has been revoked. Please log in again.");
+				throw new UnAuthorizedException("Refresh token has been revoked. Please log in again.");
 			}
 
 			if (user.getRefreshTokenExpirationDate() == null
 					|| user.getRefreshTokenExpirationDate().isBefore(Instant.now())) {
-				throw new BadRequestException("Refresh token has expired. Please log in again.");
+				throw new UnAuthorizedException("Refresh token has expired. Please log in again.");
 			}
 
 			String newAccessToken = jwtConfig.generateAccessToken(user.getEmail(), user.getRole().name());

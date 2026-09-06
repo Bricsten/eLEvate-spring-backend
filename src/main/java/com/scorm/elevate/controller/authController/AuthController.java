@@ -148,7 +148,7 @@ public class AuthController {
 		)
 		@ApiResponses({
 				@ApiResponse(responseCode = "200", description = "Token refreshed successfully"),
-				@ApiResponse(responseCode = "400", description = "Invalid, expired, or revoked refresh token"),
+				@ApiResponse(responseCode = "401", description = "Missing, invalid, expired or revoked refresh token"),
 		})
 		@PostMapping("/refresh-token")
 		@ResponseStatus(HttpStatus.OK)
