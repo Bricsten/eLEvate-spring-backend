@@ -38,8 +38,15 @@ public class JobStagingService {
 	 */
 	private static final Duration ORPHAN_AGE = Duration.ofHours(24);
 
-	public JobStagingService(@Value("${jobs.staging-dir:${java.io.tmpdir}/elevate-job-staging}") String stagingDir) {
-		this.root = Paths.get(stagingDir);
+	/**
+	 * Resolved in Java rather than as a nested property default: a placeholder
+	 * that fails to resolve stops the application from starting, and the
+	 * temporary directory is not worth that risk.
+	 */
+	public JobStagingService(@Value("${jobs.staging-dir:}") String stagingDir) {
+		this.root = (stagingDir == null || stagingDir.isBlank())
+				? Paths.get(System.getProperty("java.io.tmpdir"), "elevate-job-staging")
+				: Paths.get(stagingDir);
 	}
 
 	/** The directory this job's files live in. Created on demand. */
