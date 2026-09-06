@@ -11,6 +11,7 @@ import com.scorm.elevate.entity.courseAssignment.CourseAssignment;
 import com.scorm.elevate.entity.user.User;
 import com.scorm.elevate.enums.CourseAssignmentStatus;
 import com.scorm.elevate.enums.UserRole;
+import com.scorm.elevate.enums.ContentVisibilityType;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.forbiddenException.ForbiddenException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
@@ -42,6 +43,68 @@ public class CourseAssignmentService {
 	private final UserRepository userRepository;
 	private final ProfileRepository profileRepository;
 	private final CertificateService certificateService;
+
+	/**
+	 * Enrols the signed-in learner on a public course.
+	 *
+	 * <p>The Explore tab already offered an "Enroll" button, but it only navigated
+	 * to the course; no enrolment was created. A learner could then study a course
+	 * they were not enrolled on, and because progress is recorded against the
+	 * enrolment, everything they did was discarded on reload and no certificate
+	 * could ever be earned.
+	 */
+	@Transactional
+	public CourseAssignmentResponseDto selfEnrol(UUID courseId) {
+		User learner = getCurrentUser();
+
+		if (learner.getRole() != UserRole.STUDENT) {
+			throw new BadRequestException(
+					"Only learners can enrol themselves. Staff already have access to every course."
+			);
+		}
+
+		Course course = courseRepository.findById(courseId)
+				.orElseThrow(() -> new NotFoundException("Course not found with id: " + courseId));
+
+		// Self-enrolment is a property of the course being public. A private course
+		// is joined only by someone enrolling you.
+		if (course.getVisibility() != ContentVisibilityType.PUBLIC) {
+			throw new ForbiddenException(
+					"This course is not open for self-enrolment. Ask an administrator to enrol you."
+			);
+		}
+
+		CourseAssignment existing = courseAssignmentRepository
+				.findByCourseIdAndLearnerId(course.getId(), learner.getId())
+				.orElse(null);
+
+		if (existing != null) {
+			// Access was taken away deliberately; re-joining must not undo that.
+			if (Boolean.TRUE.equals(existing.getAccessRevoked())) {
+				throw new ForbiddenException(
+						"Your access to this course was removed. Please contact an administrator."
+				);
+			}
+			// Already enrolled: return the enrolment rather than erroring, so a second
+			// click simply takes the learner to the course.
+			return toDto(existing, course, learner, learner);
+		}
+
+		CourseAssignment enrolment = courseAssignmentRepository.save(
+				CourseAssignment.builder()
+						.courseId(course.getId())
+						.learnerId(learner.getId())
+						// Self-enrolled, so the learner is their own assigner.
+						.assignedById(learner.getId())
+						.progress(0)
+						.status(CourseAssignmentStatus.ASSIGNED)
+						.accessRevoked(Boolean.FALSE)
+						.build()
+		);
+
+		log.info("Learner {} self-enrolled on public course {}", learner.getEmail(), course.getId());
+		return toDto(enrolment, course, learner, learner);
+	}
 
 	@Transactional
 	public List<CourseAssignmentResponseDto> assignCourse(AssignCourseRequestDto request) {

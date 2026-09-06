@@ -236,13 +236,40 @@ public class CourseService {
 		}
 		
 		@Transactional(readOnly = true)
+		/**
+		 * Every course for staff; only public ones for everyone else.
+		 *
+		 * <p>The endpoint is permitAll so the catalogue can be browsed before signing
+		 * in, and this returned a bare findAll() -- so every PRIVATE course, with its
+		 * full module content, was readable by anyone who called it. Visibility is
+		 * the field self-enrolment is gated on, so it has to mean something here too.
+		 */
 		public List<CreateCourseResponseDto> fetchAllCourses() {
-			log.info("Fetching all courses");
+			boolean staff = currentUserIsStaff();
+			log.info("Fetching {} courses", staff ? "all" : "public");
+
 			return courseRepository.findAll()
 					       .stream()
+					       .filter(course -> staff || course.getVisibility() == ContentVisibilityType.PUBLIC)
 					       .map(courseMapper::toResponseDto)
 					        .map(this::resolveMediaUrls)
 							.toList();
+		}
+
+		/** Staff see the whole catalogue; learners and anonymous callers do not. */
+		private boolean currentUserIsStaff() {
+			var authentication = org.springframework.security.core.context.SecurityContextHolder
+					.getContext().getAuthentication();
+			if (authentication == null || !authentication.isAuthenticated()) {
+				return false;
+			}
+
+			return authentication.getAuthorities().stream()
+					.map(Object::toString)
+					.anyMatch(role -> role.equals("ROLE_ADMIN")
+							|| role.equals("ROLE_SUPER_ADMIN")
+							|| role.equals("ROLE_TEACHER")
+							|| role.equals("ROLE_PRINCIPAL"));
 		}
 		
 

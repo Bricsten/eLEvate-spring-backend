@@ -220,6 +220,16 @@ public class SecurityConfig {
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/validate")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 // Enrolment. These routes had no rule at all and fell through to
+							                                 // anyRequest().authenticated(), leaving them protected only by their
+							                                 // @PreAuthorize annotations -- the exact single-layer arrangement that
+							                                 // failed silently before method security was switched on. The specific
+							                                 // POSTs come first, since the first matching rule wins.
+							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/course-assignments/self/*").hasRole("STUDENT")
+							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/course-assignments/me").authenticated()
+							                                 .requestMatchers(HttpMethod.PATCH, "/api/" + apiVersion + "/course-assignments/*/progress").authenticated()
+							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/course-assignments").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 .requestMatchers("/api/" + apiVersion + "/course-assignments/**").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 // Progress for queued work. Ownership is enforced in the service:
 							                                 // a job result names the package its owner created.
 							                                 .requestMatchers("/api/" + apiVersion + "/jobs/**").authenticated()

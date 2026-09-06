@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -31,6 +32,27 @@ public class CourseAssignmentController {
 		List<CourseAssignmentResponseDto> data = courseAssignmentService.assignCourse(request);
 		return ResponseEntity.status(HttpStatus.CREATED).body(
 				new CustomSuccessResponseMessage<>("Course assigned successfully", HttpStatus.CREATED.value(), data)
+		);
+	}
+
+	@Operation(
+			summary = "Enrol myself on a public course",
+			description = """
+					Enrols the signed-in learner on a course whose visibility is PUBLIC.
+					
+					Calling it again for a course already joined returns the existing enrolment
+					rather than failing, so a second click simply opens the course. A private
+					course, or one whose access was revoked, is refused.
+					"""
+	)
+	@PostMapping("/self/{courseId}")
+	@PreAuthorize("hasRole('STUDENT')")
+	public ResponseEntity<CustomSuccessResponseMessage<CourseAssignmentResponseDto>> selfEnrol(
+			@PathVariable UUID courseId
+	) {
+		CourseAssignmentResponseDto data = courseAssignmentService.selfEnrol(courseId);
+		return ResponseEntity.status(HttpStatus.CREATED).body(
+				new CustomSuccessResponseMessage<>("Enrolled successfully", HttpStatus.CREATED.value(), data)
 		);
 	}
 
