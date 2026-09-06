@@ -193,6 +193,9 @@ public class SecurityConfig {
 							                                 // Per-learner progress. Must precede the public course reads below,
 							                                 // or it would be readable anonymously like the course catalogue.
 							                                 .requestMatchers("/api/" + apiVersion + "/courses/*/progress/**").authenticated()
+							                                 // The course pack bundles a course's material, so it is for people
+							                                 // on the course rather than the anonymous catalogue.
+							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/courses/*/pack").authenticated()
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/**").permitAll()
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/search").permitAll()
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/count").hasAnyRole("ADMIN", "SUPER_ADMIN")

@@ -17,6 +17,7 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -37,6 +38,7 @@ import java.util.stream.Collectors;
 public class CourseController {
 
 		private final CourseService courseService;
+		private final com.scorm.elevate.service.coursePackService.CoursePackService coursePackService;
 		private final ObjectMapper  objectMapper;
 		private final Validator validator;
 		
@@ -330,5 +332,29 @@ public class CourseController {
 			return ResponseEntity.ok()
 					       .cacheControl(CacheControl.maxAge(1, TimeUnit.MINUTES))
 					       .body(new CustomSuccessResponseMessage<>("Total course count fetched", 200, count));
+		}
+
+		@Operation(
+				summary = "Download the whole course as a zip",
+				description = """
+						Returns an archive of the course outline, each module and lesson's notes,
+						and the media uploaded with them.
+						
+						Media is served from object storage, so a browser will not save it from a
+						link -- the download attribute is honoured only same-origin, which is why
+						the old control opened a video in a new tab instead. Zipping server-side
+						also means the learner gets the whole course rather than one file at a time.
+						"""
+		)
+		@GetMapping("/{courseId}/pack")
+		@PreAuthorize("isAuthenticated()")
+		public ResponseEntity<byte[]> downloadCoursePack(@PathVariable UUID courseId) {
+			byte[] pack = coursePackService.buildPack(courseId);
+			String filename = coursePackService.filenameFor(courseId);
+
+			return ResponseEntity.ok()
+					.contentType(MediaType.APPLICATION_OCTET_STREAM)
+					.header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+					.body(pack);
 		}
 }
