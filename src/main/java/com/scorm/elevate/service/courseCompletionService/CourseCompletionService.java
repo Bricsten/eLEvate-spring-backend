@@ -46,6 +46,7 @@ public class CourseCompletionService {
 	private final AssignmentRepository assignmentRepository;
 	private final AssignmentSubmissionRepository assignmentSubmissionRepository;
 	private final UserRepository userRepository;
+	private final com.scorm.elevate.repository.certificateRepository.CertificateRepository certificateRepository;
 
 	@Transactional(readOnly = true)
 	public CourseCompletionStatusDto getStatus(UUID courseId) {
@@ -67,11 +68,24 @@ public class CourseCompletionService {
 
 		return new CourseCompletionStatusDto(
 				met == requirements.size(),
-				enrolment != null && enrolment.getStatus() == CourseAssignmentStatus.COMPLETED,
+				// Whether a certificate actually exists, not whether the enrolment is
+				// marked complete. The two came apart whenever issuing failed, and the
+				// learner was told their certificate was issued when none had been.
+				certificateExistsFor(enrolment),
 				(int) met,
 				requirements.size(),
 				requirements
 		);
+	}
+
+	/** Keyed on the enrolment, matching how completion and the backfill issue them. */
+	private boolean certificateExistsFor(CourseAssignment enrolment) {
+		if (enrolment == null) {
+			return false;
+		}
+		return certificateRepository
+				.findFirstBySourceTypeAndSourceId("COURSE_ASSIGNMENT", enrolment.getId())
+				.isPresent();
 	}
 
 	private CompletionRequirementDto enrolmentRequirement(CourseAssignment enrolment) {

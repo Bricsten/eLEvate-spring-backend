@@ -491,8 +491,68 @@ public class CourseService {
 					module.setQuestions(questions);
 				}
 
+				module.setLessons(buildLessonsFor(module, moduleDto.lessons()));
+
 				return module;
 			}).collect(Collectors.toList());
+		}
+
+		/**
+		 * Builds the lessons for a module, preserving the order they were authored in.
+		 *
+		 * <p>The order index is assigned here rather than trusted from the client, so
+		 * a missing or duplicated index cannot scramble a learner's path through the
+		 * course.
+		 */
+		private List<com.scorm.elevate.entity.courseLesson.CourseLesson> buildLessonsFor(
+				Module module,
+				List<com.scorm.elevate.dtos.courseLesson.CourseLessonDto> lessonDtos
+		) {
+			List<com.scorm.elevate.entity.courseLesson.CourseLesson> lessons = new java.util.ArrayList<>();
+			if (lessonDtos == null || lessonDtos.isEmpty()) {
+				return lessons;
+			}
+
+			for (int i = 0; i < lessonDtos.size(); i++) {
+				com.scorm.elevate.dtos.courseLesson.CourseLessonDto dto = lessonDtos.get(i);
+				if (dto == null || dto.title() == null || dto.title().isBlank()) {
+					continue;
+				}
+
+				com.scorm.elevate.entity.courseLesson.CourseLesson lesson =
+						com.scorm.elevate.entity.courseLesson.CourseLesson.builder()
+								.module(module)
+								.title(dto.title())
+								.summary(dto.summary())
+								.contentHtml(dto.contentHtml())
+								.mediaUrl(dto.mediaUrl())
+								.mediaType(dto.mediaType())
+								.durationMinutes(dto.durationMinutes())
+								.orderIndex(i)
+								.build();
+
+				if (dto.blocks() != null) {
+					List<com.scorm.elevate.entity.courseLesson.CourseLessonBlock> blocks = new java.util.ArrayList<>();
+					for (int b = 0; b < dto.blocks().size(); b++) {
+						com.scorm.elevate.dtos.courseLesson.CourseLessonBlockDto blockDto = dto.blocks().get(b);
+						if (blockDto == null || blockDto.blockType() == null || blockDto.blockType().isBlank()) {
+							continue;
+						}
+						blocks.add(com.scorm.elevate.entity.courseLesson.CourseLessonBlock.builder()
+								.lesson(lesson)
+								.blockType(blockDto.blockType())
+								.title(blockDto.title())
+								.contentHtml(blockDto.contentHtml())
+								.assetUrl(blockDto.assetUrl())
+								.orderIndex(b)
+								.build());
+					}
+					lesson.setBlocks(blocks);
+				}
+
+				lessons.add(lesson);
+			}
+			return lessons;
 		}
 
 		private String serializeMediaItems(java.util.List<com.scorm.elevate.dtos.module.ModuleMediaItemDto> items) {
@@ -553,10 +613,40 @@ public class CourseService {
 					resignMediaUrl(m.contentUrl(), false),
 					resignMediaUrl(m.uploadVideo(), true),
 					resignMediaItemsJson(m.mediaItemsJson()),
+					resignLessonMedia(m.lessons()),
 					m.quizzes(),
 					m.questions(),
 					m.createdAt(),
 					m.updatedAt()
+			)).collect(Collectors.toList());
+		}
+
+		/** A lesson's media is stored the same way a module's is, so it expires the same way. */
+		private java.util.List<com.scorm.elevate.dtos.courseLesson.CourseLessonDto> resignLessonMedia(
+				java.util.List<com.scorm.elevate.dtos.courseLesson.CourseLessonDto> lessons
+		) {
+			if (lessons == null || lessons.isEmpty()) {
+				return lessons;
+			}
+
+			return lessons.stream().map(lesson -> new com.scorm.elevate.dtos.courseLesson.CourseLessonDto(
+					lesson.id(),
+					lesson.title(),
+					lesson.summary(),
+					lesson.contentHtml(),
+					resignMediaUrl(lesson.mediaUrl(), true),
+					lesson.mediaType(),
+					lesson.durationMinutes(),
+					lesson.orderIndex(),
+					lesson.blocks() == null ? null : lesson.blocks().stream()
+							.map(block -> new com.scorm.elevate.dtos.courseLesson.CourseLessonBlockDto(
+									block.id(),
+									block.blockType(),
+									block.title(),
+									block.contentHtml(),
+									resignMediaUrl(block.assetUrl(), false),
+									block.orderIndex()
+							)).collect(Collectors.toList())
 			)).collect(Collectors.toList());
 		}
 

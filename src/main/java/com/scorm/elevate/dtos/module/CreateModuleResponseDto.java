@@ -13,6 +13,8 @@ public record CreateModuleResponseDto(
 		String contentUrl,
 		String uploadVideo,
 		String mediaItemsJson,
+		/** Empty for modules authored before lessons existed. */
+		List<com.scorm.elevate.dtos.courseLesson.CourseLessonDto> lessons,
 		List< CreateQuizResponseDto > quizzes,
 		List< CreateQuestionResponseDto > questions,
 		Instant createdAt,

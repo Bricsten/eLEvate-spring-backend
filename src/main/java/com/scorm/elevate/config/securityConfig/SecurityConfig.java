@@ -190,6 +190,9 @@ public class SecurityConfig {
 							                                 // Ordered before the public course reads below: completion is
 							                                 // per-learner and must not be readable anonymously.
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/*/completion").authenticated()
+							                                 // Per-learner progress. Must precede the public course reads below,
+							                                 // or it would be readable anonymously like the course catalogue.
+							                                 .requestMatchers("/api/" + apiVersion + "/courses/*/progress/**").authenticated()
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/**").permitAll()
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/search").permitAll()
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/count").hasAnyRole("ADMIN", "SUPER_ADMIN")

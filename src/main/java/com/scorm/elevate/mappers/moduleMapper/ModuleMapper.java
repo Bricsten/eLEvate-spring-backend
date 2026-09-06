@@ -16,6 +16,9 @@ public interface ModuleMapper {
 		@Mapping(target = "course",    ignore = true)
 		@Mapping(target = "createdAt", ignore = true)
 		@Mapping(target = "updatedAt", ignore = true)
+		// Lessons are built in CourseService so each one can be given its parent
+		// module; a mapped lesson would have a null back-reference and fail to save.
+		@Mapping(target = "lessons",   ignore = true)
 		Module toEntity(CreateModuleRequestDto dto);
 		
 		CreateModuleResponseDto toResponseDto(Module module);

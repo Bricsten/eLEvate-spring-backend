@@ -46,6 +46,19 @@ public class Module {
 		@Column(name = "media_items", columnDefinition = "TEXT")
 		private String mediaItemsJson;
 		
+		/**
+		 * Lessons within this module. Empty for modules authored before lessons
+		 * existed, which continue to behave as a single unit of content.
+		 */
+		@Builder.Default
+		@OneToMany(
+				mappedBy = "module",
+				cascade = CascadeType.ALL,
+				orphanRemoval = true
+		)
+		@OrderBy("orderIndex ASC")
+		private List<com.scorm.elevate.entity.courseLesson.CourseLesson> lessons = new ArrayList<>();
+
 		@OneToMany(
 				mappedBy = "module",
 				fetch = FetchType.LAZY,
