@@ -12,6 +12,7 @@ import com.scorm.elevate.entity.scormResource.ScormResource;
 import com.scorm.elevate.entity.scormSession.ScormSession;
 import com.scorm.elevate.enums.*;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
+import com.scorm.elevate.service.backgroundJobService.JobProgressReporter;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.mappers.scormContentMapper.ScormContentMapper;
 import com.scorm.elevate.repository.scormContentRepository.ScormContentRepository;
@@ -143,7 +144,24 @@ public class ScormContentService {
 		public CreateScormContentResponseDto createScormPackage(
 				CreateScormContentRequestDto requestDto
 		) {
+			return createScormPackage(requestDto, JobProgressReporter.NOOP);
+		}
+
+		/**
+		 * Creates a package, reporting each stage as it completes.
+		 *
+		 * <p>The stages are the real ones -- storage upload, manifest parse, database
+		 * write -- so a queued job's progress reflects work actually done rather than
+		 * an animation. Callers with nobody to report to pass
+		 * {@link JobProgressReporter#NOOP}.
+		 */
+		@Transactional
+		public CreateScormContentResponseDto createScormPackage(
+				CreateScormContentRequestDto requestDto,
+				JobProgressReporter progress
+		) {
 			log.info("Creating SCORM package: {}", requestDto.title());
+			progress.report(10, "Preparing package");
 
 			CompletableFuture<String> thumbnailFuture = CompletableFuture.supplyAsync(
 					() -> minioConfig.uploadImage(
@@ -159,7 +177,9 @@ public class ScormContentService {
 					fileUploadExecutor
 			);
 
+			progress.report(20, "Uploading package to storage");
 			joinAndUnwrap(thumbnailFuture, packageFuture);
+			progress.report(55, "Stored package and thumbnail");
 
 			ScormContent entity = scormContentMapper.toEntity(requestDto);
 			entity.setThumbnail(thumbnailFuture.join());
@@ -172,9 +192,12 @@ public class ScormContentService {
 			if (entity.getVisibility() == null) {
 				entity.setVisibility(ContentVisibilityType.PRIVATE);
 			}
+			progress.report(65, "Reading the SCORM manifest");
 			ScormManifestMetadataDto manifest = applyManifestMetadataIfZip(entity, requestDto.uploadPackages());
 
+			progress.report(80, "Saving the package record");
 			ScormContent saved = scormContentRepository.save(entity);
+			progress.report(90, "Indexing package resources");
 			persistScormStructure(saved, manifest, thumbnailFuture.join(), packageFuture.join(), requestDto.uploadPackages(), "CREATE", null);
 			log.info("SCORM package created with id: {}", saved.getId());
 
@@ -990,8 +1013,17 @@ public class ScormContentService {
 
 		@Transactional
 		public CreateScormContentResponseDto importScormPackage(ImportScormContentRequestDto requestDto) {
+			return importScormPackage(requestDto, JobProgressReporter.NOOP);
+		}
+
+		/** Imports a package, reporting each stage; see {@link #createScormPackage}. */
+		public CreateScormContentResponseDto importScormPackage(
+				ImportScormContentRequestDto requestDto,
+				JobProgressReporter progress
+		) {
 			log.info("Importing SCORM package from ZIP: {}", requestDto.uploadPackages() != null ? requestDto.uploadPackages().getOriginalFilename() : "null");
-			CreateScormContentResponseDto response = importScormPackageInternal(requestDto, "IMPORT", "Imported SCORM ZIP");
+			CreateScormContentResponseDto response =
+					importScormPackageInternal(requestDto, "IMPORT", "Imported SCORM ZIP", progress);
 			log.info("Imported SCORM package saved with id: {}", response.id());
 			return response;
 		}
@@ -1063,18 +1095,31 @@ public class ScormContentService {
 				String sourceType,
 				String notes
 		) {
+			return importScormPackageInternal(requestDto, sourceType, notes, JobProgressReporter.NOOP);
+		}
+
+		private CreateScormContentResponseDto importScormPackageInternal(
+				ImportScormContentRequestDto requestDto,
+				String sourceType,
+				String notes,
+				JobProgressReporter progress
+		) {
 			if (requestDto.uploadPackages() == null || requestDto.uploadPackages().isEmpty()) {
 				throw new BadRequestException("Upload package is required for SCORM import");
 			}
 
+			progress.report(15, "Validating the SCORM package");
 			ScormZipValidationResponseDto validation = scormZipValidator.validate(requestDto.uploadPackages());
 			if (!validation.valid()) {
 				throw new BadRequestException("Invalid SCORM package: " + String.join("; ", validation.errors()));
 			}
 
+			progress.report(35, "Reading the SCORM manifest");
 			ScormManifestMetadataDto manifest = scormManifestParser.parse(requestDto.uploadPackages());
+			progress.report(50, "Uploading package to storage");
 			String packageUrl = uploadPackageFile(requestDto.uploadPackages(), UUID.randomUUID());
 			String thumbnailUrl = resolveThumbnailUrl(requestDto.thumbnail(), manifest.title());
+			progress.report(75, "Stored package and thumbnail");
 
 			ScormContent entity = new ScormContent();
 			entity.setSourceType(sourceType != null && !sourceType.isBlank() ? sourceType : "IMPORT");
@@ -1097,7 +1142,9 @@ public class ScormContentService {
 			entity.setThumbnail(thumbnailUrl);
 			entity.setStatus(requestDto.status() != null ? requestDto.status() : ScormStatus.DRAFT);
 
+			progress.report(85, "Saving the package record");
 			ScormContent saved = scormContentRepository.save(entity);
+			progress.report(93, "Indexing package resources");
 			persistScormStructure(saved, manifest, thumbnailUrl, packageUrl, requestDto.uploadPackages(), sourceType, notes);
 			return toResponseDto(saved);
 		}

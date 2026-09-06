@@ -204,6 +204,22 @@ public class SecurityConfig {
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/bulk-import")
 							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 // Queued equivalents of the two upload endpoints. A path that only
+							                                 // differs by suffix does not inherit the rule above it, so without
+							                                 // these they would fall through to anyRequest().authenticated().
+							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/add-scorm-package/async")
+							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/import/async")
+							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 // Import and validate had no rule of their own, so any signed-in
+							                                 // learner could upload a SCORM package into the library.
+							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/import")
+							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/scorm-content/validate")
+							                                 .hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 // Progress for queued work. Ownership is enforced in the service:
+							                                 // a job result names the package its owner created.
+							                                 .requestMatchers("/api/" + apiVersion + "/jobs/**").authenticated()
 							                                 .requestMatchers(HttpMethod.POST, "/api/" + apiVersion + "/xapi/statements").permitAll()
 							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/xapi/statements").hasAnyRole("ADMIN", "SUPER_ADMIN")
 							                                 // xAPI State API — authenticated by per-registration ingest token in the service layer.

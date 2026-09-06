@@ -8,6 +8,9 @@ import com.scorm.elevate.enums.LanguageType;
 import com.scorm.elevate.enums.ScormStatus;
 import com.scorm.elevate.service.scormContentService.ScormContentService;
 import com.scorm.elevate.service.scormAssignmentService.ScormAssignmentService;
+import com.scorm.elevate.dtos.backgroundJob.JobAcceptedDto;
+import com.scorm.elevate.repository.userRepository.UserRepository;
+import com.scorm.elevate.service.backgroundJobService.ScormJobSubmissionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -32,6 +35,8 @@ public class ScormContentController {
 
 		private final ScormContentService scormContentService;
 		private final ScormAssignmentService scormAssignmentService;
+		private final ScormJobSubmissionService scormJobSubmissionService;
+		private final UserRepository userRepository;
 		
 		@Operation(
 				summary = "Create a new SCORM package",
@@ -68,6 +73,67 @@ public class ScormContentController {
 			return ResponseEntity.status(HttpStatus.CREATED).body(
 					new CustomSuccessResponseMessage<>("SCORM package imported successfully", 201, response)
 			);
+		}
+
+		@Operation(
+				summary = "Queue a SCORM package for creation",
+				description = """
+						Accepts the upload and returns immediately with a job id to poll.
+						
+						The synchronous endpoint held the browser's connection open while the
+						package was uploaded to storage, parsed and indexed; anything slower than
+						the proxy's read timeout surfaced to the author as a hung spinner with no
+						way to tell whether the package had been created. Here the request lasts
+						only as long as the bytes take to arrive, and the rest is a queued job
+						whose real progress the author can watch -- or walk away from.
+						"""
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "202", description = "Upload accepted and queued for processing"),
+				@ApiResponse(responseCode = "400", description = "Invalid input or unsupported file type", content = @Content)
+		})
+		@PostMapping(value = "/add-scorm-package/async", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+		public ResponseEntity<CustomSuccessResponseMessage<JobAcceptedDto>> createScormPackageAsync(
+				@Valid @ModelAttribute CreateScormContentRequestDto requestDto,
+				@Parameter(description = "Status to apply once the package exists; defaults to PUBLISHED")
+				@RequestParam(value = "targetStatus", required = false) ScormStatus targetStatus
+		) {
+			JobAcceptedDto accepted = scormJobSubmissionService.submitCreate(
+					requestDto, currentUserId(), targetStatus != null ? targetStatus : ScormStatus.PUBLISHED
+			);
+			return ResponseEntity.status(HttpStatus.ACCEPTED).body(
+					new CustomSuccessResponseMessage<>("Package queued for publishing", 202, accepted)
+			);
+		}
+
+		@Operation(
+				summary = "Queue a SCORM ZIP for import",
+				description = "The import equivalent of the queued create endpoint; returns a job id to poll."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "202", description = "Upload accepted and queued for processing"),
+				@ApiResponse(responseCode = "400", description = "Invalid SCORM ZIP or manifest", content = @Content)
+		})
+		@PostMapping(value = "/import/async", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+		public ResponseEntity<CustomSuccessResponseMessage<JobAcceptedDto>> importScormPackageAsync(
+				@ModelAttribute ImportScormContentRequestDto requestDto
+		) {
+			JobAcceptedDto accepted = scormJobSubmissionService.submitImport(requestDto, currentUserId());
+			return ResponseEntity.status(HttpStatus.ACCEPTED).body(
+					new CustomSuccessResponseMessage<>("Package queued for import", 202, accepted)
+			);
+		}
+
+		private UUID currentUserId() {
+			var authentication = org.springframework.security.core.context.SecurityContextHolder
+					.getContext().getAuthentication();
+			if (authentication == null || authentication.getName() == null) {
+				throw new com.scorm.elevate.exception.notFoundException.NotFoundException("No authenticated user.");
+			}
+			return userRepository.findByEmail(authentication.getName())
+					.map(com.scorm.elevate.entity.user.User::getId)
+					.orElseThrow(() -> new com.scorm.elevate.exception.notFoundException.NotFoundException(
+							"Authenticated user not found: " + authentication.getName()));
 		}
 
 		@Operation(
