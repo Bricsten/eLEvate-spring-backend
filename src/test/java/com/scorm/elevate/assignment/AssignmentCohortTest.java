@@ -86,8 +86,11 @@ class AssignmentCohortTest {
 		when(users.findByEmail("teacher@example.com")).thenReturn(Optional.of(author));
 		when(users.existsById(any())).thenReturn(true);
 
+		// A real cache rather than a mock: it is pure in-memory logic, and stubbing
+		// it would only assert that the test knows how it is called.
 		service = new AssignmentService(
-				courseAssignments, assignments, submissionRepository, users, mock(MinioConfig.class)
+				courseAssignments, assignments, submissionRepository, users, mock(MinioConfig.class),
+				new com.scorm.elevate.service.presignedUrlCache.PresignedUrlCache()
 		);
 
 		SecurityContextHolder.getContext().setAuthentication(
