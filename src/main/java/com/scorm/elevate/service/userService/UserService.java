@@ -99,12 +99,43 @@ public UserService(
 				);
 			}
 
+			// Self-signup always produces a learner regardless of what was posted:
+			// this endpoint is public, so honouring a submitted role would let
+			// anyone create themselves an administrator.
+			return createAccount(request, UserRole.STUDENT);
+		}
+
+		/**
+		 * Creates an account in a chosen role, for an administrator.
+		 *
+		 * <p>The admin UI previously called {@link #register}, which is the public
+		 * self-signup route: it forced STUDENT no matter which role was selected,
+		 * so choosing Teacher silently produced a learner. It is also gated on the
+		 * self-registration setting, so turning that off broke admin user creation
+		 * and showed the administrator "ask an administrator for an invitation".
+		 */
+		@Transactional
+		public RegistrationResponseDto createUserAsAdmin(RegistrationRequestDto request) {
+			UserRole role = request.role() == null ? UserRole.STUDENT : request.role();
+
+			if (!role.isFunctional()) {
+				throw new BadRequestException(
+						"The " + role.name() + " role carries no permissions on this platform, so an account "
+								+ "created with it would not be able to do anything. Choose one of: "
+								+ UserRole.assignable()
+						);
+			}
+
+			return createAccount(request, role);
+		}
+
+		private RegistrationResponseDto createAccount(RegistrationRequestDto request, UserRole role) {
 			if (userRepository.existsByEmail(request.email())) {
 				throw new BadRequestException("Email already in use");
 			}
 
 			User user = userMapper.toEntity(request);
-			user.setRole(UserRole.STUDENT);
+			user.setRole(role);
 			user.setAccountActive(false);
 			user.setAccountVerified(false);
 

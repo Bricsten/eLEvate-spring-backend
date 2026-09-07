@@ -180,6 +180,10 @@ public class SecurityConfig {
 							                                 .requestMatchers ( HttpMethod.PATCH , "/api/" + apiVersion + "/auth/students/*/block" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" , "PRINCIPAL" )
 							                                 .requestMatchers ( HttpMethod.PATCH , "/api/" + apiVersion + "/auth/students/*/unblock" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" , "PRINCIPAL" )
 							                                 .requestMatchers ( HttpMethod.POST , "/api/" + apiVersion + "/auth/bulk-invite" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
+							                                 // Creating an account in a chosen role, as distinct from /register,
+							                                 // which is public self-signup and always produces a learner.
+							                                 .requestMatchers ( HttpMethod.POST , "/api/" + apiVersion + "/auth/admin/users" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
+							                                 .requestMatchers ( HttpMethod.GET , "/api/" + apiVersion + "/auth/roles" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
 							                                 
 							                                 
 							                                 // ─── Course Management endpoints ──────────────────────────────────────────

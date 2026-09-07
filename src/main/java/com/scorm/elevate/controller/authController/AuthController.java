@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URLDecoder;
@@ -38,6 +39,61 @@ public class AuthController {
 				summary = "Register a new user",
 				description = "Registers a new user and sends an OTP to their email for verification"
 		)
+		@Operation(
+				summary = "List the roles that can be assigned",
+				description = """
+						The roles that actually carry permissions, with a description of each.
+						
+						The enum holds thirty-one values but only five appear in any authorisation
+						rule; an account in one of the others signs in and is then refused
+						everywhere. Offering the full list let an administrator pick a role that
+						silently did nothing.
+						"""
+		)
+		@GetMapping("/roles")
+		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+		public ResponseEntity<CustomSuccessResponseMessage<java.util.List<com.scorm.elevate.dtos.auth.AssignableRoleDto>>> assignableRoles() {
+			java.util.List<com.scorm.elevate.dtos.auth.AssignableRoleDto> roles =
+					com.scorm.elevate.enums.UserRole.assignable().stream()
+							.map(com.scorm.elevate.dtos.auth.AssignableRoleDto::from)
+							.toList();
+
+			return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+					"Roles fetched successfully", HttpStatus.OK.value(), roles
+			));
+		}
+
+		@Operation(
+				summary = "Create a user in a chosen role",
+				description = """
+						Creates an account and honours the submitted role.
+						
+						The admin UI previously posted to /register, which is the public
+						self-signup route: it forces STUDENT regardless of the role selected, and
+						is gated on the self-registration setting -- so turning that off broke
+						admin user creation and told the administrator to ask an administrator
+						for an invitation.
+						"""
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "201", description = "User created"),
+				@ApiResponse(responseCode = "400", description = "Invalid input, email in use, or a role that grants nothing")
+		})
+		@PostMapping("/admin/users")
+		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+		public ResponseEntity<CustomSuccessResponseMessage<RegistrationResponseDto>> createUserAsAdmin(
+				@Valid @RequestBody RegistrationRequestDto request
+		) {
+			RegistrationResponseDto data = userService.createUserAsAdmin(request);
+			return ResponseEntity.status(HttpStatus.CREATED).body(
+					new CustomSuccessResponseMessage<>(
+							"User created. They will receive an email to set their password.",
+							HttpStatus.CREATED.value(),
+							data
+					)
+			);
+		}
+
 		@ApiResponses({
 				@ApiResponse(responseCode = "201", description = "User registered successfully"),
 				@ApiResponse(responseCode = "400", description = "Invalid input or email already in use")
