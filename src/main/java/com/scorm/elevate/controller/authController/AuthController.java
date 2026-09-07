@@ -36,10 +36,6 @@ public class AuthController {
 		private static final String REFRESH_TOKEN_COOKIE = "refreshToken";
 
 		@Operation(
-				summary = "Register a new user",
-				description = "Registers a new user and sends an OTP to their email for verification"
-		)
-		@Operation(
 				summary = "List the roles that can be assigned",
 				description = """
 						The roles that actually carry permissions, with a description of each.
@@ -94,6 +90,10 @@ public class AuthController {
 			);
 		}
 
+		@Operation(
+				summary = "Register a new user",
+				description = "Registers a new user and sends an OTP to their email for verification"
+		)
 		@ApiResponses({
 				@ApiResponse(responseCode = "201", description = "User registered successfully"),
 				@ApiResponse(responseCode = "400", description = "Invalid input or email already in use")
