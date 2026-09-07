@@ -9,5 +9,7 @@ public record AssignmentAttachmentDto(
 		String name,
 		String key,
 		String url,
-		String mimeType
+		String mimeType,
+		/** Displayed alongside the name; null for attachments stored before this. */
+		Long sizeBytes
 ) {}

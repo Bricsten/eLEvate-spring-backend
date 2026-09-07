@@ -5,5 +5,7 @@ public record AssignmentUploadResponseDto(
 		String name,
 		String key,
 		String url,
-		String mimeType
+		String mimeType,
+		/** Shown in the attachment list so a learner can see what they sent. */
+		Long sizeBytes
 ) {}

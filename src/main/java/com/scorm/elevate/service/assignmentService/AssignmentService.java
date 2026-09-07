@@ -35,20 +35,35 @@ public class AssignmentService {
 	private final AssignmentSubmissionRepository submissionRepository;
 	private final UserRepository userRepository;
 	private final MinioConfig minioConfig;
+	private final com.scorm.elevate.service.presignedUrlCache.PresignedUrlCache presignedUrlCache;
 
 	// ── Uploads ──────────────────────────────────────────────────
 
+	/**
+	 * Stores one coursework file.
+	 *
+	 * <p>Routed through the assignment-specific upload rather than the document
+	 * one. That path capped files at 10MB and accepted only PDF, Word and Excel,
+	 * so a PowerPoint failed twice over -- too large, and the wrong type -- which
+	 * is what learners were hitting.
+	 */
 	public AssignmentUploadResponseDto uploadFile(MultipartFile file) {
 		if (file == null || file.isEmpty()) {
 			throw new BadRequestException("File cannot be empty");
 		}
+
 		String contentType = file.getContentType() != null ? file.getContentType().toLowerCase(Locale.ROOT) : "";
-		boolean isVideo = contentType.startsWith("video/");
-		String key = isVideo
-				? minioConfig.uploadVideo(file, "assignments/files", "assignment")
-				: minioConfig.uploadDocument(file, "assignments/files", "assignment");
-		String url = isVideo ? minioConfig.getVideoPresignedUrl(key) : minioConfig.getDocumentPresignedUrl(key);
-		return new AssignmentUploadResponseDto(file.getOriginalFilename(), key, url, file.getContentType());
+		String key = minioConfig.uploadAssignmentFile(file, "assignments/files", "assignment");
+
+		// Video gets the longer-lived link, since watching one outlasts a
+		// document's viewing window.
+		String url = contentType.startsWith("video/")
+				? minioConfig.getVideoPresignedUrl(key)
+				: minioConfig.getDocumentPresignedUrl(key);
+
+		return new AssignmentUploadResponseDto(
+				file.getOriginalFilename(), key, url, file.getContentType(), file.getSize()
+		);
 	}
 
 	// ── Admin ────────────────────────────────────────────────────
@@ -314,7 +329,7 @@ public class AssignmentService {
 						// a key when the client happened to send a full URL.
 						String extracted = minioConfig.extractObjectKey(a.key());
 						String key = (extracted != null && !extracted.isBlank()) ? extracted : a.key();
-						return new AssignmentAttachmentDto(a.name(), key, null, a.mimeType());
+						return new AssignmentAttachmentDto(a.name(), key, null, a.mimeType(), a.sizeBytes());
 					})
 					.collect(Collectors.toList());
 			return stored.isEmpty() ? null : MAPPER.writeValueAsString(stored);
@@ -332,7 +347,7 @@ public class AssignmentService {
 			List<AssignmentAttachmentDto> items = MAPPER.readValue(
 					json, MAPPER.getTypeFactory().constructCollectionType(List.class, AssignmentAttachmentDto.class));
 			return items.stream()
-					.map(a -> new AssignmentAttachmentDto(a.name(), a.key(), presign(a.key(), a.mimeType()), a.mimeType()))
+					.map(a -> new AssignmentAttachmentDto(a.name(), a.key(), presign(a.key(), a.mimeType()), a.mimeType(), a.sizeBytes()))
 					.collect(Collectors.toList());
 		} catch (Exception e) {
 			log.warn("Could not read assignment attachments: {}", e.getMessage());
@@ -340,18 +355,43 @@ public class AssignmentService {
 		}
 	}
 
+	/**
+	 * Cache windows, kept well inside each link's own validity so a cached URL is
+	 * never handed out near its expiry: documents are signed for 30 minutes and
+	 * video for 120.
+	 */
+	private static final java.time.Duration DOCUMENT_URL_TTL = java.time.Duration.ofMinutes(10);
+	private static final java.time.Duration VIDEO_URL_TTL = java.time.Duration.ofMinutes(45);
+
+	/**
+	 * A viewable link for a stored attachment.
+	 *
+	 * <p>Cached because signing is pure work over the key and expiry: a list of
+	 * ten submissions with three files each signed thirty URLs on every load, and
+	 * every reload signed the same thirty again.
+	 */
 	private String presign(String key, String mimeType) {
 		if (key == null || key.isBlank()) {
 			return null;
 		}
-		try {
-			String type = mimeType != null ? mimeType.toLowerCase(Locale.ROOT) : "";
-			boolean isVideo = type.startsWith("video/") || key.toLowerCase(Locale.ROOT).contains("/videos/");
-			return isVideo ? minioConfig.getVideoPresignedUrl(key) : minioConfig.getDocumentPresignedUrl(key);
-		} catch (Exception e) {
-			log.warn("Could not re-sign assignment attachment '{}': {}", key, e.getMessage());
-			return null;
-		}
+
+		String type = mimeType != null ? mimeType.toLowerCase(Locale.ROOT) : "";
+		boolean isVideo = type.startsWith("video/") || key.toLowerCase(Locale.ROOT).contains("/videos/");
+
+		return presignedUrlCache.get(
+				key + "|" + (isVideo ? "video" : "document"),
+				isVideo ? VIDEO_URL_TTL : DOCUMENT_URL_TTL,
+				() -> {
+					try {
+						return isVideo
+								? minioConfig.getVideoPresignedUrl(key)
+								: minioConfig.getDocumentPresignedUrl(key);
+					} catch (Exception e) {
+						log.warn("Could not re-sign assignment attachment '{}': {}", key, e.getMessage());
+						return null;
+					}
+				}
+		);
 	}
 
 	private String safe(String value) {

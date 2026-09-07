@@ -40,6 +40,14 @@ public class MinioConfig {
 	public static final long MAX_DOCUMENT_SIZE = 10 * 1024 * 1024L;
 	public static final long MAX_VIDEO_SIZE    = 50 * 1024 * 1024L;
 	public static final long MAX_ARCHIVE_SIZE  = 200 * 1024 * 1024L;
+
+	/**
+	 * Coursework is not the same shape as the documents this class was written
+	 * for. A slide deck with images in it passes 10MB without trying, and the
+	 * document allow-list had no PowerPoint entry at all, so a submission failed
+	 * twice over: too large, and the wrong type.
+	 */
+	public static final long MAX_ASSIGNMENT_FILE_SIZE = 100 * 1024 * 1024L;
 	public static final int DOCUMENT_ACCESS_WINDOW_DAYS = 90;
 	private static final String ACCESS_EXPIRY_METADATA_KEY = "access-expires-at";
 
@@ -58,6 +66,56 @@ public class MinioConfig {
 			"application/vnd.ms-excel",
 			"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 	);
+	/**
+	 * What a learner may hand in.
+	 *
+	 * <p>Deliberately broad: coursework arrives as slide decks, spreadsheets,
+	 * scans, recordings and zipped project folders, and rejecting a file the
+	 * learner was told to produce is worse than storing an unexpected one. Type
+	 * is checked against this list and the extension, since browsers report
+	 * Office formats inconsistently and some send nothing at all.
+	 */
+	public static final List<String> ALLOWED_ASSIGNMENT_TYPES = Arrays.asList(
+			// Documents
+			"application/pdf",
+			"application/msword",
+			"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+			"application/rtf", "text/rtf",
+			"application/vnd.oasis.opendocument.text",
+			// Spreadsheets
+			"application/vnd.ms-excel",
+			"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+			"application/vnd.oasis.opendocument.spreadsheet",
+			"text/csv",
+			// Presentations -- absent before, which is what blocked PowerPoint
+			"application/vnd.ms-powerpoint",
+			"application/vnd.openxmlformats-officedocument.presentationml.presentation",
+			"application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+			"application/vnd.oasis.opendocument.presentation",
+			// Plain text and code
+			"text/plain", "text/markdown",
+			// Images, for photographed or scanned work
+			"image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif", "image/heic", "image/tiff",
+			// Archives, for multi-file submissions
+			"application/zip", "application/x-zip-compressed", "application/x-7z-compressed",
+			"application/x-rar-compressed", "application/gzip",
+			// Recordings
+			"audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/mp4", "audio/x-m4a", "audio/webm",
+			"video/mp4", "video/quicktime", "video/webm",
+			// Browsers frequently send this for Office files and archives.
+			"application/octet-stream"
+	);
+
+	/** Extensions accepted when the browser reports an unhelpful content type. */
+	public static final List<String> ALLOWED_ASSIGNMENT_EXTENSIONS = Arrays.asList(
+			"pdf", "doc", "docx", "rtf", "odt", "txt", "md",
+			"xls", "xlsx", "ods", "csv",
+			"ppt", "pptx", "ppsx", "odp",
+			"jpg", "jpeg", "png", "webp", "gif", "heic", "tif", "tiff",
+			"zip", "7z", "rar", "gz",
+			"mp3", "wav", "m4a", "mp4", "mov", "webm"
+	);
+
 	public static final List<String> ALLOWED_ARCHIVE_TYPES = Arrays.asList(
 			"application/zip", "application/x-zip-compressed", "application/octet-stream"
 	);
@@ -126,6 +184,43 @@ public class MinioConfig {
 	public String uploadDocument(MultipartFile file, String subFolder, String publicIdPrefix) {
 		validateDocument(file);
 		return uploadPrivate(file, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
+	}
+
+	/**
+	 * Stores a learner's or author's coursework file.
+	 *
+	 * <p>Separate from uploadDocument because coursework has different limits and
+	 * a much wider set of acceptable formats; routing it through the document
+	 * path is what capped submissions at 10MB and rejected slide decks.
+	 */
+	public String uploadAssignmentFile(MultipartFile file, String subFolder, String publicIdPrefix) {
+		validateAssignmentFile(file);
+		return uploadPrivate(file, BASE_FOLDER + "/" + subFolder, publicIdPrefix + "_" + UUID.randomUUID());
+	}
+
+	public void validateAssignmentFile(MultipartFile file) {
+		validateNotEmpty(file);
+		validateSize(file, MAX_ASSIGNMENT_FILE_SIZE, "Attachment");
+
+		String mimeType = file.getContentType() == null ? "" : file.getContentType().toLowerCase(java.util.Locale.ROOT);
+		String extension = extractExtension(file).toLowerCase(java.util.Locale.ROOT);
+
+		// Either signal is enough. Browsers report Office formats inconsistently,
+		// and refusing a valid .pptx because Chrome sent octet-stream would be a
+		// failure the learner cannot diagnose or work around.
+		boolean typeAllowed = ALLOWED_ASSIGNMENT_TYPES.contains(mimeType)
+				|| mimeType.startsWith("image/")
+				|| mimeType.startsWith("audio/")
+				|| mimeType.startsWith("video/")
+				|| mimeType.startsWith("text/");
+		boolean extensionAllowed = !extension.isBlank() && ALLOWED_ASSIGNMENT_EXTENSIONS.contains(extension);
+
+		if (!typeAllowed && !extensionAllowed) {
+			throw new BadRequestException(
+					"That file type is not accepted. You can attach documents, slide decks, spreadsheets, "
+							+ "images, audio, video, or a zip archive."
+			);
+		}
 	}
 
 	public String uploadArchive(MultipartFile file, String subFolder, String publicIdPrefix) {
