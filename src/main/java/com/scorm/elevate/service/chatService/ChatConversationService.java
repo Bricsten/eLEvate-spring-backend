@@ -37,11 +37,26 @@ public class ChatConversationService {
 
     private static final int MAX_HISTORY_MESSAGES = 20;
 
+    /**
+     * The chat window renders GitHub-flavoured Markdown and does not render raw
+     * HTML, so an answer containing {@code <br>} shows the tag to the learner.
+     * Saying so here is cheaper than sanitising it afterwards.
+     */
+    private static final String FORMATTING_RULES = """
+
+            Format answers as GitHub-flavoured Markdown: headings, bold, bullet and
+            numbered lists, tables and fenced code blocks all render. Never use raw
+            HTML tags -- they are shown literally rather than rendered. Keep tables
+            to a few columns so they stay readable on a phone, and put line breaks
+            between rows rather than inside a cell.
+            """;
+
     private final ChatThreadRepository chatThreadRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final AiChatService aiChatService;
     private final UserRepository userRepository;
     private final ProfileRepository profileRepository;
+    private final CourseOutlineService courseOutlineService;
 
     public List<ChatThreadListItemResponse> listThreads(String userEmail, ChatAgentType agentType) {
         return chatThreadRepository.findByUserEmailAndAgentTypeAndStatusNotOrderByLastMessageAtDesc(
@@ -233,6 +248,7 @@ public class ChatConversationService {
                     """);
         }
 
+        builder.append(FORMATTING_RULES);
         builder.append("\nUser: ").append(userName);
 
         if (thread.getContextType() != null || thread.getContextTitle() != null || thread.getSummary() != null) {
@@ -246,7 +262,45 @@ public class ChatConversationService {
         appendContextLine(builder, "Request title", request.contextTitle());
         appendContextLine(builder, "Request summary", request.contextSummary());
 
+        appendCourseOutline(builder, request, thread);
+
         return builder.toString().trim();
+    }
+
+    /**
+     * Puts the course's real contents in front of the model.
+     *
+     * <p>The title alone is an invitation to invent: asked how a course was
+     * structured, the assistant described six modules and a final assessment for
+     * a course that has one module and one video.
+     */
+    private void appendCourseOutline(StringBuilder builder, ChatThreadMessageRequest request, ChatThread thread) {
+        String contextId = request.contextId() != null && !request.contextId().isBlank()
+                ? request.contextId()
+                : thread.getContextId();
+
+        String outline = courseOutlineService.describe(contextId);
+        if (outline == null) {
+            return;
+        }
+
+        builder.append("""
+
+
+                The learner is looking at the course below. This is its complete and
+                actual contents, taken from the platform's own records.
+
+                """);
+        builder.append(outline);
+        builder.append("""
+
+
+                Answer only from this outline. Do not invent modules, lessons, quizzes,
+                assessments, certificates or navigation steps that are not listed above.
+                If the outline does not cover what was asked, say so plainly and suggest
+                who to ask -- an invented answer sends the learner looking for material
+                that does not exist.
+                """);
     }
 
     private void appendContextLine(StringBuilder builder, String label, String value) {
