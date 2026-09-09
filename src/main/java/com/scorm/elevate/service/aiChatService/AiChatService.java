@@ -65,10 +65,16 @@ public class AiChatService {
 
 				return extractReply(response);
 			} catch (WebClientResponseException.Unauthorized error) {
-				log.error("Groq unauthorized response: {}", error.getResponseBodyAsString());
-				throw new IllegalStateException("Groq rejected the API key. Check GROQ_API_KEY in elevate_scorm_backend/.env.properties.", error);
+				log.error("Groq rejected the API key (model={}): {}", model, error.getResponseBodyAsString());
+				throw new IllegalStateException("Groq rejected the API key. Check GROQ_API_KEY on the server.", error);
+			} catch (WebClientResponseException.NotFound error) {
+				// Groq retires models. When it does, every chat fails with this and
+				// nothing else on the platform is affected -- so name the model in the
+				// log, because the fix is a GROQ_MODEL change and nothing more.
+				log.error("Groq does not recognise model '{}': {}", model, error.getResponseBodyAsString());
+				throw new IllegalStateException("Groq does not recognise the configured model '" + model + "'. Set GROQ_MODEL to one the key can use.", error);
 			} catch (WebClientResponseException error) {
-				log.error("Groq request failed: {}", error.getResponseBodyAsString());
+				log.error("Groq request failed (model={}, status={}): {}", model, error.getStatusCode(), error.getResponseBodyAsString());
 				throw new IllegalStateException("Groq request failed: " + error.getStatusCode(), error);
 			}
 		}
@@ -116,14 +122,33 @@ public class AiChatService {
 					);
 		}
 		
-		@SuppressWarnings("unchecked")
-		private String extractReply(Map<?, ?> response) {
+		/**
+		 * Pulls the reply text out of a Groq completion.
+		 *
+		 * <p>Package-private so it can be tested against real response shapes. It
+		 * throws rather than returning null on anything unexpected: a null content
+		 * used to be stored verbatim as the assistant's answer, leaving a blank
+		 * message in the thread with no error anywhere to explain it.
+		 */
+		static String extractReply(Map<?, ?> response) {
 			if (response == null) {
-				return "Sorry, I couldn't generate a reply right now.";
+				throw new IllegalStateException("Groq returned an empty response body");
 			}
-			List<Map<?, ?>> choices = (List<Map<?, ?>>) response.get("choices");
-			Map<?, ?> message = (Map<?, ?>) choices.get(0).get("message");
-			return (String) message.get("content");
+
+			if (!(response.get("choices") instanceof List<?> choices) || choices.isEmpty()) {
+				throw new IllegalStateException("Groq returned no completion choices: " + response);
+			}
+
+			if (!(choices.get(0) instanceof Map<?, ?> choice)
+					    || !(choice.get("message") instanceof Map<?, ?> message)) {
+				throw new IllegalStateException("Groq returned a choice in an unexpected shape: " + choices.get(0));
+			}
+
+			if (!(message.get("content") instanceof String content) || content.isBlank()) {
+				throw new IllegalStateException("Groq returned a reply with no content");
+			}
+
+			return content;
 		}
 
 		private List<Map<String, String>> buildGroqMessages(String systemPrompt, List<Map<String, String>> messages) {

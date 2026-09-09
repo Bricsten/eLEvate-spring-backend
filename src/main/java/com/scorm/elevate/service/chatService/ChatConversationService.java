@@ -93,7 +93,7 @@ public class ChatConversationService {
         applyContext(thread, request);
         chatThreadRepository.save(thread);
 
-        chatMessageRepository.save(ChatMessage.builder()
+        ChatMessage userMessage = chatMessageRepository.save(ChatMessage.builder()
                 .threadId(thread.getId())
                 .role(ChatMessageRole.USER)
                 .content(message)
@@ -101,7 +101,26 @@ public class ChatConversationService {
 
         List<ChatMessage> history = loadPromptHistory(thread.getId());
         String systemPrompt = buildSystemPrompt(agentType, userName, request, thread);
-        String reply = aiChatService.generateReply(systemPrompt, buildGroqMessages(history));
+
+        String reply;
+        try {
+            reply = aiChatService.generateReply(systemPrompt, buildGroqMessages(history));
+        } catch (RuntimeException failure) {
+            // The question was stored before the model was called, so a failure used
+            // to leave it in the thread with nothing under it -- indistinguishable,
+            // to the learner, from an assistant that read the question and ignored
+            // it. Undo the write so the thread only ever holds exchanges that
+            // actually happened, and say plainly that nothing was sent.
+            log.error("Assistant reply failed for thread {}: {}", thread.getId(), failure.getMessage());
+            chatMessageRepository.delete(userMessage);
+            if (threadId == null) {
+                chatThreadRepository.delete(thread);
+            }
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "The assistant is unavailable right now. Your message was not sent -- please try again."
+            );
+        }
 
         chatMessageRepository.save(ChatMessage.builder()
                 .threadId(thread.getId())

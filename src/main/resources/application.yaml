@@ -93,8 +93,8 @@ api:
 
 groq:
   api-key: ${GROQ_API_KEY}
-  model: llama-3.3-70b-versatile
-  max-tokens: 1024
+  model: ${GROQ_MODEL:openai/gpt-oss-120b}
+  max-tokens: ${GROQ_MAX_TOKENS:1024}
 
 app:
   frontend:
@@ -232,7 +232,7 @@ logging:
 
 openai:
   api-key: ${GROQ_API_KEY}
-  model: llama-3.3-70b-versatile
+  model: ${GROQ_MODEL:openai/gpt-oss-120b}
   temperature: 0.4
   max-tokens: 2000
   base-url: https://api.groq.com/openai/v1
