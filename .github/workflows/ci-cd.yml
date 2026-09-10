@@ -33,12 +33,10 @@ jobs:
       - name: Build and test
         run: ./mvnw -B package -Dtest='!ElevateApplicationTests' -Dsurefire.failIfNoSpecifiedTests=false
 
-      - name: Upload jar
-        uses: actions/upload-artifact@v4
-        with:
-          name: elevate-api-jar
-          path: target/*.jar
-          retention-days: 7
+      # The jar used to be uploaded here, but nothing ever downloaded it: the
+      # publish job checks out the source and builds the image from it. Every run
+      # was storing a 194MB artifact for no consumer, which eventually filled the
+      # account's artifact quota and blocked deploys entirely.
 
   publish:
     name: Build & push image
