@@ -128,7 +128,7 @@ public class AssignmentController {
 			@PathVariable UUID assignmentId
 	) {
 		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
-				"Submissions fetched successfully", HttpStatus.OK.value(),
+				"Submissions fetched successfully", 200,
 				assignmentService.listSubmissions(assignmentId)
 		));
 	}
@@ -148,7 +148,7 @@ public class AssignmentController {
 			@Valid @RequestBody GradeSubmissionRequestDto request
 	) {
 		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
-				"Submission marked", HttpStatus.OK.value(), assignmentService.grade(submissionId, request)
+				"Submission marked", 200, assignmentService.grade(submissionId, request)
 		));
 	}
 
