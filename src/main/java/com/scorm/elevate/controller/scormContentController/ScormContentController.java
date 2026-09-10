@@ -329,6 +329,35 @@ public class ScormContentController {
 
 
 		@Operation(
+				summary = "Copy a SCORM package",
+				description = """
+						Creates an unpublished, private copy so an author can make a variant
+						without re-uploading the ZIP. The copy references the same stored
+						content, so nothing large is transferred.
+						"""
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "201", description = "Copy created"),
+				@ApiResponse(responseCode = "404", description = "SCORM package not found", content = @Content)
+		})
+		@PostMapping("/{id}/duplicate")
+		@ResponseStatus(HttpStatus.CREATED)
+		public ResponseEntity<CustomSuccessResponseMessage<CreateScormContentResponseDto>> duplicateScormPackage(
+				@Parameter(description = "UUID of the SCORM package to copy", required = true)
+				@PathVariable UUID id
+		) {
+			CreateScormContentResponseDto response = scormContentService.duplicatePackage(id);
+			return ResponseEntity.status(HttpStatus.CREATED).body(
+					new CustomSuccessResponseMessage<>(
+							"Copy created as an unpublished draft.",
+							HttpStatus.CREATED.value(),
+							response
+					)
+			);
+		}
+
+
+		@Operation(
 				summary = "Delete a SCORM package",
 				description = "Deletes a SCORM package by ID and removes its associated files from MinIO."
 		)

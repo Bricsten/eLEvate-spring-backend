@@ -470,6 +470,39 @@ public class CourseService {
 		}
 		
 		
+		/**
+		 * Publishes or unpublishes a course.
+		 *
+		 * <p>Visibility decides whether learners can find a course in Explore and
+		 * enrol themselves, so it is the publish switch -- but it could only be
+		 * changed by resubmitting the entire course as multipart form data, which is
+		 * why there was no way to take one back down.
+		 *
+		 * <p>Publishing an empty course is refused: a learner who enrols in one has
+		 * nothing to open and no way to tell that from a fault.
+		 */
+		@Transactional
+		public CreateCourseResponseDto changeVisibility(UUID id, ContentVisibilityType visibility) {
+			Course course = findOrThrow(id);
+
+			if (visibility == ContentVisibilityType.PUBLIC
+					    && (course.getModules() == null || course.getModules().isEmpty())) {
+				throw new BadRequestException(
+						"This course has no modules yet, so there would be nothing for a learner to open."
+				);
+			}
+
+			if (course.getVisibility() == visibility) {
+				return resolveMediaUrls(courseMapper.toResponseDto(course));
+			}
+
+			course.setVisibility(visibility);
+			Course saved = courseRepository.save(course);
+
+			log.info("Course {} is now {}", id, visibility);
+			return resolveMediaUrls(courseMapper.toResponseDto(saved));
+		}
+
 		private Course findOrThrow(UUID id) {
 			return courseRepository.findById(id)
 					       .orElseThrow(() -> new NotFoundException(

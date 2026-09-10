@@ -259,6 +259,64 @@ public class ScormContentService {
 		return toResponseDto(saved);
 	}
 
+	/**
+	 * Copies a package so an author can make a variant without re-uploading.
+	 *
+	 * <p>The copy points at the same stored content rather than duplicating the
+	 * ZIP: a package is typically copied to change its title, audience or metadata,
+	 * and re-uploading two hundred megabytes to change a title is waste the author
+	 * pays for in upload time.
+	 *
+	 * <p>It arrives as an unpublished, private draft. A copy that went straight to
+	 * learners under a name like "Copy of X" would publish an unreviewed package by
+	 * accident.
+	 */
+	@Transactional
+	public CreateScormContentResponseDto duplicatePackage(UUID id) {
+		ScormContent source = findOrThrow(id);
+
+		ScormContent copy = ScormContent.builder()
+				                    .title(nextCopyTitle(source.getTitle()))
+				                    .description(source.getDescription())
+				                    .packageVersion(1)
+				                    .scormVersion(source.getScormVersion())
+				                    .category(source.getCategory())
+				                    .difficulty(source.getDifficulty())
+				                    .estimatedDuration(source.getEstimatedDuration())
+				                    .tags(source.getTags())
+				                    .uploadPackages(source.getUploadPackages())
+				                    .packageSizeBytes(source.getPackageSizeBytes())
+				                    .sourceType(source.getSourceType())
+				                    .manifestIdentifier(source.getManifestIdentifier())
+				                    .launchFile(source.getLaunchFile())
+				                    .resourceCount(source.getResourceCount())
+				                    .authorName(source.getAuthorName())
+				                    .organization(source.getOrganization())
+				                    .language(source.getLanguage())
+				                    .keywords(source.getKeywords())
+				                    .thumbnail(source.getThumbnail())
+				                    .status(ScormStatus.DRAFT)
+				                    .visibility(ContentVisibilityType.PRIVATE)
+				                    .build();
+
+		ScormContent saved = scormContentRepository.save(copy);
+		log.info("Duplicated SCORM package {} into {}", id, saved.getId());
+		return toResponseDto(saved);
+	}
+
+	/** "Report" becomes "Copy of Report", and copying that gives "Copy of Report (2)". */
+	private String nextCopyTitle(String title) {
+		String base = (title == null || title.isBlank()) ? "Untitled package" : title.trim();
+		String candidate = base.startsWith("Copy of ") ? base : "Copy of " + base;
+
+		int suffix = 2;
+		String unique = candidate;
+		while (scormContentRepository.existsByTitleIgnoreCase(unique)) {
+			unique = candidate + " (" + suffix++ + ")";
+		}
+		return unique;
+	}
+
 	@Transactional(readOnly = true)
 	public ScormManifestResponseDto getScormManifest(UUID scormContentId) {
 		ScormManifest manifest = scormManifestRepository.findByScormContentId(scormContentId)

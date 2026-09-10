@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Valid;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
@@ -218,6 +219,37 @@ public class CourseController {
 				@ApiResponse(responseCode = "403", description = "Access denied"),
 				@ApiResponse(responseCode = "404", description = "Course not found")
 		})
+		@Operation(
+				summary = "Publish or unpublish a course",
+				description = """
+						Visibility is what decides whether learners can find a course in Explore
+						and enrol themselves. It could previously only be changed by resubmitting
+						the whole course as multipart form data, so there was no way to take a
+						course back down.
+						"""
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "Visibility updated"),
+				@ApiResponse(responseCode = "400", description = "Course has no modules to publish"),
+				@ApiResponse(responseCode = "404", description = "Course not found")
+		})
+		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+		@PatchMapping(value = "/{id}/visibility", consumes = MediaType.APPLICATION_JSON_VALUE)
+		public ResponseEntity<CustomSuccessResponseMessage<CreateCourseResponseDto>> changeCourseVisibility(
+				@PathVariable UUID id,
+				@Valid @RequestBody CourseVisibilityUpdateRequestDto request
+		) {
+			CreateCourseResponseDto data = courseService.changeVisibility(id, request.visibility());
+
+			return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+					request.visibility() == com.scorm.elevate.enums.ContentVisibilityType.PUBLIC
+							? "Course published. Learners can now find and enrol in it."
+							: "Course unpublished. It is no longer listed for learners.",
+					HttpStatus.OK.value(),
+					data
+			));
+		}
+
 		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
 		@PatchMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 		public ResponseEntity<CustomSuccessResponseMessage<CreateCourseResponseDto>> updateCourse(

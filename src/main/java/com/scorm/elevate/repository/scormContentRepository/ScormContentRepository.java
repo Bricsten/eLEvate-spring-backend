@@ -16,6 +16,10 @@ import java.util.UUID;
 
 public interface ScormContentRepository  extends JpaRepository < ScormContent, UUID >,
 		                                                 JpaSpecificationExecutor<ScormContent> {
+
+		/** Used when copying a package, so two packages never share a title. */
+		boolean existsByTitleIgnoreCase(String title);
+
 		@Query("""
 		    SELECT s FROM ScormContent s
 		    WHERE (:keyword IS NULL OR
