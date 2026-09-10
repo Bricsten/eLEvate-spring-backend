@@ -52,8 +52,7 @@ public class CourseOutlineService {
 	/**
 	 * How much of a lesson's own text the assistant is given.
 	 *
-	 * <p>Generous for the lesson the learner is actually on, because "explain
-	 * this" is the commonest question and answering it needs the words. Other
+	 * <p>Generous for the lesson the learner is actually on, because "explain\n* this" is the commonest question and answering it needs the words. Other
 	 * lessons stay as titles: the whole course would crowd out the conversation
 	 * and most of it is not what was asked about.
 	 */
@@ -188,8 +187,7 @@ public class CourseOutlineService {
 					outline.append("   <-- the learner is on this lesson right now");
 				}
 
-				appendIfPresent(outline, "
-     Summary: ", lesson.getSummary());
+				appendIfPresent(outline, "\n     Summary: ", lesson.getSummary());
 
 				// The lesson's own words. Without these the assistant was asked to
 				// explain material it had only ever seen the title of, so it answered
@@ -199,14 +197,8 @@ public class CourseOutlineService {
 					isCurrent ? CURRENT_LESSON_CHARS : NEIGHBOUR_LESSON_CHARS
 				);
 				if (body != null) {
-					outline.append(isCurrent ? "
-     Full text of this lesson:
-     " : "
-     Extract: ");
-					outline.append(isCurrent ? body.replace("
-", "
-     ") : body.replace("
-", " "));
+					outline.append(isCurrent ? "\n     Full text of this lesson:\n     " : "\n     Extract: ");
+					outline.append(isCurrent ? body.replace("\n", "\n     ") : body.replace("\n", " "));
 				}
 			}
 		}
@@ -250,9 +242,7 @@ public class CourseOutlineService {
 		int finished = (int) units.stream().filter(done::contains).count();
 		int percent = (int) Math.round((finished * 100.0) / units.size());
 
-		out.append("
-
-This learner's progress in this course: ")
+		out.append("\n\nThis learner's progress in this course: ")
 				.append(finished).append(" of ").append(units.size())
 				.append(" lessons finished (").append(percent).append("%).");
 
@@ -310,8 +300,7 @@ This learner's progress in this course: ")
 					           ? module.getQuizzes().get(0).getPassingScore()
 					           : defaultPass;
 
-			quizzes.append("
-- ").append(module.getTitle())
+			quizzes.append("\n- ").append(module.getTitle())
 					.append(" (pass at ").append(pass).append("%): ");
 
 			if (attempts.isEmpty()) {
@@ -332,9 +321,7 @@ This learner's progress in this course: ")
 		}
 
 		if (quizzes.length() > 0) {
-			out.append("
-
-Their assessment record:").append(quizzes);
+			out.append("\n\nTheir assessment record:").append(quizzes);
 		}
 	}
 
@@ -347,10 +334,7 @@ Their assessment record:").append(quizzes);
 		learnerLessonStateRepository.findByLearnerIdAndLessonId(learner.getId(), lessonId)
 				.map(LearnerLessonState::getNote)
 				.filter(note -> note != null && !note.isBlank())
-				.ifPresent(note -> out.append("
-
-The note this learner wrote on this lesson:
-")
+				.ifPresent(note -> out.append("\n\nThe note this learner wrote on this lesson:\n")
 						                    .append(note.length() > 1500 ? note.substring(0, 1500) + "…" : note));
 	}
 
