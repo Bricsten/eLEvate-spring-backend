@@ -36,7 +36,27 @@ class AssignmentAttachmentRulesTest {
 	void theLimitIsHighEnoughForARealSlideDeck() {
 		// A deck with images in it passes 10MB without trying.
 		assertThat(MinioConfig.MAX_ASSIGNMENT_FILE_SIZE).isEqualTo(100L * 1024 * 1024);
-		assertThat(MinioConfig.MAX_ASSIGNMENT_FILE_SIZE).isGreaterThan(MinioConfig.MAX_DOCUMENT_SIZE);
+	}
+
+	@Test
+	void courseAndPackageMaterialIsNotHeldToTheOldDocumentCap() {
+		// 10MB is under a scanned handbook and well under a slide deck with images,
+		// so course and SCORM authors could not upload their own material either.
+		assertThat(MinioConfig.MAX_DOCUMENT_SIZE).isGreaterThanOrEqualTo(100L * 1024 * 1024);
+		assertThat(MinioConfig.MAX_VIDEO_SIZE).isGreaterThan(MinioConfig.MAX_DOCUMENT_SIZE);
+	}
+
+	@Test
+	void everyCeilingStaysUnderTheMultipartRequestCap() {
+		// Above the 200MB request cap the connection is reset mid-upload and the
+		// author sees a hung request rather than "that file is too big".
+		long requestCap = 200L * 1024 * 1024;
+
+		assertThat(MinioConfig.MAX_IMAGE_SIZE).isLessThan(requestCap);
+		assertThat(MinioConfig.MAX_DOCUMENT_SIZE).isLessThan(requestCap);
+		assertThat(MinioConfig.MAX_VIDEO_SIZE).isLessThan(requestCap);
+		assertThat(MinioConfig.MAX_ARCHIVE_SIZE).isLessThan(requestCap);
+		assertThat(MinioConfig.MAX_ASSIGNMENT_FILE_SIZE).isLessThan(requestCap);
 	}
 
 	@Test

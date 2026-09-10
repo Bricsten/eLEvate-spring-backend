@@ -36,10 +36,22 @@ public class MinioConfig {
 
 	private static final String PRIVATE_PREFIX = "private";
 
-	public static final long MAX_IMAGE_SIZE    = 5  * 1024 * 1024L;
-	public static final long MAX_DOCUMENT_SIZE = 10 * 1024 * 1024L;
-	public static final long MAX_VIDEO_SIZE    = 50 * 1024 * 1024L;
-	public static final long MAX_ARCHIVE_SIZE  = 200 * 1024 * 1024L;
+	/**
+	 * Upload ceilings.
+	 *
+	 * <p>Documents sat at 10MB, which is under a scanned handbook and well under a
+	 * slide deck with images in it, so course and SCORM authors could not upload
+	 * their own material. Video at 50MB ruled out anything past a few minutes at a
+	 * watchable bitrate.
+	 *
+	 * <p>All of these stay below the 200MB multipart request cap. Above it the
+	 * connection is reset mid-upload and the author sees a hung request rather
+	 * than a message telling them the file is too big.
+	 */
+	public static final long MAX_IMAGE_SIZE    = 10  * 1024 * 1024L;
+	public static final long MAX_DOCUMENT_SIZE = 100 * 1024 * 1024L;
+	public static final long MAX_VIDEO_SIZE    = 150 * 1024 * 1024L;
+	public static final long MAX_ARCHIVE_SIZE  = 190 * 1024 * 1024L;
 
 	/**
 	 * Coursework is not the same shape as the documents this class was written

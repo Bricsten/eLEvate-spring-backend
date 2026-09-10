@@ -14,7 +14,14 @@ import com.scorm.elevate.exception.unAuthorizedException.UnAuthorizedException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.mappers.userMapper.UserMapper;
 import com.scorm.elevate.repository.userRepository.UserRepository;
+import com.scorm.elevate.dtos.backgroundJob.BulkInvitePayload;
+import com.scorm.elevate.dtos.backgroundJob.JobAcceptedDto;
+import com.scorm.elevate.entity.backgroundJob.BackgroundJob;
+import com.scorm.elevate.enums.JobType;
+import com.scorm.elevate.service.backgroundJobService.BackgroundJobService;
+import com.scorm.elevate.service.backgroundJobService.JobProgressReporter;
 import com.scorm.elevate.service.tokenBlacklistService.TokenBlacklistService;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scorm.elevate.utils.invitationService.InvitationService;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -50,6 +57,8 @@ public class UserService {
         private final InvitationService invitationService;
 		private final PlatformSettingService platformSettingService;
 		private final PasswordPolicyService passwordPolicyService;
+		private final BackgroundJobService backgroundJobService;
+		private final ObjectMapper objectMapper;
 
 
 public UserService(
@@ -63,6 +72,8 @@ public UserService(
 				InvitationService invitationService,
 				PlatformSettingService platformSettingService,
 				PasswordPolicyService passwordPolicyService,
+				BackgroundJobService backgroundJobService,
+				ObjectMapper objectMapper,
 				@Qualifier("fileUploadExecutor") Executor fileUploadExecutor
 		) {
 			this.userRepository      = userRepository;
@@ -76,8 +87,19 @@ public UserService(
 			this.fileUploadExecutor  = fileUploadExecutor;
 			this.platformSettingService = platformSettingService;
 			this.passwordPolicyService  = passwordPolicyService;
+			this.backgroundJobService   = backgroundJobService;
+			this.objectMapper           = objectMapper;
 		}
 		
+		/**
+		 * Gap between invitation sends.
+		 *
+		 * <p>The mail provider allows two requests a second. This was three seconds,
+		 * which is six times slower than required and put any real list past the
+		 * browser's timeout.
+		 */
+		private static final long   INVITE_PACING_MILLIS      = 600;
+
 		private static final long   MAGIC_LINK_EXPIRY_MINUTES = 15;
 		// Defaults, used until an administrator sets these on the settings screen.
 		private static final int    MAX_FAILED_ATTEMPTS       = 5;
@@ -173,45 +195,112 @@ public UserService(
 			);
 		}
 
-		public BulkInviteResultDto bulkInvite(InviteUsersViaEmailAddressDto dto) {
+		/**
+		 * Queues an invitation run and returns immediately.
+		 *
+		 * <p>This used to send inside the request with a three second pause between
+		 * addresses. Twenty invitations took a minute, the browser gave up at sixty
+		 * seconds, and the administrator was told it had failed while the server
+		 * carried on sending -- so invitations both "did not work" and arrived.
+		 */
+		public JobAcceptedDto bulkInvite(InviteUsersViaEmailAddressDto dto) {
 			List<String> emails = dto.emails().stream()
 					                      .map(String::trim)
 					                      .map(String::toLowerCase)
+					                      .filter(email -> !email.isEmpty())
 					                      .distinct()
 					                      .toList();
-			
+
+			if (emails.isEmpty()) {
+				throw new BadRequestException("Enter at least one email address to invite.");
+			}
+
+			String payload;
+			try {
+				payload = objectMapper.writeValueAsString(new BulkInvitePayload(emails));
+			} catch (Exception serialisation) {
+				throw new BadRequestException("Those addresses could not be queued for invitation.");
+			}
+
+			String label = emails.size() == 1
+					               ? "Invitation to " + emails.get(0)
+					               : "Invitations to " + emails.size() + " people";
+
+			BackgroundJob job = backgroundJobService.enqueue(JobType.BULK_INVITE, currentUserId(), label, payload);
+
+			return new JobAcceptedDto(job.getId(), job.getStatus(), "/api/v1/jobs/" + job.getId());
+		}
+
+		/** The administrator who queued the run, so the tray shows it to them. */
+		private UUID currentUserId() {
+			var authentication = org.springframework.security.core.context.SecurityContextHolder
+					                     .getContext().getAuthentication();
+			if (authentication == null || authentication.getName() == null) {
+				throw new UnAuthorizedException("No authenticated user.");
+			}
+			return userRepository.findByEmail(authentication.getName())
+					       .map(User::getId)
+					       .orElseThrow(() -> new NotFoundException("Authenticated user not found."));
+		}
+
+		/**
+		 * Works through a batch of addresses, pacing to the mail provider's limit.
+		 *
+		 * <p>Called by the queue worker, never by a request: the pause between sends
+		 * means any real list outlives the browser's timeout.
+		 */
+		public BulkInviteResultDto runBulkInvite(List<String> requested, JobProgressReporter progress) {
+			List<String> emails = requested.stream()
+					                      .map(String::trim)
+					                      .map(String::toLowerCase)
+					                      .filter(email -> !email.isEmpty())
+					                      .distinct()
+					                      .toList();
+
 			Set<String> existingEmails = userRepository.findActiveOrPendingEmails(emails, Instant.now());
-			
+
 			List<String> skipped = new ArrayList<>();
 			List<String> failed  = new ArrayList<>();
 			int          success = 0;
-			
+			int          done    = 0;
+
 			for (String email : emails) {
+				done++;
+				// Held below 100 so the tray only shows complete when the job is.
+				progress.report(
+						Math.min(99, (int) Math.round((done * 100.0) / Math.max(1, emails.size()))),
+						"Inviting " + email
+				);
+
 				if (existingEmails.contains(email)) {
 					log.debug("Skipping already-registered/pending email: {}", email);
 					skipped.add(email);
 					continue;
 				}
-				
+
 				try {
 					invitationService.processInvitation(email);
-					log.info("Invitation dispatched → {}", email);
+					log.info("Invitation dispatched -> {}", email);
 					success++;
-					
-					Thread.sleep(3000);
-				} catch (InterruptedException e) {
+				} catch (Exception ex) {
+					// One bad address must not cost the rest of the batch.
+					log.error("Failed to invite {}: {}", email, ex.getMessage(), ex);
+					failed.add(email);
+					continue;
+				}
+
+				try {
+					Thread.sleep(INVITE_PACING_MILLIS);
+				} catch (InterruptedException interrupted) {
 					Thread.currentThread().interrupt();
 					log.warn("Bulk invite interrupted after {} successes", success);
 					break;
-				} catch (Exception ex) {
-					log.error("Failed to invite {}: {}", email, ex.getMessage(), ex);
-					failed.add(email);
 				}
 			}
-			
-			log.info("Bulk invite complete — requested: {}, sent: {}, skipped: {}, failed: {}",
+
+			log.info("Bulk invite complete - requested: {}, sent: {}, skipped: {}, failed: {}",
 					emails.size(), success, skipped.size(), failed.size());
-			
+
 			return new BulkInviteResultDto(
 					emails.size(), success, skipped.size(), failed.size(), skipped, failed
 			);

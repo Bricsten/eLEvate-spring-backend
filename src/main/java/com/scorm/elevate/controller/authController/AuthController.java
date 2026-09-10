@@ -1,6 +1,7 @@
 package com.scorm.elevate.controller.authController;
 import com.scorm.elevate.config.customSuccessResponseMessage.CustomSuccessResponseMessage;
 import com.scorm.elevate.dtos.auth.*;
+import com.scorm.elevate.dtos.backgroundJob.JobAcceptedDto;
 import com.scorm.elevate.service.userService.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -145,30 +146,24 @@ public class AuthController {
 				description = "Sends invitation emails to multiple users and creates pending accounts for each email"
 		)
 		@ApiResponses({
-				@ApiResponse(responseCode = "200", description = "Invitations sent successfully"),
+				@ApiResponse(responseCode = "202", description = "Invitations queued; follow the job for progress"),
 				@ApiResponse(responseCode = "400", description = "Invalid email list or request body")
 		})
-		@ResponseStatus(HttpStatus.OK)
+		@ResponseStatus(HttpStatus.ACCEPTED)
 		@PostMapping("/bulk-invite")
-		public ResponseEntity<CustomSuccessResponseMessage<BulkInviteResultDto>> bulkInvite(
+		public ResponseEntity<CustomSuccessResponseMessage<JobAcceptedDto>> bulkInvite(
 				@Valid @RequestBody InviteUsersViaEmailAddressDto request
 		) {
-			BulkInviteResultDto result = userService.bulkInvite(request);
-			
-			String message;
-			if (result.failedCount() == 0 && result.skippedCount() == 0) {
-				message = "All invitations sent successfully.";
-			} else if (result.successCount() == 0) {
-				message = "No invitations could be sent. Check the failed list for details.";
-			} else {
-				message = String.format(
-						"Bulk invite complete: %d sent, %d skipped, %d failed.",
-						result.successCount(), result.skippedCount(), result.failedCount()
-				);
-			}
-			
-			return ResponseEntity.ok(
-					new CustomSuccessResponseMessage<>(message, HttpStatus.OK.value(), result)
+			// Queued rather than sent inline: sending is paced to the mail provider's
+			// rate limit, so any real list outlives the browser's timeout.
+			JobAcceptedDto accepted = userService.bulkInvite(request);
+
+			return ResponseEntity.accepted().body(
+					new CustomSuccessResponseMessage<>(
+							"Invitations queued. You can follow them in the activity tray.",
+							HttpStatus.ACCEPTED.value(),
+							accepted
+					)
 			);
 		}
 		

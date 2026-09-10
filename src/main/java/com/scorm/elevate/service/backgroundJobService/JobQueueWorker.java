@@ -30,6 +30,7 @@ public class JobQueueWorker {
 
 	private final BackgroundJobService backgroundJobService;
 	private final ScormJobRunner scormJobRunner;
+	private final BulkInviteJobRunner bulkInviteJobRunner;
 	private final JobStagingService jobStagingService;
 	private final ObjectMapper objectMapper;
 	private final Executor executor;
@@ -41,6 +42,7 @@ public class JobQueueWorker {
 	public JobQueueWorker(
 			BackgroundJobService backgroundJobService,
 			ScormJobRunner scormJobRunner,
+			BulkInviteJobRunner bulkInviteJobRunner,
 			JobStagingService jobStagingService,
 			ObjectMapper objectMapper,
 			@Qualifier("backgroundJobExecutor") Executor executor,
@@ -48,6 +50,7 @@ public class JobQueueWorker {
 	) {
 		this.backgroundJobService = backgroundJobService;
 		this.scormJobRunner = scormJobRunner;
+		this.bulkInviteJobRunner = bulkInviteJobRunner;
 		this.jobStagingService = jobStagingService;
 		this.objectMapper = objectMapper;
 		this.executor = executor;
@@ -116,6 +119,11 @@ public class JobQueueWorker {
 	}
 
 	private void execute(BackgroundJob job) {
+		if (!job.getJobType().usesStagedFiles()) {
+			executeWithoutStaging(job);
+			return;
+		}
+
 		if (!stagedFilesPresent(job)) {
 			backgroundJobService.fail(
 					job.getId(),
@@ -138,6 +146,24 @@ public class JobQueueWorker {
 			// The staged upload has served its purpose either way; a failed job is
 			// retried by uploading again, not by reusing bytes of unknown state.
 			discardStaging(job);
+		}
+	}
+
+	/** Jobs that carry their own payload: nothing staged to check or clean up. */
+	private void executeWithoutStaging(BackgroundJob job) {
+		try {
+			String resultJson = switch (job.getJobType()) {
+				case BULK_INVITE -> bulkInviteJobRunner.run(
+						job,
+						(percent, stage) -> backgroundJobService.reportProgress(job.getId(), percent, stage)
+				);
+				default -> throw new IllegalStateException("No runner for job type " + job.getJobType());
+			};
+
+			backgroundJobService.succeed(job.getId(), null, resultJson);
+		} catch (Exception e) {
+			log.error("Job {} failed", job.getId(), e);
+			backgroundJobService.fail(job.getId(), describe(e));
 		}
 	}
 
