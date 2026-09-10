@@ -41,6 +41,7 @@ public class CourseAssignmentService {
 	private final CourseAssignmentRepository courseAssignmentRepository;
 	private final CourseRepository courseRepository;
 	private final UserRepository userRepository;
+	private final com.scorm.elevate.service.notificationService.NotificationService notificationService;
 	private final ProfileRepository profileRepository;
 	private final CertificateService certificateService;
 
@@ -142,6 +143,20 @@ public class CourseAssignmentService {
 			// Off unless the assigner asked for it: downloading hands over the whole
 			// course, so it is not something enrolment should imply.
 			assignment.setCanDownload(Boolean.TRUE.equals(request.canDownload()));
+
+			// notifyLearners was accepted by the API and read by nothing: the browser
+			// sent it as true and no learner was ever told.
+			if (!Boolean.FALSE.equals(request.notifyLearners())) {
+				notificationService.notify(
+						learner.getId(),
+						com.scorm.elevate.enums.NotificationType.COURSE_ASSIGNED,
+						"New course: " + course.getTitle(),
+						request.dueDate() == null
+								? "It has been added to your courses."
+								: "It is due " + request.dueDate() + ".",
+						"/course/" + course.getId()
+				);
+			}
 			if (assignment.getStatus() == null) {
 				assignment.setStatus(CourseAssignmentStatus.ASSIGNED);
 			}

@@ -35,6 +35,7 @@ public class AssignmentService {
 	private final AssignmentRepository assignmentRepository;
 	private final AssignmentSubmissionRepository submissionRepository;
 	private final UserRepository userRepository;
+	private final com.scorm.elevate.service.notificationService.NotificationService notificationService;
 	private final MinioConfig minioConfig;
 	private final com.scorm.elevate.service.presignedUrlCache.PresignedUrlCache presignedUrlCache;
 
@@ -347,6 +348,21 @@ public class AssignmentService {
 		}
 
 		AssignmentSubmission saved = submissionRepository.save(submission);
+
+		// A mark the learner is never told about is a mark they find weeks later,
+		// if at all.
+		notificationService.notify(
+				saved.getLearnerId(),
+				com.scorm.elevate.enums.NotificationType.ASSIGNMENT_GRADED,
+				saved.getScore() == null
+						? "Feedback on " + assignment.getTitle()
+						: assignment.getTitle() + " marked: " + saved.getScore() + "%",
+				saved.getFeedback() == null || saved.getFeedback().isBlank()
+						? "Open it to see your result."
+						: saved.getFeedback(),
+				assignment.getCourseId() == null ? "/learner" : "/course/" + assignment.getCourseId()
+		);
+
 		log.info("Submission {} marked by {}", submissionId, marker.getEmail());
 		return toReviewDto(assignment, saved);
 	}

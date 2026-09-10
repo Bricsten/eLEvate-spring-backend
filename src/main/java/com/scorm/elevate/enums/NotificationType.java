@@ -1,0 +1,12 @@
+package com.scorm.elevate.enums;
+
+/** What a notification is about, so the reader can tell them apart at a glance. */
+public enum NotificationType {
+	COURSE_ASSIGNED,
+	PACKAGE_ASSIGNED,
+	ASSIGNMENT_ASSIGNED,
+	ASSIGNMENT_GRADED,
+	COURSE_COMPLETED,
+	CERTIFICATE_ISSUED,
+	ACCESS_REVOKED
+}

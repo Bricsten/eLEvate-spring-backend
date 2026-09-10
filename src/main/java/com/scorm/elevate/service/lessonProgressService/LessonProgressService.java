@@ -55,6 +55,7 @@ public class LessonProgressService {
 	private final QuizAttemptRepository quizAttemptRepository;
 	private final UserRepository userRepository;
 	private final CertificateService certificateService;
+	private final com.scorm.elevate.service.notificationService.NotificationService notificationService;
 	private final com.scorm.elevate.repository.profileRepository.ProfileRepository profileRepository;
 
 	/** Marks a lesson finished and returns where that leaves the course. */
@@ -239,6 +240,16 @@ public class LessonProgressService {
 					enrolment.getId()
 			);
 			log.info("Issued certificate for course {} to learner {}", course.getId(), learner.getId());
+
+			// Certificates were issued in silence, so a learner had to go looking for
+			// the thing they had just earned.
+			notificationService.notify(
+					learner.getId(),
+					com.scorm.elevate.enums.NotificationType.CERTIFICATE_ISSUED,
+					"Certificate earned: " + course.getTitle(),
+					"You finished the course. Your certificate is ready to download.",
+					"/learner"
+			);
 			return true;
 		} catch (Exception error) {
 			log.error("Course {} completed by {} but the certificate could not be issued: {}",

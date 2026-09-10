@@ -89,7 +89,9 @@ class AssignmentCohortTest {
 		// A real cache rather than a mock: it is pure in-memory logic, and stubbing
 		// it would only assert that the test knows how it is called.
 		service = new AssignmentService(
-				courseAssignments, assignments, submissionRepository, users, mock(MinioConfig.class),
+				courseAssignments, assignments, submissionRepository, users,
+				mock(com.scorm.elevate.service.notificationService.NotificationService.class),
+				mock(MinioConfig.class),
 				new com.scorm.elevate.service.presignedUrlCache.PresignedUrlCache()
 		);
 
