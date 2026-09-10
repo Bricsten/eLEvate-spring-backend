@@ -6,11 +6,18 @@ import com.scorm.elevate.entity.courseLesson.CourseLesson;
 import com.scorm.elevate.entity.module.Module;
 import com.scorm.elevate.entity.question.Question;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
+import com.scorm.elevate.entity.courseAssignment.CourseAssignment;
+import com.scorm.elevate.entity.user.User;
+import com.scorm.elevate.enums.UserRole;
+import com.scorm.elevate.exception.forbiddenException.ForbiddenException;
+import com.scorm.elevate.repository.courseAssignmentRepository.CourseAssignmentRepository;
 import com.scorm.elevate.repository.courseRepository.CourseRepository;
+import com.scorm.elevate.repository.userRepository.UserRepository;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -37,12 +44,55 @@ import java.util.zip.ZipOutputStream;
 public class CoursePackService {
 
 	private final CourseRepository courseRepository;
+	private final CourseAssignmentRepository courseAssignmentRepository;
+	private final UserRepository userRepository;
 	private final MinioConfig minioConfig;
 
 	/** Media beyond this is skipped, so one enormous course cannot exhaust memory. */
 	private static final long MAX_PACK_BYTES = 500L * 1024 * 1024;
 
 	@Transactional(readOnly = true)
+	/**
+	 * Authorises a download of this course's material.
+	 *
+	 * <p>The endpoint required only that the caller was signed in, so any learner
+	 * could pull down any course whether or not it had been shared with them --
+	 * and a learner who finished a course kept a Download button that handed them
+	 * the whole thing to keep. SCORM packages already worked the other way round,
+	 * granting download per assignment; courses now match.
+	 */
+	@Transactional(readOnly = true)
+	public void assertCurrentUserCanDownload(UUID courseId) {
+		var authentication = SecurityContextHolder.getContext().getAuthentication();
+		if (authentication == null || authentication.getName() == null) {
+			throw new ForbiddenException("Sign in to download this course.");
+		}
+
+		User user = userRepository.findByEmail(authentication.getName())
+				            .orElseThrow(() -> new ForbiddenException("Sign in to download this course."));
+
+		if (user.getRole() == UserRole.ADMIN
+				    || user.getRole() == UserRole.SUPER_ADMIN
+				    || user.getRole() == UserRole.TEACHER) {
+			return;
+		}
+
+		CourseAssignment enrolment = courseAssignmentRepository
+				                             .findByCourseIdAndLearnerId(courseId, user.getId())
+				                             .orElseThrow(() -> new ForbiddenException(
+						                             "This course has not been shared with you for download."));
+
+		if (Boolean.TRUE.equals(enrolment.getAccessRevoked())) {
+			throw new ForbiddenException("Your access to this course has been withdrawn.");
+		}
+
+		if (!Boolean.TRUE.equals(enrolment.getCanDownload())) {
+			throw new ForbiddenException(
+					"Downloading this course has not been enabled for you. Ask your instructor if you need an offline copy."
+			);
+		}
+	}
+
 	public byte[] buildPack(UUID courseId) {
 		Course course = courseRepository.findById(courseId)
 				.orElseThrow(() -> new NotFoundException("Course not found: " + courseId));

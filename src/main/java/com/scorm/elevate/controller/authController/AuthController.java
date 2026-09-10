@@ -491,6 +491,34 @@ public class AuthController {
 		}
 		
 		@Operation(
+				summary = "Change a user's role",
+				description = """
+						Moves an account to a different role.
+
+						There was no way to do this, so an account created as a student stayed
+						one: promoting somebody meant deleting them and inviting them again
+						under another address. Only roles that actually carry permissions are
+						accepted, and the last super admin cannot be demoted.
+						"""
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "Role changed"),
+				@ApiResponse(responseCode = "400", description = "Role grants nothing, or this is the last super admin"),
+				@ApiResponse(responseCode = "404", description = "User not found")
+		})
+		@PatchMapping("/admin/users/{userId}/role")
+		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+		public ResponseEntity<CustomSuccessResponseMessage<Void>> changeUserRole(
+				@PathVariable UUID userId,
+				@Valid @RequestBody ChangeUserRoleRequestDto request
+		) {
+			userService.changeUserRole(userId, request.role());
+			return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+					"Role updated.", HttpStatus.OK.value(), null
+			));
+		}
+
+		@Operation(
 				summary = "Unblock a student account",
 				description = "Unblocks a previously blocked student account restoring their access"
 		)

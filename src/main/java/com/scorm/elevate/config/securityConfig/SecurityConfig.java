@@ -183,6 +183,7 @@ public class SecurityConfig {
 							                                 // Creating an account in a chosen role, as distinct from /register,
 							                                 // which is public self-signup and always produces a learner.
 							                                 .requestMatchers ( HttpMethod.POST , "/api/" + apiVersion + "/auth/admin/users" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
+							                                 .requestMatchers ( HttpMethod.PATCH , "/api/" + apiVersion + "/auth/admin/users/**" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
 							                                 .requestMatchers ( HttpMethod.GET , "/api/" + apiVersion + "/auth/roles" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
 							                                 
 							                                 

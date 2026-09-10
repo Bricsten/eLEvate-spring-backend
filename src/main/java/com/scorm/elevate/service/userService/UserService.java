@@ -731,6 +731,47 @@ public UserService(
 		}
 		
 		@Transactional
+		/**
+		 * Moves an account to a different role.
+		 *
+		 * <p>An account created as a student stayed one for good, so promoting
+		 * somebody to teacher meant deleting them and inviting them again under a
+		 * different address -- losing their history with them.
+		 *
+		 * <p>Only roles that carry permissions may be given: assigning one of the
+		 * inert values would leave the person able to sign in and do nothing, with
+		 * no explanation available to them or to the administrator who did it.
+		 */
+		@Transactional
+		public void changeUserRole(UUID userId, UserRole role) {
+			if (role == null || !role.isFunctional()) {
+				throw new BadRequestException(
+						"That role grants no access on this platform. Choose one of the roles offered."
+				);
+			}
+
+			User user = userRepository.findById(userId)
+					            .orElseThrow(() -> new NotFoundException("User not found with id: " + userId));
+
+			UserRole current = user.getRole();
+			if (current == role) {
+				return;
+			}
+
+			// Removing the last super admin locks everyone out of the settings that
+			// only a super admin can reach, and nothing else can undo it.
+			if (current == UserRole.SUPER_ADMIN
+					    && userRepository.countByRole(UserRole.SUPER_ADMIN) <= 1) {
+				throw new BadRequestException(
+						"This is the only super admin. Promote someone else first, or you will lock the platform's settings away."
+				);
+			}
+
+			user.setRole(role);
+			userRepository.save(user);
+			log.info("Role for {} changed from {} to {}", user.getEmail(), current, role);
+		}
+
 		public void blockStudent(UUID studentId) {
 			User student = userRepository.findById(studentId)
 					               .orElseThrow(() -> new NotFoundException("Student not found with id: " + studentId));

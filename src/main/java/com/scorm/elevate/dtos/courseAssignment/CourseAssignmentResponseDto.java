@@ -26,6 +26,8 @@ public record CourseAssignmentResponseDto(
 		String assignedByName,
 		LocalDate dueDate,
 		Boolean accessRevoked,
+		/** Whether this learner may take the course material offline. Off unless granted. */
+		Boolean canDownload,
 		CourseAssignmentStatus status,
 		Integer progress,
 		Instant completedAt,

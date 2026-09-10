@@ -405,6 +405,10 @@ public class CourseController {
 		@GetMapping("/{courseId}/pack")
 		@PreAuthorize("isAuthenticated()")
 		public ResponseEntity<byte[]> downloadCoursePack(@PathVariable UUID courseId) {
+			// Being signed in was the only requirement, so any learner could download
+			// any course whether or not it had been shared with them.
+			coursePackService.assertCurrentUserCanDownload(courseId);
+
 			byte[] pack = coursePackService.buildPack(courseId);
 			String filename = coursePackService.filenameFor(courseId);
 

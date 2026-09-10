@@ -61,6 +61,17 @@ public class CourseAssignment {
 	@Builder.Default
 	private Boolean accessRevoked = Boolean.FALSE;
 
+	/**
+	 * Whether this learner may download the course material.
+	 *
+	 * <p>Off unless granted. Downloading takes the whole course offline -- outline,
+	 * notes and media -- so it is a decision somebody makes, not the default a
+	 * learner gets for being enrolled.
+	 */
+	@Builder.Default
+	@Column(name = "can_download", nullable = false)
+	private Boolean canDownload = Boolean.FALSE;
+
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 

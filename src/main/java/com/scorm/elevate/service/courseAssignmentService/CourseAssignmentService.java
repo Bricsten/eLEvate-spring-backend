@@ -283,6 +283,7 @@ public class CourseAssignmentService {
 				assigner.getFirstName() + " " + assigner.getLastName(),
 				assignment.getDueDate(),
 				Boolean.TRUE.equals(assignment.getAccessRevoked()),
+				Boolean.TRUE.equals(assignment.getCanDownload()),
 				assignment.getStatus(),
 				assignment.getProgress(),
 				assignment.getCompletedAt(),
