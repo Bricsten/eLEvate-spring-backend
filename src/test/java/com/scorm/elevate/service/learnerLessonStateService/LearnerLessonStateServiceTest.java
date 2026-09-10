@@ -179,8 +179,11 @@ class LearnerLessonStateServiceTest {
 
 	@Test
 	void resumeReturnsTheLessonLastWorkedOn() {
+		// Built first: calling a stubbing helper inside thenReturn(...) leaves
+		// Mockito with an unfinished stub and fails the whole test class.
+		LearnerLessonState state = existing(90, null);
 		when(stateRepository.findTopByLearnerIdAndCourseIdOrderByLastSeenAtDesc(learner.getId(), COURSE_ID))
-				.thenReturn(Optional.of(existing(90, null)));
+				.thenReturn(Optional.of(state));
 
 		ResumePointDto resume = service.resumePoint(COURSE_ID).orElseThrow();
 
@@ -194,8 +197,9 @@ class LearnerLessonStateServiceTest {
 	void resumeSkipsPastALessonAlreadyFinished() {
 		// Sending someone back to a lesson they completed is the same dead end as
 		// sending them to the top of the course.
+		LearnerLessonState state = existing(90, null);
 		when(stateRepository.findTopByLearnerIdAndCourseIdOrderByLastSeenAtDesc(learner.getId(), COURSE_ID))
-				.thenReturn(Optional.of(existing(90, null)));
+				.thenReturn(Optional.of(state));
 		when(progressRepository.findByLearnerIdAndCourseId(learner.getId(), COURSE_ID))
 				.thenReturn(List.of(LessonProgress.builder()
 						                    .learnerId(learner.getId())
