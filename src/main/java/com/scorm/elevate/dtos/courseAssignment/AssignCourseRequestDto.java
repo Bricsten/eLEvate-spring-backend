@@ -18,5 +18,13 @@ public record AssignCourseRequestDto(
 		@FutureOrPresent(message = "Due date must be today or in the future")
 		LocalDate dueDate,
 
-		Boolean notifyLearners
+		Boolean notifyLearners,
+
+		/**
+		 * Whether these learners may take the course material offline.
+		 *
+		 * <p>Off unless asked for. Downloading hands over the whole course, so it is
+		 * a decision somebody makes rather than something enrolment implies.
+		 */
+		Boolean canDownload
 ) {}

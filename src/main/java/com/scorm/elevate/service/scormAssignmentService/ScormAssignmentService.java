@@ -246,6 +246,10 @@ public class ScormAssignmentService {
 				.orElseThrow(() -> new NotFoundException("SCORM assignment not found with id: " + assignmentId));
 		assignment.setAccessRevoked(Boolean.TRUE.equals(request.accessRevoked()));
 
+		if (request.canDownload() != null) {
+			assignment.setCanDownload(request.canDownload());
+		}
+
 		ScormContent scormContent = findContentOrThrow(assignment.getScormContentId());
 		User learner = userRepository.findById(assignment.getLearnerId())
 				.orElseThrow(() -> new NotFoundException("Learner not found with id: " + assignment.getLearnerId()));

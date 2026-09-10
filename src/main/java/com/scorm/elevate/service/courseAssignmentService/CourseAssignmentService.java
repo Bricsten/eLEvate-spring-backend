@@ -139,6 +139,9 @@ public class CourseAssignmentService {
 			assignment.setAssignedById(assigner.getId());
 			assignment.setDueDate(request.dueDate());
 			assignment.setAccessRevoked(Boolean.FALSE);
+			// Off unless the assigner asked for it: downloading hands over the whole
+			// course, so it is not something enrolment should imply.
+			assignment.setCanDownload(Boolean.TRUE.equals(request.canDownload()));
 			if (assignment.getStatus() == null) {
 				assignment.setStatus(CourseAssignmentStatus.ASSIGNED);
 			}
@@ -243,6 +246,12 @@ public class CourseAssignmentService {
 		CourseAssignment assignment = courseAssignmentRepository.findById(assignmentId)
 				.orElseThrow(() -> new NotFoundException("Course assignment not found with id: " + assignmentId));
 		assignment.setAccessRevoked(Boolean.TRUE.equals(request.accessRevoked()));
+
+		// Null means "leave it alone": revoking access should not quietly withdraw
+		// a download permission that was granted separately.
+		if (request.canDownload() != null) {
+			assignment.setCanDownload(request.canDownload());
+		}
 
 		Course course = courseRepository.findById(assignment.getCourseId())
 				.orElseThrow(() -> new NotFoundException("Course not found with id: " + assignment.getCourseId()));
