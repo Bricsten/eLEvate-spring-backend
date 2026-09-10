@@ -209,17 +209,6 @@ public class CourseController {
 		}
 		
 		@Operation(
-				summary     = "Update a course",
-				description = "Partially updates course fields and/or replaces uploaded files. " +
-						              "Send courseData as a JSON string part alongside optional replacement files."
-		)
-		@ApiResponses({
-				@ApiResponse(responseCode = "200", description = "Course updated successfully"),
-				@ApiResponse(responseCode = "400", description = "Validation failed or bad request"),
-				@ApiResponse(responseCode = "403", description = "Access denied"),
-				@ApiResponse(responseCode = "404", description = "Course not found")
-		})
-		@Operation(
 				summary = "Publish or unpublish a course",
 				description = """
 						Visibility is what decides whether learners can find a course in Explore
@@ -250,6 +239,17 @@ public class CourseController {
 			));
 		}
 
+		@Operation(
+				summary     = "Update a course",
+				description = "Partially updates course fields and/or replaces uploaded files. " +
+						              "Send courseData as a JSON string part alongside optional replacement files."
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "200", description = "Course updated successfully"),
+				@ApiResponse(responseCode = "400", description = "Validation failed or bad request"),
+				@ApiResponse(responseCode = "403", description = "Access denied"),
+				@ApiResponse(responseCode = "404", description = "Course not found")
+		})
 		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
 		@PatchMapping(value = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 		public ResponseEntity<CustomSuccessResponseMessage<CreateCourseResponseDto>> updateCourse(
