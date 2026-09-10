@@ -8,6 +8,7 @@ import com.scorm.elevate.dtos.scormAssignment.UpdateScormAssignmentProgressReque
 import com.scorm.elevate.entity.profile.Profile;
 import com.scorm.elevate.entity.scormAssignment.ScormAssignment;
 import com.scorm.elevate.entity.scormContent.ScormContent;
+import com.scorm.elevate.enums.ContentVisibilityType;
 import com.scorm.elevate.entity.scormSession.ScormSession;
 import com.scorm.elevate.entity.user.User;
 import com.scorm.elevate.enums.CourseAssignmentStatus;
@@ -336,6 +337,47 @@ public class ScormAssignmentService {
 			throw new com.scorm.elevate.exception.forbiddenException.ForbiddenException(
 					"Download access for this package has not been granted");
 		}
+	}
+
+	/**
+	 * Authorises the current user to open a package, and says who they are.
+	 *
+	 * <p>Launching had no check at all: any signed-in learner could open any
+	 * package by pasting its id, private ones included. A public package is open
+	 * to anyone signed in -- that is what public means, and it is how self-service
+	 * enrolment works -- while a private one requires an assignment that has not
+	 * been revoked.
+	 *
+	 * @return the learner the session belongs to
+	 */
+	@Transactional(readOnly = true)
+	public User assertCurrentUserCanLaunch(UUID scormContentId) {
+		User user = getCurrentUser();
+
+		if (user.getRole() == UserRole.ADMIN
+				|| user.getRole() == UserRole.SUPER_ADMIN
+				|| user.getRole() == UserRole.TEACHER) {
+			return user;
+		}
+
+		ScormContent content = scormContentRepository.findById(scormContentId)
+				.orElseThrow(() -> new NotFoundException("SCORM content not found with id: " + scormContentId));
+
+		if (content.getVisibility() == ContentVisibilityType.PUBLIC) {
+			return user;
+		}
+
+		ScormAssignment assignment = scormAssignmentRepository
+				.findByScormContentIdAndLearnerId(scormContentId, user.getId())
+				.orElseThrow(() -> new com.scorm.elevate.exception.forbiddenException.ForbiddenException(
+						"This package has not been shared with you"));
+
+		if (Boolean.TRUE.equals(assignment.getAccessRevoked())) {
+			throw new com.scorm.elevate.exception.forbiddenException.ForbiddenException(
+					"Your access to this package has been withdrawn");
+		}
+
+		return user;
 	}
 
 	private User getCurrentUser() {

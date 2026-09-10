@@ -58,6 +58,11 @@ public class ScormJobRunner {
 			case SCORM_PACKAGE_IMPORT -> scormContentService.importScormPackage(
 					toImportRequest(payload, packageFile, thumbnailFile), progress
 			);
+			// The queue carries other kinds of work now. Anything routed here that is
+			// not a package is a dispatch mistake, not something to guess at.
+			default -> throw new IllegalStateException(
+					"ScormJobRunner cannot run a " + job.getJobType() + " job"
+			);
 		};
 
 		// The wizard used to create the package and then set its status in a second

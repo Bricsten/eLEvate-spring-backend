@@ -11,7 +11,9 @@ import com.scorm.elevate.entity.scormEnrollment.ScormEnrollment;
 import com.scorm.elevate.entity.scormContent.ScormContent;
 import com.scorm.elevate.entity.scormProgress.ScormProgress;
 import com.scorm.elevate.entity.scormSession.ScormSession;
+import com.scorm.elevate.entity.user.User;
 import com.scorm.elevate.enums.ScormSessionStatus;
+import com.scorm.elevate.enums.UserRole;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.repository.scormContentRepository.ScormContentRepository;
 import com.scorm.elevate.repository.scormEnrollmentRepository.ScormEnrollmentRepository;
@@ -51,23 +53,30 @@ public class ScormSessionService {
 
 	@Transactional
 	public ScormSessionResponseDto createOrResumeSession(CreateScormSessionRequestDto requestDto) {
+		// Launching had no access check of any kind, and the learner was whoever the
+		// request said it was. A signed-in learner could open any package by pasting
+		// its id -- private ones included -- and could record progress against
+		// somebody else's account by sending their learnerId.
+		User learner = scormAssignmentService.assertCurrentUserCanLaunch(requestDto.scormContentId());
+		UUID learnerId = resolveLearner(learner, requestDto.learnerId());
+
 		ScormContent content = findContentOrThrow(requestDto.scormContentId());
 		ScormSession existing = scormSessionRepository
-				.findTopByScormContentIdAndLearnerIdOrderByStartedAtDesc(requestDto.scormContentId(), requestDto.learnerId())
+				.findTopByScormContentIdAndLearnerIdOrderByStartedAtDesc(requestDto.scormContentId(), learnerId)
 				.orElse(null);
 
 		if (existing != null && existing.getStatus() == ScormSessionStatus.ACTIVE) {
 			existing.setLastAccessedAt(Instant.now());
 			ScormSession saved = scormSessionRepository.save(existing);
-			upsertEnrollment(requestDto.scormContentId(), requestDto.learnerId(), saved, false);
+			upsertEnrollment(requestDto.scormContentId(), learnerId, saved, false);
 			log.info("Resumed active SCORM session {}", saved.getId());
 			return toDto(saved, content);
 		}
 
-		int attemptNumber = (int) scormSessionRepository.countByScormContentIdAndLearnerId(requestDto.scormContentId(), requestDto.learnerId()) + 1;
+		int attemptNumber = (int) scormSessionRepository.countByScormContentIdAndLearnerId(requestDto.scormContentId(), learnerId) + 1;
 		ScormSession session = ScormSession.builder()
 				.scormContentId(content.getId())
-				.learnerId(requestDto.learnerId())
+				.learnerId(learnerId)
 				.mode(requestDto.mode() != null && !requestDto.mode().isBlank() ? requestDto.mode() : "launch")
 				.status(ScormSessionStatus.ACTIVE)
 				.progress(0)
@@ -84,7 +93,7 @@ public class ScormSessionService {
 				.build();
 
 		ScormSession saved = scormSessionRepository.save(session);
-		upsertEnrollment(requestDto.scormContentId(), requestDto.learnerId(), saved, true);
+		upsertEnrollment(requestDto.scormContentId(), learnerId, saved, true);
 		log.info("Created SCORM session {} for content {}", saved.getId(), content.getId());
 		return toDto(saved, content);
 	}
@@ -304,6 +313,23 @@ public class ScormSessionService {
 				.map(segment -> java.net.URLEncoder.encode(segment, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20"))
 				.reduce((left, right) -> left + "/" + right)
 				.orElse("");
+	}
+
+	/**
+	 * Whose session this is.
+	 *
+	 * <p>Staff may open a package on a learner's behalf when supporting them. A
+	 * learner is always themselves, whatever the request claims.
+	 */
+	private UUID resolveLearner(User currentUser, UUID requestedLearnerId) {
+		boolean isStaff = currentUser.getRole() == UserRole.ADMIN
+				                  || currentUser.getRole() == UserRole.SUPER_ADMIN
+				                  || currentUser.getRole() == UserRole.TEACHER;
+
+		if (isStaff && requestedLearnerId != null) {
+			return requestedLearnerId;
+		}
+		return currentUser.getId();
 	}
 
 	private void upsertEnrollment(UUID scormContentId, UUID learnerId, ScormSession session, boolean isNewSession) {
