@@ -38,7 +38,7 @@ public class ReviewController {
 		
 		@Operation(
 				summary     = "Create a review",
-				description = "Creates a new review with an optional image uploaded to Cloudinary"
+				description = "Creates a new review with an optional image uploaded to storage"
 		)
 		@ApiResponses({
 				@ApiResponse(responseCode = "201", description = "Review created successfully",
@@ -109,7 +109,7 @@ public class ReviewController {
 		
 		@Operation(
 				summary     = "Update a review",
-				description = "Updates an existing review by UUID. Optionally replaces the image on Cloudinary"
+				description = "Updates an existing review by UUID. Optionally replaces the image on storage"
 		)
 		@ApiResponses({
 				@ApiResponse(responseCode = "200", description = "Review updated successfully",
@@ -136,7 +136,7 @@ public class ReviewController {
 		
 		@Operation(
 				summary     = "Delete a review",
-				description = "Deletes a review by UUID and removes its image from Cloudinary if present"
+				description = "Deletes a review by UUID and removes its image from storage if present"
 		)
 		@ApiResponses({
 				@ApiResponse(responseCode = "200", description = "Review deleted successfully",

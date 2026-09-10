@@ -93,7 +93,7 @@ public class CourseService {
 			boolean hasQuiz  = uploadQuiz != null && !uploadQuiz.isEmpty();
 			
 			if (hasVideo) {
-				CompletableFuture<String> cloudinaryVideoFuture = CompletableFuture.supplyAsync(
+				CompletableFuture<String> remoteVideoFuture = CompletableFuture.supplyAsync(
 						() -> minioConfig.uploadVideo(
 								uploadVideo, "courses/videos", "video_" + UUID.randomUUID()
 						), fileUploadExecutor
@@ -102,8 +102,8 @@ public class CourseService {
 						() -> localStorageService.saveVideoOrAudio(uploadVideo, "courses/videos"),
 						fileUploadExecutor
 				);
-				CompletableFuture.allOf(cloudinaryVideoFuture, localVideoFuture).join();
-				course.setUploadVideo(cloudinaryVideoFuture.join());
+				CompletableFuture.allOf(remoteVideoFuture, localVideoFuture).join();
+				course.setUploadVideo(remoteVideoFuture.join());
 				course.setUploadVideoLocal(localVideoFuture.join());
 			} else {
 				course.setUploadVideo(null);
@@ -111,7 +111,7 @@ public class CourseService {
 			}
 			
 			if (hasQuiz) {
-				CompletableFuture<String> cloudinaryQuizFuture = CompletableFuture.supplyAsync(
+				CompletableFuture<String> remoteQuizFuture = CompletableFuture.supplyAsync(
 						() -> minioConfig.uploadDocument(
 								uploadQuiz, "courses/quizzes", "quiz_" + UUID.randomUUID()
 						), fileUploadExecutor
@@ -120,8 +120,8 @@ public class CourseService {
 						() -> localStorageService.saveDocument(uploadQuiz, "courses/quizzes"),
 						fileUploadExecutor
 				);
-				CompletableFuture.allOf(cloudinaryQuizFuture, localQuizFuture).join();
-				course.setUploadQuiz(cloudinaryQuizFuture.join());
+				CompletableFuture.allOf(remoteQuizFuture, localQuizFuture).join();
+				course.setUploadQuiz(remoteQuizFuture.join());
 				course.setUploadQuizLocal(localQuizFuture.join());
 			} else {
 				course.setUploadQuiz(null);

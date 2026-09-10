@@ -80,7 +80,7 @@ public class CourseController {
 
 		@Operation(
 				summary = "Upload course module media",
-				description = "Uploads a module media file to Cloudinary and returns the stored URL."
+				description = "Uploads a module media file to storage and returns the stored URL."
 		)
 		@ApiResponses({
 				@ApiResponse(responseCode = "200", description = "Module media uploaded successfully"),
@@ -100,7 +100,7 @@ public class CourseController {
 
 		@Operation(
 				summary = "Upload course thumbnail",
-				description = "Uploads a course thumbnail image to Cloudinary and returns the stored URL."
+				description = "Uploads a course thumbnail image to storage and returns the stored URL."
 		)
 		@ApiResponses({
 				@ApiResponse(responseCode = "200", description = "Thumbnail uploaded successfully"),
@@ -301,7 +301,7 @@ public class CourseController {
 		
 		@Operation(
 				summary     = "Delete a course",
-				description = "Deletes a course and removes all associated files from Cloudinary and local storage."
+				description = "Deletes a course and removes all associated files from storage."
 		)
 		@ApiResponses({
 				@ApiResponse(responseCode = "200", description = "Course deleted successfully"),

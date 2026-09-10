@@ -34,7 +34,7 @@ public class ProfileController {
 		
 		// ─── Student Endpoints ───────────────────────────────────────────────────────
 		
-		@Operation(summary = "Create a student profile", description = "Creates a new student profile with an optional profile image uploaded to Cloudinary")
+		@Operation(summary = "Create a student profile", description = "Creates a new student profile with an optional profile image uploaded to storage")
 		@ApiResponses({
 				@ApiResponse(responseCode = "201", description = "Student profile created successfully",
 						content = @Content(schema = @Schema(implementation = CustomSuccessResponseMessage.class))),
@@ -100,7 +100,7 @@ public class ProfileController {
 			));
 		}
 		
-		@Operation(summary = "Delete a student profile", description = "Deletes a student profile by ID and removes the image from Cloudinary")
+		@Operation(summary = "Delete a student profile", description = "Deletes a student profile by ID and removes the image from storage")
 		@ApiResponses({
 				@ApiResponse(responseCode = "200", description = "Student profile deleted successfully"),
 				@ApiResponse(responseCode = "404", description = "Profile not found", content = @Content)
@@ -157,7 +157,7 @@ public class ProfileController {
 		
 		// ─── Staff Endpoints ─────────────────────────────────────────────────────────
 		
-		@Operation(summary = "Create a staff member profile", description = "Creates a new staff member profile with an optional profile image uploaded to Cloudinary")
+		@Operation(summary = "Create a staff member profile", description = "Creates a new staff member profile with an optional profile image uploaded to storage")
 		@ApiResponses({
 				@ApiResponse(responseCode = "201", description = "Staff profile created successfully",
 						content = @Content(schema = @Schema(implementation = CustomSuccessResponseMessage.class))),
@@ -223,7 +223,7 @@ public class ProfileController {
 			));
 		}
 		
-		@Operation(summary = "Delete a staff member profile", description = "Deletes a staff member profile by ID and removes the image from Cloudinary")
+		@Operation(summary = "Delete a staff member profile", description = "Deletes a staff member profile by ID and removes the image from storage")
 		@ApiResponses({
 				@ApiResponse(responseCode = "200", description = "Staff profile deleted successfully"),
 				@ApiResponse(responseCode = "404", description = "Profile not found", content = @Content)
