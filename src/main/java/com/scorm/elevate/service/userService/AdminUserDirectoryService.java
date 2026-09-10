@@ -66,11 +66,11 @@ public class AdminUserDirectoryService {
 				       .toList();
 	}
 
-	/** Accounts invited but never accepted, expired ones included. */
+	/** Accounts created but never set up, however they were created, expired links included. */
 	@Transactional(readOnly = true)
 	public List<AdminUserResponseDto> listPendingInvitations() {
 		return userRepository.findAll().stream()
-				       .filter(this::isInvitationPending)
+				       .filter(this::isSetupPending)
 				       .sorted(Comparator.comparing(
 						       User::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())
 				       ))
@@ -79,32 +79,46 @@ public class AdminUserDirectoryService {
 	}
 
 	/**
-	 * Sends the invitation again with a fresh link.
+	 * Sends the setup link again, whichever way the account was created.
 	 *
 	 * <p>An invitation that went to spam or was deleted was a dead end: the
 	 * account existed, so inviting the address again was refused as already
 	 * registered, and there was no way to send another link.
+	 *
+	 * <p>There are two ways to arrive at an account nobody has set up yet. The
+	 * invite flow stores an invitation token and mails an accept-invite link.
+	 * Creating a user from the admin screen stores no token at all and mails a
+	 * set-password link instead. Resending only knew about the first, so an
+	 * admin-created account whose email failed to send was unrecoverable: it never
+	 * appeared as pending, and resending refused it as "already set up".
 	 */
 	@Transactional
 	public void resendInvitation(UUID userId) {
 		User user = requireUser(userId);
 
-		if (!isInvitationPending(user)) {
+		if (!isSetupPending(user)) {
 			throw new BadRequestException("That account has already been set up, so there is nothing to resend.");
 		}
 
-		String token = jwtConfig.generateInvitationToken(user.getEmail());
-		user.setInvitationToken(token);
-		user.setInvitationExpirationDate(Instant.now().plus(Duration.ofMinutes(invitationExpiryMinutes)));
-		userRepository.save(user);
+		if (wasInvited(user)) {
+			String token = jwtConfig.generateInvitationToken(user.getEmail());
+			user.setInvitationToken(token);
+			user.setInvitationExpirationDate(Instant.now().plus(Duration.ofMinutes(invitationExpiryMinutes)));
+			userRepository.save(user);
 
-		String inviteUrl = UriComponentsBuilder.fromUriString(invitationBaseUrl)
-				                   .path("/auth/accept-invite")
-				                   .queryParam("token", token)
-				                   .toUriString();
+			String inviteUrl = UriComponentsBuilder.fromUriString(invitationBaseUrl)
+					                   .path("/auth/accept-invite")
+					                   .queryParam("token", token)
+					                   .toUriString();
 
-		emailConfigTemplate.sendInvitationEmail(user.getEmail(), inviteUrl);
-		log.info("Invitation resent to {}", user.getEmail());
+			emailConfigTemplate.sendInvitationEmail(user.getEmail(), inviteUrl);
+			log.info("Invitation resent to {}", user.getEmail());
+			return;
+		}
+
+		emailConfigTemplate.sendSetPasswordEmail(
+				user.getEmail(), user.getFirstName(), jwtConfig.generateAccountSetupToken(user.getEmail()));
+		log.info("Set-password email resent to {}", user.getEmail());
 	}
 
 	/**
@@ -118,7 +132,7 @@ public class AdminUserDirectoryService {
 	public void cancelInvitation(UUID userId) {
 		User user = requireUser(userId);
 
-		if (!isInvitationPending(user)) {
+		if (!isSetupPending(user)) {
 			throw new BadRequestException("That account has already been set up, so its invitation cannot be cancelled.");
 		}
 
@@ -184,15 +198,26 @@ public class AdminUserDirectoryService {
 		}
 	}
 
-	/** Invited, never accepted: the token is still on file and no password was set. */
-	private boolean isInvitationPending(User user) {
-		return user.getInvitationToken() != null
-				       && !user.getInvitationToken().isBlank()
+	/**
+	 * Created but never set up, however it was created.
+	 *
+	 * <p>This used to require an invitation token, which only invite-flow accounts
+	 * carry, so accounts created from the admin screen were invisible on the
+	 * "Waiting to accept" panel and could not be resent or cancelled.
+	 */
+	private boolean isSetupPending(User user) {
+		return !user.isAccountVerified()
 				       && (user.getPassword() == null || user.getPassword().isBlank());
 	}
 
+	/** Invite-flow accounts carry a stored invitation token; admin-created ones do not. */
+	private boolean wasInvited(User user) {
+		return user.getInvitationToken() != null && !user.getInvitationToken().isBlank();
+	}
+
 	private boolean isInvitationExpired(User user) {
-		return isInvitationPending(user)
+		return isSetupPending(user)
+				       && wasInvited(user)
 				       && user.getInvitationExpirationDate() != null
 				       && user.getInvitationExpirationDate().isBefore(Instant.now());
 	}
@@ -203,7 +228,7 @@ public class AdminUserDirectoryService {
 	}
 
 	private AdminUserResponseDto toDto(User user) {
-		boolean pending = isInvitationPending(user);
+		boolean pending = isSetupPending(user);
 
 		return new AdminUserResponseDto(
 				user.getId(),

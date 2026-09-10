@@ -12,9 +12,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.util.Locale;
+
 @Slf4j
 @Component
 public class EmailTemplateConfig {
+
+	/** Resend allows two requests a second; a burst is worth retrying, not reporting. */
+	private static final int  MAX_SEND_ATTEMPTS          = 3;
+	private static final long RATE_LIMIT_BACKOFF_MILLIS  = 600;
 
 	private final Resend resend;
 
@@ -49,21 +55,140 @@ public class EmailTemplateConfig {
 		return "%s <%s>".formatted(name, address);
 	}
 
+	/**
+	 * The address the deployment itself was configured with, which is the one
+	 * verified with the email provider.
+	 */
+	private String deploymentFromHeader() {
+		return "%s <%s>".formatted(senderName, senderEmail);
+	}
+
+	/**
+	 * Sends, and works around the two ways the provider refuses a message that is
+	 * otherwise fine.
+	 *
+	 * <p>The settings screen lets an administrator type any sender address, and it
+	 * shipped holding a placeholder on an unowned domain. Resend rejects the send
+	 * outright ("This API key is not authorized to send emails from ..."), so every
+	 * email the platform sent failed while the deployment's own verified sender sat
+	 * unused. A refused sender now falls back to that verified address rather than
+	 * dropping the message.
+	 *
+	 * <p>Resend also allows two requests a second and answers a burst with 429,
+	 * which is transient and worth retrying rather than reporting as a failure.
+	 */
 	private void sendEmail(String toEmail, String subject, String htmlBody, String logContext) {
+		String configuredFrom = fromHeader();
+
+		try {
+			dispatch(configuredFrom, toEmail, subject, htmlBody, logContext);
+		} catch (ResendException e) {
+			String deploymentFrom = deploymentFromHeader();
+
+			if (isSenderRefused(e) && !deploymentFrom.equalsIgnoreCase(configuredFrom)) {
+				log.warn("Resend refused the configured sender {} ({}); retrying as {}. "
+						         + "Correct the sender address on the settings screen.",
+						configuredFrom, e.getMessage(), deploymentFrom);
+				try {
+					dispatch(deploymentFrom, toEmail, subject, htmlBody, logContext);
+					return;
+				} catch (ResendException fallbackFailure) {
+					throw sendFailure(logContext, toEmail, configuredFrom, fallbackFailure);
+				}
+			}
+
+			throw sendFailure(logContext, toEmail, configuredFrom, e);
+		}
+	}
+
+	/** One send, retried while the provider is rate limiting us. */
+	private void dispatch(String from, String toEmail, String subject, String htmlBody, String logContext)
+			throws ResendException {
 		CreateEmailOptions params = CreateEmailOptions.builder()
-				.from(fromHeader())
+				.from(from)
 				.to(toEmail)
 				.subject(subject)
 				.html(htmlBody)
 				.build();
 
-		try {
-			CreateEmailResponse response = resend.emails().send(params);
-			log.info("{} sent to {} (resend id: {})", logContext, toEmail, response.getId());
-		} catch (ResendException e) {
-			log.error("Failed to send {} to {}: {}", logContext, toEmail, e.getMessage());
-			throw new BadRequestException("Failed to send " + logContext + " to: " + toEmail, e);
+		ResendException lastFailure = null;
+
+		for (int attempt = 1; attempt <= MAX_SEND_ATTEMPTS; attempt++) {
+			try {
+				CreateEmailResponse response = resend.emails().send(params);
+				log.info("{} sent to {} (resend id: {})", logContext, toEmail, response.getId());
+				return;
+			} catch (ResendException e) {
+				lastFailure = e;
+
+				if (!isRateLimited(e) || attempt == MAX_SEND_ATTEMPTS) {
+					throw e;
+				}
+
+				long backoff = RATE_LIMIT_BACKOFF_MILLIS * attempt;
+				log.warn("Resend rate limited {} to {} (attempt {} of {}); retrying in {}ms",
+						logContext, toEmail, attempt, MAX_SEND_ATTEMPTS, backoff);
+				pause(backoff);
+			}
 		}
+
+		throw lastFailure;
+	}
+
+	private void pause(long millis) {
+		try {
+			Thread.sleep(millis);
+		} catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	/**
+	 * Says what actually went wrong.
+	 *
+	 * <p>Every failure used to read "Failed to send ... check the email
+	 * configuration", which sent administrators to look at an API key that was
+	 * working fine.
+	 */
+	private BadRequestException sendFailure(String logContext, String toEmail, String from, ResendException e) {
+		String detail = e.getMessage() == null || e.getMessage().isBlank()
+				                ? "the email provider rejected the message"
+				                : e.getMessage();
+
+		String explanation;
+		if (isRateLimited(e)) {
+			explanation = "the email provider is limiting how fast we send. Wait a moment and send it again.";
+		} else if (isSenderRefused(e)) {
+			explanation = "the sender address " + from + " is not verified with the email provider. "
+					              + "Set a verified address under Settings, then send it again.";
+		} else {
+			explanation = detail;
+		}
+
+		log.error("Failed to send {} to {} from {}: {}", logContext, toEmail, from, detail);
+		return new BadRequestException("Could not send the " + logContext + " to " + toEmail + ": " + explanation, e);
+	}
+
+	/** Resend answers a burst over two requests a second with 429. */
+	static boolean isRateLimited(ResendException e) {
+		String message = lowerMessage(e);
+		return message.contains("429")
+				       || message.contains("rate limit")
+				       || message.contains("rate_limit")
+				       || message.contains("too many requests");
+	}
+
+	/** The API key may not send from the address it was handed. */
+	static boolean isSenderRefused(ResendException e) {
+		String message = lowerMessage(e);
+		return message.contains("not authorized to send")
+				       || message.contains("domain is not verified")
+				       || message.contains("invalid_from")
+				       || message.contains("the from address");
+	}
+
+	private static String lowerMessage(ResendException e) {
+		return e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.ROOT);
 	}
 
 	public String buildInvitationHtml(String inviteUrl) {
