@@ -184,6 +184,9 @@ public class SecurityConfig {
 							                                 // which is public self-signup and always produces a learner.
 							                                 .requestMatchers ( HttpMethod.POST , "/api/" + apiVersion + "/auth/admin/users" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
 							                                 .requestMatchers ( HttpMethod.PATCH , "/api/" + apiVersion + "/auth/admin/users/**" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
+							                                 .requestMatchers ( HttpMethod.GET , "/api/" + apiVersion + "/auth/admin/users" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
+							                                 .requestMatchers ( HttpMethod.DELETE , "/api/" + apiVersion + "/auth/admin/users/**" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
+							                                 .requestMatchers ( "/api/" + apiVersion + "/auth/admin/invitations/**" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
 							                                 .requestMatchers ( HttpMethod.GET , "/api/" + apiVersion + "/auth/roles" ).hasAnyRole ( "ADMIN" , "SUPER_ADMIN" )
 							                                 
 							                                 

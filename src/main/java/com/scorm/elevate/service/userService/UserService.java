@@ -757,6 +757,18 @@ public UserService(
 				return;
 			}
 
+			// Demoting yourself takes away the page you are standing on, and nothing
+			// on the platform gives it back.
+			var authentication = org.springframework.security.core.context.SecurityContextHolder
+					                     .getContext().getAuthentication();
+			if (authentication != null
+					    && user.getEmail() != null
+					    && user.getEmail().equalsIgnoreCase(authentication.getName())) {
+				throw new BadRequestException(
+						"You cannot change your own role. Ask another administrator."
+				);
+			}
+
 			// Removing the last super admin locks everyone out of the settings that
 			// only a super admin can reach, and nothing else can undo it.
 			if (current == UserRole.SUPER_ADMIN

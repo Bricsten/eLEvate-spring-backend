@@ -33,6 +33,7 @@ import java.util.concurrent.TimeUnit;
 )
 public class AuthController {
 		private final UserService userService;
+		private final com.scorm.elevate.service.userService.AdminUserDirectoryService adminUserDirectoryService;
 
 		private static final String REFRESH_TOKEN_COOKIE = "refreshToken";
 
@@ -490,6 +491,100 @@ public class AuthController {
 			);
 		}
 		
+		@Operation(
+				summary = "List every account",
+				description = """
+						Users and Access listed students only, so promoting somebody made their
+						account vanish from the page: it could not be found, changed back or
+						blocked. Optionally narrowed to one role.
+						"""
+		)
+		@GetMapping("/admin/users")
+		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+		public ResponseEntity<CustomSuccessResponseMessage<List<AdminUserResponseDto>>> listUsers(
+				@RequestParam(required = false) com.scorm.elevate.enums.UserRole role
+		) {
+			return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+					"Users fetched successfully", HttpStatus.OK.value(), adminUserDirectoryService.listUsers(role)
+			));
+		}
+
+		@Operation(
+				summary = "List invitations that have not been accepted",
+				description = "Who has been invited and never set up their account, expired links included."
+		)
+		@GetMapping("/admin/invitations")
+		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+		public ResponseEntity<CustomSuccessResponseMessage<List<AdminUserResponseDto>>> listInvitations() {
+			return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+					"Invitations fetched successfully", HttpStatus.OK.value(),
+					adminUserDirectoryService.listPendingInvitations()
+			));
+		}
+
+		@Operation(
+				summary = "Send an invitation again",
+				description = """
+						An invitation that went to spam was a dead end: the account already
+						existed, so re-inviting the address was refused as registered and no
+						second link could be sent.
+						"""
+		)
+		@PostMapping("/admin/invitations/{userId}/resend")
+		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+		public ResponseEntity<CustomSuccessResponseMessage<Void>> resendInvitation(@PathVariable UUID userId) {
+			adminUserDirectoryService.resendInvitation(userId);
+			return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+					"Invitation sent again.", HttpStatus.OK.value(), null
+			));
+		}
+
+		@Operation(
+				summary = "Cancel an invitation",
+				description = "Withdraws an invitation that has not been accepted, freeing the address."
+		)
+		@DeleteMapping("/admin/invitations/{userId}")
+		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+		public ResponseEntity<CustomSuccessResponseMessage<Void>> cancelInvitation(@PathVariable UUID userId) {
+			adminUserDirectoryService.cancelInvitation(userId);
+			return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+					"Invitation cancelled.", HttpStatus.OK.value(), null
+			));
+		}
+
+		@Operation(
+				summary = "Block or unblock any account",
+				description = """
+						Blocking refused anything that was not a student, so an administrator
+						who promoted somebody could no longer suspend them. Refuses to act on
+						your own account, or on the last super admin.
+						"""
+		)
+		@PatchMapping("/admin/users/{userId}/blocked")
+		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+		public ResponseEntity<CustomSuccessResponseMessage<Void>> setUserBlocked(
+				@PathVariable UUID userId,
+				@RequestParam boolean blocked
+		) {
+			adminUserDirectoryService.setBlocked(userId, blocked);
+			return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+					blocked ? "Account blocked." : "Account unblocked.", HttpStatus.OK.value(), null
+			));
+		}
+
+		@Operation(
+				summary = "Delete any account",
+				description = "Deleting refused anything that was not a student. Refuses your own account and the last super admin."
+		)
+		@DeleteMapping("/admin/users/{userId}")
+		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+		public ResponseEntity<CustomSuccessResponseMessage<Void>> deleteUser(@PathVariable UUID userId) {
+			adminUserDirectoryService.deleteUser(userId);
+			return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+					"Account deleted.", HttpStatus.OK.value(), null
+			));
+		}
+
 		@Operation(
 				summary = "Change a user's role",
 				description = """
