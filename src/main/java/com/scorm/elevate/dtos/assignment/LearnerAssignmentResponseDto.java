@@ -23,5 +23,8 @@ public record LearnerAssignmentResponseDto(
 		List<AssignmentAttachmentDto> submissionAttachments,
 		String feedback,
 		Instant submittedAt,
-		Instant createdAt
+		Instant createdAt,
+		/** Percentage awarded, null until marked. */
+		Integer score,
+		Instant gradedAt
 ) {}

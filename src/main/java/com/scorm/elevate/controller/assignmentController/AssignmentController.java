@@ -117,6 +117,43 @@ public class AssignmentController {
 
 	@Operation(summary = "List assignments assigned to the current learner")
 	@PreAuthorize("isAuthenticated()")
+	@Operation(
+			summary = "Everything handed in for one assignment",
+			description = """
+					No endpoint returned this, so a teacher had no way to read what learners
+					had submitted: homework went in and nobody could see it.
+					"""
+	)
+	@GetMapping("/{assignmentId}/submissions")
+	@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+	public ResponseEntity<CustomSuccessResponseMessage<List<SubmissionReviewDto>>> listSubmissions(
+			@PathVariable UUID assignmentId
+	) {
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"Submissions fetched successfully", HttpStatus.OK.value(),
+				assignmentService.listSubmissions(assignmentId)
+		));
+	}
+
+	@Operation(
+			summary = "Mark a submission",
+			description = """
+					Records a score and any feedback. Nothing could mark a submission at
+					all, and the feedback column was never written to, so a learner handed
+					work in and never heard back. Feedback without a score is allowed.
+					"""
+	)
+	@PatchMapping("/submissions/{submissionId}/grade")
+	@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+	public ResponseEntity<CustomSuccessResponseMessage<SubmissionReviewDto>> grade(
+			@PathVariable UUID submissionId,
+			@Valid @RequestBody GradeSubmissionRequestDto request
+	) {
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"Submission marked", HttpStatus.OK.value(), assignmentService.grade(submissionId, request)
+		));
+	}
+
 	@GetMapping("/mine")
 	public ResponseEntity<CustomSuccessResponseMessage<List<LearnerAssignmentResponseDto>>> mine() {
 		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(

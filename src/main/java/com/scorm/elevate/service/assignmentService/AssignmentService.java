@@ -7,6 +7,7 @@ import com.scorm.elevate.entity.assignment.Assignment;
 import com.scorm.elevate.entity.assignment.AssignmentSubmission;
 import com.scorm.elevate.entity.user.User;
 import com.scorm.elevate.enums.AssignmentSubmissionStatus;
+import com.scorm.elevate.enums.UserRole;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.repository.assignmentRepository.AssignmentRepository;
@@ -296,6 +297,103 @@ public class AssignmentService {
 		);
 	}
 
+	/**
+	 * Everything handed in for one assignment.
+	 *
+	 * <p>No endpoint returned this, so a teacher had no way to read what learners
+	 * had submitted -- work went in and nobody could see it.
+	 */
+	@Transactional(readOnly = true)
+	public List<SubmissionReviewDto> listSubmissions(UUID assignmentId) {
+		assertCanMark();
+
+		Assignment assignment = assignmentRepository.findById(assignmentId)
+				                       .orElseThrow(() -> new NotFoundException("Assignment not found with id: " + assignmentId));
+
+		return submissionRepository.findByAssignmentIdOrderByCreatedAtAsc(assignmentId).stream()
+				       .map(submission -> toReviewDto(assignment, submission))
+				       .toList();
+	}
+
+	/**
+	 * Marks a submission.
+	 *
+	 * <p>The feedback column existed on the table and nothing ever wrote to it.
+	 * Feedback without a score is allowed: a marker often wants to send work back
+	 * with a comment before settling on a mark.
+	 */
+	@Transactional
+	public SubmissionReviewDto grade(UUID submissionId, GradeSubmissionRequestDto request) {
+		User marker = assertCanMark();
+
+		AssignmentSubmission submission = submissionRepository.findById(submissionId)
+				                                  .orElseThrow(() -> new NotFoundException("Submission not found with id: " + submissionId));
+
+		if (submission.getStatus() == AssignmentSubmissionStatus.ASSIGNED) {
+			throw new BadRequestException("Nothing has been handed in for this assignment yet.");
+		}
+
+		Assignment assignment = assignmentRepository.findById(submission.getAssignmentId())
+				                       .orElseThrow(() -> new NotFoundException("Assignment not found for this submission"));
+
+		if (request.score() != null) {
+			submission.setScore(request.score());
+			submission.setStatus(AssignmentSubmissionStatus.GRADED);
+			submission.setGradedAt(Instant.now());
+			submission.setGradedById(marker.getId());
+		}
+		if (request.feedback() != null) {
+			submission.setFeedback(request.feedback());
+		}
+
+		AssignmentSubmission saved = submissionRepository.save(submission);
+		log.info("Submission {} marked by {}", submissionId, marker.getEmail());
+		return toReviewDto(assignment, saved);
+	}
+
+	/** Only staff mark work. */
+	private User assertCanMark() {
+		String email = SecurityContextHolder.getContext().getAuthentication().getName();
+		User user = userRepository.findByEmail(email)
+				            .orElseThrow(() -> new NotFoundException("Authenticated user not found: " + email));
+
+		if (user.getRole() != UserRole.ADMIN
+				    && user.getRole() != UserRole.SUPER_ADMIN
+				    && user.getRole() != UserRole.TEACHER) {
+			throw new com.scorm.elevate.exception.forbiddenException.ForbiddenException(
+					"You are not allowed to mark submissions"
+			);
+		}
+		return user;
+	}
+
+	private SubmissionReviewDto toReviewDto(Assignment assignment, AssignmentSubmission submission) {
+		User learner = userRepository.findById(submission.getLearnerId()).orElse(null);
+
+		boolean late = assignment.getDueDate() != null
+				               && submission.getSubmittedAt() != null
+				               && submission.getSubmittedAt()
+						                  .isAfter(assignment.getDueDate().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
+
+		return new SubmissionReviewDto(
+				submission.getId(),
+				assignment.getId(),
+				assignment.getTitle(),
+				assignment.getDueDate(),
+				submission.getLearnerId(),
+				learner == null ? "Unknown learner" : (learner.getFirstName() + " " + learner.getLastName()).trim(),
+				learner == null ? null : learner.getEmail(),
+				submission.getStatus(),
+				submission.getAnswerText(),
+				resignAttachments(submission.getAttachmentsJson()),
+				submission.getScore(),
+				submission.getFeedback(),
+				submission.getSubmittedAt(),
+				submission.getGradedAt(),
+				late
+		);
+	}
+
 	private LearnerAssignmentResponseDto toLearnerDto(Assignment assignment, AssignmentSubmission submission) {
 		return new LearnerAssignmentResponseDto(
 				submission.getId(),
@@ -311,7 +409,9 @@ public class AssignmentService {
 				resignAttachments(submission.getAttachmentsJson()),
 				submission.getFeedback(),
 				submission.getSubmittedAt(),
-				submission.getCreatedAt()
+				submission.getCreatedAt(),
+				submission.getScore(),
+				submission.getGradedAt()
 		);
 	}
 

@@ -54,6 +54,21 @@ public class AssignmentSubmission {
 	@Column(name = "feedback", columnDefinition = "TEXT")
 	private String feedback;
 
+	/**
+	 * Percentage awarded, null until marked.
+	 *
+	 * <p>Nothing could mark a submission at all, so a learner handed work in and
+	 * never heard back.
+	 */
+	@Column(name = "score")
+	private Integer score;
+
+	@Column(name = "graded_at")
+	private Instant gradedAt;
+
+	@Column(name = "graded_by_id")
+	private UUID gradedById;
+
 	@Column(name = "submitted_at")
 	private Instant submittedAt;
 
