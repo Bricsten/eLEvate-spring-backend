@@ -115,8 +115,6 @@ public class AssignmentController {
 
 	// ── Learner ──────────────────────────────────────────────
 
-	@Operation(summary = "List assignments assigned to the current learner")
-	@PreAuthorize("isAuthenticated()")
 	@Operation(
 			summary = "Everything handed in for one assignment",
 			description = """
@@ -154,6 +152,8 @@ public class AssignmentController {
 		));
 	}
 
+	@Operation(summary = "List assignments assigned to the current learner")
+	@PreAuthorize("isAuthenticated()")
 	@GetMapping("/mine")
 	public ResponseEntity<CustomSuccessResponseMessage<List<LearnerAssignmentResponseDto>>> mine() {
 		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
