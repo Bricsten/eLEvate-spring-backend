@@ -6,6 +6,10 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import java.util.UUID;
 
 public interface CourseRepository extends JpaRepository<Course, UUID>, JpaSpecificationExecutor<Course> {
+
+		/** Used when copying a course, so two courses never share a title. */
+		boolean existsByTitleIgnoreCase(String title);
+
 	
 	    long countBy();
 }

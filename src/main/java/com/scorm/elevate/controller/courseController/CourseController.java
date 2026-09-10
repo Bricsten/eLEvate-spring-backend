@@ -209,6 +209,30 @@ public class CourseController {
 		}
 		
 		@Operation(
+				summary = "Copy a course",
+				description = """
+						Deep-copies a course with its modules, lessons, quizzes and questions.
+						Courses in a series differ by a few lessons and share everything else,
+						so rebuilding that by hand is the slowest part of authoring. The copy
+						arrives private and without a due date.
+						"""
+		)
+		@ApiResponses({
+				@ApiResponse(responseCode = "201", description = "Copy created"),
+				@ApiResponse(responseCode = "404", description = "Course not found")
+		})
+		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+		@PostMapping("/{id}/duplicate")
+		public ResponseEntity<CustomSuccessResponseMessage<CreateCourseResponseDto>> duplicateCourse(
+				@PathVariable UUID id
+		) {
+			CreateCourseResponseDto data = courseService.duplicateCourse(id);
+			return ResponseEntity.status(HttpStatus.CREATED).body(new CustomSuccessResponseMessage<>(
+					"Copy created as a private course.", HttpStatus.CREATED.value(), data
+			));
+		}
+
+		@Operation(
 				summary = "Publish or unpublish a course",
 				description = """
 						Visibility is what decides whether learners can find a course in Explore

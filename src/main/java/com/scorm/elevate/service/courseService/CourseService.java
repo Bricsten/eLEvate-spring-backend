@@ -503,6 +503,141 @@ public class CourseService {
 			return resolveMediaUrls(courseMapper.toResponseDto(saved));
 		}
 
+		/**
+		 * Copies a course, its modules, lessons, quizzes and questions.
+		 *
+		 * <p>Courses in a series differ by a few lessons and share their structure,
+		 * completion rules and scoring. Rebuilding that by hand for each one is the
+		 * slowest thing in course authoring, and the copy is where mistakes creep in.
+		 *
+		 * <p>The copy arrives private, so it cannot reach learners before its author
+		 * has looked at it.
+		 */
+		@Transactional
+		public CreateCourseResponseDto duplicateCourse(UUID id) {
+			Course source = findOrThrow(id);
+
+			Course copy = new Course();
+			copy.setTitle(nextCopyTitle(source.getTitle()));
+			copy.setDescription(source.getDescription());
+			copy.setCategory(source.getCategory());
+			copy.setDifficulty(source.getDifficulty());
+			copy.setLanguage(source.getLanguage());
+			copy.setEstimatedDuration(source.getEstimatedDuration());
+			copy.setThumbnail(source.getThumbnail());
+			copy.setTimeRequirement(source.getTimeRequirement());
+			copy.setRequiredLessons(source.getRequiredLessons());
+			copy.setCompletionRule(source.getCompletionRule());
+			copy.setPrice(source.getPrice());
+			copy.setTeacher(source.getTeacher());
+			copy.setUploadVideo(source.getUploadVideo());
+			copy.setUploadQuiz(source.getUploadQuiz());
+			copy.setUploadVideoLocal(source.getUploadVideoLocal());
+			copy.setUploadQuizLocal(source.getUploadQuizLocal());
+
+			// Never inherited: a copy that arrived public would put an unreviewed
+			// course in front of learners the moment it was created.
+			copy.setVisibility(ContentVisibilityType.PRIVATE);
+			// A due date belongs to the run of a course, not to its shape.
+			copy.setDueDate(null);
+
+			List<Module> modules = new ArrayList<>();
+			if (source.getModules() != null) {
+				for (Module sourceModule : source.getModules()) {
+					modules.add(copyModule(sourceModule, copy));
+				}
+			}
+			copy.setModules(modules);
+
+			Course saved = courseRepository.save(copy);
+			log.info("Duplicated course {} into {} ({} modules)", id, saved.getId(), modules.size());
+			return resolveMediaUrls(courseMapper.toResponseDto(saved));
+		}
+
+		private Module copyModule(Module source, Course owner) {
+			Module module = new Module();
+			module.setCourse(owner);
+			module.setTitle(source.getTitle());
+			module.setDescription(source.getDescription());
+			module.setContentUrl(source.getContentUrl());
+			module.setUploadVideo(source.getUploadVideo());
+			module.setMediaItemsJson(source.getMediaItemsJson());
+
+			List<com.scorm.elevate.entity.courseLesson.CourseLesson> lessons = new ArrayList<>();
+			if (source.getLessons() != null) {
+				for (var sourceLesson : source.getLessons()) {
+					var lesson = new com.scorm.elevate.entity.courseLesson.CourseLesson();
+					lesson.setModule(module);
+					lesson.setTitle(sourceLesson.getTitle());
+					lesson.setSummary(sourceLesson.getSummary());
+					lesson.setContentHtml(sourceLesson.getContentHtml());
+					lesson.setMediaUrl(sourceLesson.getMediaUrl());
+					lesson.setMediaType(sourceLesson.getMediaType());
+					lesson.setDurationMinutes(sourceLesson.getDurationMinutes());
+					lesson.setOrderIndex(sourceLesson.getOrderIndex());
+
+					List<com.scorm.elevate.entity.courseLesson.CourseLessonBlock> blocks = new ArrayList<>();
+					if (sourceLesson.getBlocks() != null) {
+						for (var sourceBlock : sourceLesson.getBlocks()) {
+							var block = new com.scorm.elevate.entity.courseLesson.CourseLessonBlock();
+							block.setLesson(lesson);
+							block.setBlockType(sourceBlock.getBlockType());
+							block.setTitle(sourceBlock.getTitle());
+							block.setContentHtml(sourceBlock.getContentHtml());
+							block.setAssetUrl(sourceBlock.getAssetUrl());
+							block.setOrderIndex(sourceBlock.getOrderIndex());
+							blocks.add(block);
+						}
+					}
+					lesson.setBlocks(blocks);
+					lessons.add(lesson);
+				}
+			}
+			module.setLessons(lessons);
+
+			List<Quiz> quizzes = new ArrayList<>();
+			if (source.getQuizzes() != null) {
+				for (Quiz sourceQuiz : source.getQuizzes()) {
+					Quiz quiz = new Quiz();
+					quiz.setModule(module);
+					quiz.setTitle(sourceQuiz.getTitle());
+					quiz.setDescription(sourceQuiz.getDescription());
+					quiz.setPassingScore(sourceQuiz.getPassingScore());
+					quiz.setTimeLimitMinutes(sourceQuiz.getTimeLimitMinutes());
+					quizzes.add(quiz);
+				}
+			}
+			module.setQuizzes(quizzes);
+
+			List<Question> questions = new ArrayList<>();
+			if (source.getQuestions() != null) {
+				for (Question sourceQuestion : source.getQuestions()) {
+					Question question = new Question();
+					question.setModule(module);
+					question.setQuestionText(sourceQuestion.getQuestionText());
+					question.setAnswerOptions(new ArrayList<>(sourceQuestion.getAnswerOptions()));
+					question.setCorrectAnswer(sourceQuestion.getCorrectAnswer());
+					questions.add(question);
+				}
+			}
+			module.setQuestions(questions);
+
+			return module;
+		}
+
+		/** "Onboarding" becomes "Copy of Onboarding", then "Copy of Onboarding (2)". */
+		private String nextCopyTitle(String title) {
+			String base = (title == null || title.isBlank()) ? "Untitled course" : title.trim();
+			String candidate = base.startsWith("Copy of ") ? base : "Copy of " + base;
+
+			int suffix = 2;
+			String unique = candidate;
+			while (courseRepository.existsByTitleIgnoreCase(unique)) {
+				unique = candidate + " (" + suffix++ + ")";
+			}
+			return unique;
+		}
+
 		private Course findOrThrow(UUID id) {
 			return courseRepository.findById(id)
 					       .orElseThrow(() -> new NotFoundException(
