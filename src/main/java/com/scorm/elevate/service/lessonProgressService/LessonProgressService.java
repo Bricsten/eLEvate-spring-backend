@@ -100,11 +100,44 @@ public class LessonProgressService {
 		return recompute(requireCourse(courseId), currentUser());
 	}
 
-	@Transactional(readOnly = true)
+	/**
+	 * Where the learner stands, settling the record if it has fallen behind.
+	 *
+	 * <p>Learners who met every requirement before completion was recalculated on
+	 * a passing quiz are stranded: they cannot re-attempt a quiz they have already
+	 * passed, and they have no lesson left to complete, so nothing would ever
+	 * revisit their enrolment. A plain read would report them complete forever
+	 * while their enrolment stayed IN_PROGRESS and their certificate was never
+	 * issued. Opening the course now settles it.
+	 */
+	@Transactional
 	public CourseProgressDto getProgress(UUID courseId) {
 		User learner = currentUser();
 		Course course = requireCourse(courseId);
-		return describe(course, learner, completedLessonIds(learner.getId(), courseId), false);
+		Set<UUID> completed = completedLessonIds(learner.getId(), courseId);
+
+		if (isBehind(course, learner, completed)) {
+			return recompute(course, learner);
+		}
+
+		return describe(course, learner, completed, false);
+	}
+
+	/** Whether the learner has finished the course but the enrolment does not say so. */
+	private boolean isBehind(Course course, User learner, Set<UUID> completed) {
+		List<UUID> units = completableUnitIds(course);
+		boolean finished = !units.isEmpty()
+				                   && completed.containsAll(units)
+				                   && allRequiredQuizzesPassed(course, learner.getId());
+
+		if (!finished) {
+			return false;
+		}
+
+		return courseAssignmentRepository
+				       .findByCourseIdAndLearnerId(course.getId(), learner.getId())
+				       .map(enrolment -> enrolment.getStatus() != CourseAssignmentStatus.COMPLETED)
+				       .orElse(false);
 	}
 
 	/**
