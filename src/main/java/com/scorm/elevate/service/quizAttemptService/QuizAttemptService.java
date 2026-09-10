@@ -8,6 +8,7 @@ import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.exception.notFoundException.NotFoundException;
 import com.scorm.elevate.repository.quizAttemptRepository.QuizAttemptRepository;
 import com.scorm.elevate.repository.userRepository.UserRepository;
+import com.scorm.elevate.service.lessonProgressService.LessonProgressService;
 import com.scorm.elevate.service.platformSettingService.PlatformSettingService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,6 +37,7 @@ public class QuizAttemptService {
 	private final QuizAttemptRepository quizAttemptRepository;
 	private final UserRepository userRepository;
 	private final PlatformSettingService platformSettingService;
+	private final LessonProgressService lessonProgressService;
 
 	@Transactional(readOnly = true)
 	public QuizAttemptStateDto getState(UUID courseId, String moduleId) {
@@ -76,6 +78,21 @@ public class QuizAttemptService {
 		quizAttemptRepository.save(attempt);
 		log.info("Recorded quiz attempt {} for learner {} on module {} (score {})",
 				attempt.getAttemptNumber(), learnerId, request.moduleId(), request.score());
+
+		if (Boolean.TRUE.equals(attempt.getPassed())) {
+			// Passing the assessment can be the last thing a course was waiting for.
+			// Nothing else recalculates completion, so without this the learner
+			// finishes every lesson, passes the quiz, and the course still never
+			// reaches COMPLETED -- no certificate, and no way forward.
+			try {
+				lessonProgressService.refreshProgress(request.courseId());
+			} catch (RuntimeException failure) {
+				// The attempt is recorded and must stand; completion is recalculated
+				// again on the next progress read.
+				log.error("Could not re-evaluate course {} after a passing attempt: {}",
+						request.courseId(), failure.getMessage());
+			}
+		}
 
 		return describe(loadAttempts(learnerId, request.courseId(), request.moduleId()));
 	}

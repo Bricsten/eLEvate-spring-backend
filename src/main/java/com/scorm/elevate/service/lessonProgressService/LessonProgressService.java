@@ -85,6 +85,21 @@ public class LessonProgressService {
 		return recompute(course, learner);
 	}
 
+	/**
+	 * Re-evaluates the course after something other than a lesson changed.
+	 *
+	 * <p>Course completion requires every unit finished <em>and</em> every quiz
+	 * passed, but only {@link #completeLesson} ever recalculated it. When the last
+	 * outstanding requirement was the assessment, passing it changed nothing: the
+	 * learner had finished every lesson, so there was no further lesson to
+	 * complete and therefore no recalculation left to trigger. The course sat at
+	 * a hundred percent, never reached COMPLETED, and issued no certificate.
+	 */
+	@Transactional
+	public CourseProgressDto refreshProgress(UUID courseId) {
+		return recompute(requireCourse(courseId), currentUser());
+	}
+
 	@Transactional(readOnly = true)
 	public CourseProgressDto getProgress(UUID courseId) {
 		User learner = currentUser();

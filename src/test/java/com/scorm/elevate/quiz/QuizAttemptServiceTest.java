@@ -8,6 +8,7 @@ import com.scorm.elevate.entity.user.User;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.repository.quizAttemptRepository.QuizAttemptRepository;
 import com.scorm.elevate.repository.userRepository.UserRepository;
+import com.scorm.elevate.service.lessonProgressService.LessonProgressService;
 import com.scorm.elevate.service.platformSettingService.PlatformSettingService;
 import com.scorm.elevate.service.quizAttemptService.QuizAttemptService;
 import org.junit.jupiter.api.AfterEach;
@@ -28,6 +29,8 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -41,6 +44,7 @@ class QuizAttemptServiceTest {
 
 	private List<QuizAttempt> saved;
 	private QuizAttemptService service;
+	private LessonProgressService lessonProgress;
 
 	@BeforeEach
 	void setUp() {
@@ -69,7 +73,9 @@ class QuizAttemptServiceTest {
 		when(settings.getInt(eq(SettingKeys.DEFAULT_MAX_ATTEMPTS), anyInt())).thenReturn(3);
 		when(settings.getInt(eq(SettingKeys.DEFAULT_PASSING_SCORE), anyInt())).thenReturn(80);
 
-		service = new QuizAttemptService(attemptRepository, userRepository, settings);
+		lessonProgress = mock(LessonProgressService.class);
+
+		service = new QuizAttemptService(attemptRepository, userRepository, settings, lessonProgress);
 
 		SecurityContextHolder.getContext().setAuthentication(
 				new UsernamePasswordAuthenticationToken("learner@example.com", null, List.of())
@@ -151,5 +157,36 @@ class QuizAttemptServiceTest {
 		SecurityContextHolder.clearContext();
 
 		assertThatThrownBy(() -> attempt(50)).isInstanceOf(BadRequestException.class);
+	}
+
+	@Test
+	void passingTheQuizReEvaluatesTheCourse() {
+		// Completion needs every unit finished AND every quiz passed, but only
+		// completing a lesson used to recalculate it. When the assessment was the
+		// last thing outstanding the learner passed it and the course still never
+		// reached COMPLETED -- there was no lesson left to complete, so nothing
+		// ever triggered the recalculation. This is that blocker.
+		attempt(90);
+
+		verify(lessonProgress).refreshProgress(COURSE_ID);
+	}
+
+	@Test
+	void failingTheQuizDoesNotCompleteAnything() {
+		attempt(40);
+
+		verify(lessonProgress, never()).refreshProgress(any());
+	}
+
+	@Test
+	void aRecordedAttemptStandsEvenIfTheRecalculationFails() {
+		// The attempt is the learner's, and losing it because completion could not
+		// be recalculated would cost them one of three tries.
+		when(lessonProgress.refreshProgress(any())).thenThrow(new IllegalStateException("boom"));
+
+		QuizAttemptStateDto state = attempt(90);
+
+		assertThat(saved).hasSize(1);
+		assertThat(state.passed()).isTrue();
 	}
 }
