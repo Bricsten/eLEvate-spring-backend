@@ -94,7 +94,9 @@ api:
 groq:
   api-key: ${GROQ_API_KEY}
   model: ${GROQ_MODEL:openai/gpt-oss-120b}
-  max-tokens: ${GROQ_MAX_TOKENS:1024}
+  # A worked explanation with an example does not fit in 1024 tokens, and a
+  # tutor that stops mid-sentence is worse than a short one.
+  max-tokens: ${GROQ_MAX_TOKENS:3000}
 
 app:
   frontend:

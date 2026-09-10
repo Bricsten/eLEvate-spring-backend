@@ -4,7 +4,20 @@ import com.scorm.elevate.entity.course.Course;
 import com.scorm.elevate.entity.courseLesson.CourseLesson;
 import com.scorm.elevate.entity.module.Module;
 import com.scorm.elevate.entity.quiz.Quiz;
+import com.scorm.elevate.config.platformSettings.SettingKeys;
+import com.scorm.elevate.entity.courseAssignment.CourseAssignment;
+import com.scorm.elevate.entity.learnerLessonState.LearnerLessonState;
+import com.scorm.elevate.entity.lessonProgress.LessonProgress;
+import com.scorm.elevate.entity.quizAttempt.QuizAttempt;
+import com.scorm.elevate.entity.user.User;
+import com.scorm.elevate.repository.courseAssignmentRepository.CourseAssignmentRepository;
 import com.scorm.elevate.repository.courseRepository.CourseRepository;
+import com.scorm.elevate.repository.learnerLessonStateRepository.LearnerLessonStateRepository;
+import com.scorm.elevate.repository.lessonProgressRepository.LessonProgressRepository;
+import com.scorm.elevate.repository.quizAttemptRepository.QuizAttemptRepository;
+import com.scorm.elevate.repository.userRepository.UserRepository;
+import com.scorm.elevate.service.platformSettingService.PlatformSettingService;
+import org.springframework.security.core.context.SecurityContextHolder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -36,7 +49,24 @@ public class CourseOutlineService {
 	private static final int MAX_MODULES = 30;
 	private static final int MAX_LESSONS_PER_MODULE = 40;
 
+	/**
+	 * How much of a lesson's own text the assistant is given.
+	 *
+	 * <p>Generous for the lesson the learner is actually on, because "explain
+	 * this" is the commonest question and answering it needs the words. Other
+	 * lessons stay as titles: the whole course would crowd out the conversation
+	 * and most of it is not what was asked about.
+	 */
+	private static final int CURRENT_LESSON_CHARS = 6000;
+	private static final int NEIGHBOUR_LESSON_CHARS = 700;
+
 	private final CourseRepository courseRepository;
+	private final LessonProgressRepository lessonProgressRepository;
+	private final QuizAttemptRepository quizAttemptRepository;
+	private final LearnerLessonStateRepository learnerLessonStateRepository;
+	private final CourseAssignmentRepository courseAssignmentRepository;
+	private final UserRepository userRepository;
+	private final PlatformSettingService platformSettingService;
 
 	/**
 	 * The actual contents of a course, or null when it cannot be identified.
@@ -51,9 +81,39 @@ public class CourseOutlineService {
 			return null;
 		}
 
+		UUID lessonId = parseLessonId(contextId);
+
 		return courseRepository.findById(courseId)
-				       .map(this::render)
+				       .map(course -> {
+					       StringBuilder out = new StringBuilder(render(course, lessonId));
+					       currentLearner().ifPresent(learner -> {
+						       appendLearnerStanding(out, course, learner, lessonId);
+						       appendQuizStanding(out, course, learner);
+						       appendLearnerNote(out, learner, lessonId);
+					       });
+					       return out.toString();
+				       })
 				       .orElse(null);
+	}
+
+	/** The lesson half of the {@code courseId:lessonId} pair, when present. */
+	private UUID parseLessonId(String contextId) {
+		if (contextId == null || !contextId.contains(":")) {
+			return null;
+		}
+		try {
+			return UUID.fromString(contextId.substring(contextId.indexOf(':') + 1).trim());
+		} catch (IllegalArgumentException notAnId) {
+			return null;
+		}
+	}
+
+	private java.util.Optional<User> currentLearner() {
+		var authentication = SecurityContextHolder.getContext().getAuthentication();
+		if (authentication == null || authentication.getName() == null) {
+			return java.util.Optional.empty();
+		}
+		return userRepository.findByEmail(authentication.getName());
 	}
 
 	private UUID parseCourseId(String contextId) {
@@ -73,7 +133,7 @@ public class CourseOutlineService {
 		}
 	}
 
-	private String render(Course course) {
+	private String render(Course course, UUID currentLessonId) {
 		StringBuilder outline = new StringBuilder();
 		outline.append("Course: ").append(course.getTitle());
 
@@ -100,13 +160,13 @@ public class CourseOutlineService {
 				outline.append("\n  ... and ").append(modules.size() - MAX_MODULES).append(" more modules");
 				break;
 			}
-			renderModule(outline, moduleNumber, module);
+			renderModule(outline, moduleNumber, module, currentLessonId);
 		}
 
 		return outline.toString();
 	}
 
-	private void renderModule(StringBuilder outline, int number, Module module) {
+	private void renderModule(StringBuilder outline, int number, Module module, UUID currentLessonId) {
 		outline.append("\n").append(number).append(". ").append(module.getTitle());
 		appendIfPresent(outline, " -- ", module.getDescription());
 
@@ -118,9 +178,35 @@ public class CourseOutlineService {
 					outline.append("\n   - ... and ").append(lessons.size() - MAX_LESSONS_PER_MODULE).append(" more lessons");
 					break;
 				}
+				boolean isCurrent = currentLessonId != null && currentLessonId.equals(lesson.getId());
+
 				outline.append("\n   - Lesson: ").append(lesson.getTitle());
 				if (lesson.getDurationMinutes() != null) {
 					outline.append(" (").append(lesson.getDurationMinutes()).append(" min)");
+				}
+				if (isCurrent) {
+					outline.append("   <-- the learner is on this lesson right now");
+				}
+
+				appendIfPresent(outline, "
+     Summary: ", lesson.getSummary());
+
+				// The lesson's own words. Without these the assistant was asked to
+				// explain material it had only ever seen the title of, so it answered
+				// from general knowledge or invented something plausible.
+				String body = LessonTextExtractor.toPlainText(
+					lesson.getContentHtml(),
+					isCurrent ? CURRENT_LESSON_CHARS : NEIGHBOUR_LESSON_CHARS
+				);
+				if (body != null) {
+					outline.append(isCurrent ? "
+     Full text of this lesson:
+     " : "
+     Extract: ");
+					outline.append(isCurrent ? body.replace("
+", "
+     ") : body.replace("
+", " "));
 				}
 			}
 		}
@@ -140,6 +226,169 @@ public class CourseOutlineService {
 		if (!hasLessons && !hasQuizzes) {
 			outline.append("\n   - (no lessons or quizzes in this module)");
 		}
+	}
+
+	/**
+	 * Where this learner has got to.
+	 *
+	 * <p>The assistant could not answer "how am I doing" or "what is left" at all,
+	 * because it was told what the course contains and nothing about the person
+	 * asking. Only ever the caller's own record.
+	 */
+	private void appendLearnerStanding(StringBuilder out, Course course, User learner, UUID currentLessonId) {
+		List<UUID> units = completableUnitIds(course);
+		if (units.isEmpty()) {
+			return;
+		}
+
+		java.util.Set<UUID> done = lessonProgressRepository
+				                           .findByLearnerIdAndCourseId(learner.getId(), course.getId())
+				                           .stream()
+				                           .map(LessonProgress::getLessonId)
+				                           .collect(java.util.stream.Collectors.toSet());
+
+		int finished = (int) units.stream().filter(done::contains).count();
+		int percent = (int) Math.round((finished * 100.0) / units.size());
+
+		out.append("
+
+This learner's progress in this course: ")
+				.append(finished).append(" of ").append(units.size())
+				.append(" lessons finished (").append(percent).append("%).");
+
+		if (currentLessonId != null) {
+			out.append(done.contains(currentLessonId)
+					           ? " They have already finished the lesson they are on."
+					           : " They have not finished the lesson they are on.");
+		}
+
+		units.stream()
+				.filter(id -> !done.contains(id))
+				.findFirst()
+				.ifPresent(next -> lessonTitle(course, next)
+						                   .ifPresent(title -> out.append(" The next unfinished lesson is \"").append(title).append("\".")));
+
+		courseAssignmentRepository.findByCourseIdAndLearnerId(course.getId(), learner.getId())
+				.ifPresent(enrolment -> appendEnrolment(out, enrolment));
+	}
+
+	private void appendEnrolment(StringBuilder out, CourseAssignment enrolment) {
+		if (enrolment.getStatus() != null) {
+			out.append(" Their enrolment is ").append(enrolment.getStatus()).append(".");
+		}
+		if (enrolment.getDueDate() != null) {
+			out.append(" It is due ").append(enrolment.getDueDate()).append(".");
+		}
+	}
+
+	/**
+	 * How the learner has done on the assessments.
+	 *
+	 * <p>"Why did I fail?" and "how many tries do I have left?" were unanswerable:
+	 * the assistant knew a quiz existed and nothing about the attempts.
+	 */
+	private void appendQuizStanding(StringBuilder out, Course course, User learner) {
+		if (course.getModules() == null || course.getModules().isEmpty()) {
+			return;
+		}
+
+		int allowed = Math.max(1, platformSettingService.getInt(SettingKeys.DEFAULT_MAX_ATTEMPTS, 3));
+		int defaultPass = platformSettingService.getInt(SettingKeys.DEFAULT_PASSING_SCORE, 80);
+
+		StringBuilder quizzes = new StringBuilder();
+		for (Module module : course.getModules()) {
+			if (module.getQuestions() == null || module.getQuestions().isEmpty()) {
+				continue;
+			}
+
+			List<QuizAttempt> attempts = quizAttemptRepository
+					                             .findByLearnerIdAndCourseIdAndModuleIdOrderByAttemptNumberAsc(
+							                             learner.getId(), course.getId(), module.getId().toString());
+
+			int pass = module.getQuizzes() != null && !module.getQuizzes().isEmpty()
+					           && module.getQuizzes().get(0).getPassingScore() != null
+					           ? module.getQuizzes().get(0).getPassingScore()
+					           : defaultPass;
+
+			quizzes.append("
+- ").append(module.getTitle())
+					.append(" (pass at ").append(pass).append("%): ");
+
+			if (attempts.isEmpty()) {
+				quizzes.append("not attempted, ").append(allowed).append(" attempts available.");
+				continue;
+			}
+
+			boolean passed = attempts.stream().anyMatch(a -> Boolean.TRUE.equals(a.getPassed()));
+			Integer last = attempts.get(attempts.size() - 1).getScore();
+
+			if (passed) {
+				quizzes.append("passed, best effort recorded.");
+			} else {
+				int remaining = Math.max(0, allowed - attempts.size());
+				quizzes.append("not passed yet, last score ").append(last).append("%, ")
+						.append(remaining).append(remaining == 1 ? " attempt left." : " attempts left.");
+			}
+		}
+
+		if (quizzes.length() > 0) {
+			out.append("
+
+Their assessment record:").append(quizzes);
+		}
+	}
+
+	/** Their own note on this lesson, so the assistant can build on what they wrote. */
+	private void appendLearnerNote(StringBuilder out, User learner, UUID lessonId) {
+		if (lessonId == null) {
+			return;
+		}
+
+		learnerLessonStateRepository.findByLearnerIdAndLessonId(learner.getId(), lessonId)
+				.map(LearnerLessonState::getNote)
+				.filter(note -> note != null && !note.isBlank())
+				.ifPresent(note -> out.append("
+
+The note this learner wrote on this lesson:
+")
+						                    .append(note.length() > 1500 ? note.substring(0, 1500) + "…" : note));
+	}
+
+	/** The units a learner ticks off: a module's lessons, or the module itself. */
+	private List<UUID> completableUnitIds(Course course) {
+		List<UUID> units = new java.util.ArrayList<>();
+		if (course.getModules() == null) {
+			return units;
+		}
+
+		for (Module module : course.getModules()) {
+			if (module.getLessons() != null && !module.getLessons().isEmpty()) {
+				module.getLessons().forEach(lesson -> units.add(lesson.getId()));
+			} else {
+				units.add(module.getId());
+			}
+		}
+		return units;
+	}
+
+	private java.util.Optional<String> lessonTitle(Course course, UUID unitId) {
+		if (course.getModules() == null) {
+			return java.util.Optional.empty();
+		}
+
+		for (Module module : course.getModules()) {
+			if (module.getId().equals(unitId)) {
+				return java.util.Optional.ofNullable(module.getTitle());
+			}
+			if (module.getLessons() != null) {
+				for (CourseLesson lesson : module.getLessons()) {
+					if (lesson.getId().equals(unitId)) {
+						return java.util.Optional.ofNullable(lesson.getTitle());
+					}
+				}
+			}
+		}
+		return java.util.Optional.empty();
 	}
 
 	private void appendIfPresent(StringBuilder outline, String label, String value) {
