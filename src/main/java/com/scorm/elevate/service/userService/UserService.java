@@ -730,7 +730,6 @@ public UserService(
 			return userRepository.countByRole(UserRole.STUDENT);
 		}
 		
-		@Transactional
 		/**
 		 * Moves an account to a different role.
 		 *
@@ -772,6 +771,7 @@ public UserService(
 			log.info("Role for {} changed from {} to {}", user.getEmail(), current, role);
 		}
 
+		@Transactional
 		public void blockStudent(UUID studentId) {
 			User student = userRepository.findById(studentId)
 					               .orElseThrow(() -> new NotFoundException("Student not found with id: " + studentId));

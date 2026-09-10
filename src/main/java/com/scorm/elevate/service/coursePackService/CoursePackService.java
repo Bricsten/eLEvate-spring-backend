@@ -51,7 +51,6 @@ public class CoursePackService {
 	/** Media beyond this is skipped, so one enormous course cannot exhaust memory. */
 	private static final long MAX_PACK_BYTES = 500L * 1024 * 1024;
 
-	@Transactional(readOnly = true)
 	/**
 	 * Authorises a download of this course's material.
 	 *
@@ -93,6 +92,7 @@ public class CoursePackService {
 		}
 	}
 
+	@Transactional(readOnly = true)
 	public byte[] buildPack(UUID courseId) {
 		Course course = courseRepository.findById(courseId)
 				.orElseThrow(() -> new NotFoundException("Course not found: " + courseId));
