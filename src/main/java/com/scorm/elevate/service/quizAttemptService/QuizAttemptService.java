@@ -16,7 +16,16 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.scorm.elevate.dtos.quizAttempt.QuizQuestionResultDto;
+import com.scorm.elevate.entity.course.Course;
+import com.scorm.elevate.entity.module.Module;
+import com.scorm.elevate.entity.question.Question;
+import com.scorm.elevate.exception.notFoundException.NotFoundException;
+
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -35,6 +44,8 @@ public class QuizAttemptService {
 	private static final int DEFAULT_PASSING_SCORE = 80;
 
 	private final QuizAttemptRepository quizAttemptRepository;
+	private final com.scorm.elevate.repository.courseRepository.CourseRepository courseRepository;
+	private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 	private final UserRepository userRepository;
 	private final PlatformSettingService platformSettingService;
 	private final LessonProgressService lessonProgressService;
@@ -66,18 +77,32 @@ public class QuizAttemptService {
 		}
 
 		int passingScore = state.passingScore();
+
+		// Marked here, from the answers, against the questions in the database. The
+		// browser used to compute the score and post it, and the server stored
+		// whatever arrived -- so anyone could pass any quiz by sending a hundred.
+		List<QuizQuestionResultDto> results = mark(request);
+		int total = results.size();
+		if (total == 0) {
+			throw new BadRequestException("This quiz has no questions to mark.");
+		}
+
+		int correct = (int) results.stream().filter(QuizQuestionResultDto::correct).count();
+		int score = (int) Math.round((correct * 100.0) / total);
+
 		QuizAttempt attempt = QuizAttempt.builder()
 				.courseId(request.courseId())
 				.moduleId(request.moduleId())
 				.learnerId(learnerId)
 				.attemptNumber(existing.size() + 1)
-				.score(request.score())
-				.passed(request.score() >= passingScore)
+				.score(score)
+				.passed(score >= passingScore)
+				.answersJson(writeAnswers(results))
 				.build();
 
 		quizAttemptRepository.save(attempt);
 		log.info("Recorded quiz attempt {} for learner {} on module {} (score {})",
-				attempt.getAttemptNumber(), learnerId, request.moduleId(), request.score());
+				attempt.getAttemptNumber(), learnerId, request.moduleId(), score);
 
 		if (Boolean.TRUE.equals(attempt.getPassed())) {
 			// Passing the assessment can be the last thing a course was waiting for.
@@ -97,6 +122,96 @@ public class QuizAttemptService {
 		return describe(loadAttempts(learnerId, request.courseId(), request.moduleId()));
 	}
 
+	/**
+	 * Marks the answers against the questions on record.
+	 *
+	 * <p>Questions the learner did not answer count as wrong rather than being
+	 * skipped, so leaving the paper blank cannot produce a pass on a technicality.
+	 */
+	private List<QuizQuestionResultDto> mark(QuizAttemptRequestDto request) {
+		Course course = courseRepository.findById(request.courseId())
+				                .orElseThrow(() -> new NotFoundException("Course not found with id: " + request.courseId()));
+
+		Module module = course.getModules() == null ? null : course.getModules().stream()
+				                                                      .filter(item -> item.getId().toString().equals(request.moduleId()))
+				                                                      .findFirst()
+				                                                      .orElse(null);
+
+		if (module == null || module.getQuestions() == null || module.getQuestions().isEmpty()) {
+			return List.of();
+		}
+
+		Map<UUID, String> chosen = new HashMap<>();
+		if (request.answers() != null) {
+			request.answers().stream()
+					.filter(answer -> answer != null && answer.questionId() != null)
+					.forEach(answer -> chosen.put(answer.questionId(), answer.selectedOption()));
+		}
+
+		List<QuizQuestionResultDto> results = new ArrayList<>();
+		for (Question question : module.getQuestions()) {
+			String selected = chosen.get(question.getId());
+			boolean correct = selected != null
+					                  && question.getCorrectAnswer() != null
+					                  && selected.trim().equalsIgnoreCase(question.getCorrectAnswer().trim());
+
+			results.add(new QuizQuestionResultDto(
+					question.getId(),
+					question.getQuestionText(),
+					selected,
+					correct,
+					question.getCorrectAnswer()
+			));
+		}
+		return results;
+	}
+
+	private String writeAnswers(List<QuizQuestionResultDto> results) {
+		try {
+			return objectMapper.writeValueAsString(results);
+		} catch (Exception serialisation) {
+			// The attempt itself matters more than being able to review it later.
+			log.warn("Could not store the answers for this attempt: {}", serialisation.getMessage());
+			return null;
+		}
+	}
+
+	/**
+	 * The breakdown of the last attempt.
+	 *
+	 * <p>The correct answer is withheld while the learner can still retry: handing
+	 * it over between attempts turns a retake into a copying exercise.
+	 */
+	private List<QuizQuestionResultDto> lastAttemptResults(List<QuizAttempt> attempts, boolean revealAnswers) {
+		if (attempts.isEmpty()) {
+			return List.of();
+		}
+
+		String json = attempts.get(attempts.size() - 1).getAnswersJson();
+		if (json == null || json.isBlank()) {
+			return List.of();
+		}
+
+		try {
+			List<QuizQuestionResultDto> stored = objectMapper.readValue(
+					json, new com.fasterxml.jackson.core.type.TypeReference<List<QuizQuestionResultDto>>() {}
+			);
+
+			if (revealAnswers) {
+				return stored;
+			}
+			return stored.stream()
+					       .map(result -> new QuizQuestionResultDto(
+							       result.questionId(), result.questionText(),
+							       result.selectedOption(), result.correct(), null
+					       ))
+					       .toList();
+		} catch (Exception unreadable) {
+			log.warn("Stored answers could not be read back: {}", unreadable.getMessage());
+			return List.of();
+		}
+	}
+
 	private List<QuizAttempt> loadAttempts(UUID learnerId, UUID courseId, String moduleId) {
 		return quizAttemptRepository
 				.findByLearnerIdAndCourseIdAndModuleIdOrderByAttemptNumberAsc(learnerId, courseId, moduleId);
@@ -113,8 +228,13 @@ public class QuizAttemptService {
 		int remaining = Math.max(0, allowed - used);
 		Integer lastScore = attempts.isEmpty() ? null : attempts.get(attempts.size() - 1).getScore();
 
+		boolean locked = !passed && remaining == 0;
+
 		return new QuizAttemptStateDto(
-				used, allowed, remaining, passed, !passed && remaining == 0, lastScore, passingScore
+				used, allowed, remaining, passed, locked, lastScore, passingScore,
+				// Once they have passed or run out of tries there is nothing left to
+				// protect, and seeing the right answer is how they learn from it.
+				lastAttemptResults(attempts, passed || locked)
 		);
 	}
 

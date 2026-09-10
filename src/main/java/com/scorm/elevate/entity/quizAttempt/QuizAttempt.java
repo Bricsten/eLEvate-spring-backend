@@ -39,6 +39,16 @@ public class QuizAttempt {
 	@Column(nullable = false)
 	private Boolean passed = Boolean.FALSE;
 
+	/**
+	 * What the learner chose, per question.
+	 *
+	 * <p>TEXT rather than a Lob: a Lob on a String maps to a Postgres oid and
+	 * reads back as a number. Kept so an attempt can be reviewed -- the breakdown
+	 * used to appear once in a dialog and then be gone for good.
+	 */
+	@Column(name = "answers_json", columnDefinition = "TEXT")
+	private String answersJson;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 

@@ -3,7 +3,12 @@ package com.scorm.elevate.quiz;
 import com.scorm.elevate.config.platformSettings.SettingKeys;
 import com.scorm.elevate.dtos.quizAttempt.QuizAttemptRequestDto;
 import com.scorm.elevate.dtos.quizAttempt.QuizAttemptStateDto;
+import com.scorm.elevate.dtos.quizAttempt.QuizAnswerDto;
+import com.scorm.elevate.entity.course.Course;
+import com.scorm.elevate.entity.module.Module;
+import com.scorm.elevate.entity.question.Question;
 import com.scorm.elevate.entity.quizAttempt.QuizAttempt;
+import com.scorm.elevate.repository.courseRepository.CourseRepository;
 import com.scorm.elevate.entity.user.User;
 import com.scorm.elevate.exception.badRequestException.BadRequestException;
 import com.scorm.elevate.repository.quizAttemptRepository.QuizAttemptRepository;
@@ -40,7 +45,11 @@ import static org.mockito.Mockito.when;
 class QuizAttemptServiceTest {
 
 	private static final UUID COURSE_ID = UUID.randomUUID();
-	private static final String MODULE_ID = "module-1";
+	private static final UUID MODULE_UUID = UUID.randomUUID();
+	private static final String MODULE_ID = MODULE_UUID.toString();
+
+	private static final List<UUID> QUESTION_IDS =
+			List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
 
 	private List<QuizAttempt> saved;
 	private QuizAttemptService service;
@@ -75,7 +84,34 @@ class QuizAttemptServiceTest {
 
 		lessonProgress = mock(LessonProgressService.class);
 
-		service = new QuizAttemptService(attemptRepository, userRepository, settings, lessonProgress);
+		// Five questions, so each correct answer is worth twenty percent. The
+		// service marks against these rather than trusting a score from the client.
+		Module module = new Module();
+		module.setId(MODULE_UUID);
+		module.setTitle("Module 1");
+		module.setQuestions(java.util.stream.IntStream.range(0, 5)
+				.mapToObj(index -> {
+					Question question = new Question();
+					question.setId(QUESTION_IDS.get(index));
+					question.setQuestionText("Q" + (index + 1));
+					question.setAnswerOptions(List.of("right", "wrong"));
+					question.setCorrectAnswer("right");
+					return question;
+				})
+				.toList());
+
+		Course course = new Course();
+		course.setId(COURSE_ID);
+		course.setTitle("Course");
+		course.setModules(List.of(module));
+
+		CourseRepository courses = mock(CourseRepository.class);
+		when(courses.findById(COURSE_ID)).thenReturn(Optional.of(course));
+
+		service = new QuizAttemptService(
+				attemptRepository, courses, new com.fasterxml.jackson.databind.ObjectMapper(),
+				userRepository, settings, lessonProgress
+		);
 
 		SecurityContextHolder.getContext().setAuthentication(
 				new UsernamePasswordAuthenticationToken("learner@example.com", null, List.of())
@@ -87,8 +123,14 @@ class QuizAttemptServiceTest {
 		SecurityContextHolder.clearContext();
 	}
 
+	/** Answers enough questions correctly to produce the score asked for. */
 	private QuizAttemptStateDto attempt(int score) {
-		return service.recordAttempt(new QuizAttemptRequestDto(COURSE_ID, MODULE_ID, score));
+		int correct = Math.round(score * QUESTION_IDS.size() / 100f);
+		List<QuizAnswerDto> answers = java.util.stream.IntStream.range(0, QUESTION_IDS.size())
+				.mapToObj(index -> new QuizAnswerDto(QUESTION_IDS.get(index), index < correct ? "right" : "wrong"))
+				.toList();
+
+		return service.recordAttempt(new QuizAttemptRequestDto(COURSE_ID, MODULE_ID, answers));
 	}
 
 	@Test
@@ -107,7 +149,9 @@ class QuizAttemptServiceTest {
 		QuizAttemptStateDto second = attempt(85);
 
 		assertThat(second.passed()).isTrue();
-		assertThat(second.lastScore()).isEqualTo(85);
+		// Five questions, so the mark is what four correct answers is worth --
+		// whatever the caller might have preferred.
+		assertThat(second.lastScore()).isEqualTo(80);
 	}
 
 	@Test
@@ -157,6 +201,57 @@ class QuizAttemptServiceTest {
 		SecurityContextHolder.clearContext();
 
 		assertThatThrownBy(() -> attempt(50)).isInstanceOf(BadRequestException.class);
+	}
+
+	@Test
+	void theScoreIsWhatTheAnswersAreWorth() {
+		// The browser used to compute the score and post it, and the server stored
+		// whatever arrived -- so anyone could pass any quiz by sending a hundred.
+		// There is no longer a score to send: three right out of five is sixty.
+		List<QuizAnswerDto> answers = java.util.stream.IntStream.range(0, QUESTION_IDS.size())
+				.mapToObj(index -> new QuizAnswerDto(QUESTION_IDS.get(index), index < 3 ? "right" : "wrong"))
+				.toList();
+
+		QuizAttemptStateDto state = service.recordAttempt(
+				new QuizAttemptRequestDto(COURSE_ID, MODULE_ID, answers)
+		);
+
+		assertThat(state.lastScore()).isEqualTo(60);
+		assertThat(state.passed()).isFalse();
+	}
+
+	@Test
+	void unansweredQuestionsCountAgainstTheLearner() {
+		// Leaving the paper blank must not pass on a technicality.
+		QuizAttemptStateDto state = service.recordAttempt(
+				new QuizAttemptRequestDto(COURSE_ID, MODULE_ID, List.of())
+		);
+
+		assertThat(state.lastScore()).isZero();
+		assertThat(state.passed()).isFalse();
+	}
+
+	@Test
+	void theRightAnswersAreWithheldWhileRetriesRemain() {
+		// Handing them over between attempts turns a retake into a copying exercise.
+		QuizAttemptStateDto state = attempt(40);
+
+		assertThat(state.lastAttemptResults()).isNotEmpty();
+		assertThat(state.lastAttemptResults()).allSatisfy(
+				result -> assertThat(result.correctOption()).isNull()
+		);
+	}
+
+	@Test
+	void theRightAnswersAppearOnceThereIsNothingLeftToProtect() {
+		attempt(10);
+		attempt(20);
+		QuizAttemptStateDto locked = attempt(30);
+
+		assertThat(locked.locked()).isTrue();
+		assertThat(locked.lastAttemptResults()).anySatisfy(
+				result -> assertThat(result.correctOption()).isEqualTo("right")
+		);
 	}
 
 	@Test
