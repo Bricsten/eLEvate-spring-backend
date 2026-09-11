@@ -15,4 +15,7 @@ public interface LearnerLessonStateRepository extends JpaRepository<LearnerLesso
 
 	/** "Where was I?" -- the lesson this learner touched most recently here. */
 	Optional<LearnerLessonState> findTopByLearnerIdAndCourseIdOrderByLastSeenAtDesc(UUID learnerId, UUID courseId);
+
+	/** Everything this learner has saved anywhere, most recently touched first. */
+	List<LearnerLessonState> findByLearnerIdOrderByLastSeenAtDesc(UUID learnerId);
 }

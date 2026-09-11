@@ -16,4 +16,16 @@ public interface CourseAssignmentRepository extends JpaRepository<CourseAssignme
 	List<CourseAssignment> findByCourseIdAndAccessRevokedFalse(UUID courseId);
 	List<CourseAssignment> findAllByOrderByCreatedAtDesc();
 	List<CourseAssignment> findByLearnerIdAndAccessRevokedTrueOrderByCreatedAtDesc(UUID learnerId);
+
+	/**
+	 * Unfinished work with a due date inside a window, for the reminder job.
+	 *
+	 * <p>Excludes revoked access: reminding somebody about a course they can no
+	 * longer open is worse than saying nothing.
+	 */
+	List<CourseAssignment> findByAccessRevokedFalseAndStatusNotAndDueDateBetween(
+			com.scorm.elevate.enums.CourseAssignmentStatus status,
+			java.time.LocalDate from,
+			java.time.LocalDate to
+	);
 }

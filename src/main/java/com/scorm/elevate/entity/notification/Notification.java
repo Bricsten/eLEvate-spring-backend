@@ -45,6 +45,16 @@ public class Notification {
 	@Column(name = "link", length = 500)
 	private String link;
 
+	/**
+	 * Names what is being said, when saying it twice would be wrong.
+	 *
+	 * <p>Null for everything sent as it happens: a course assigned twice is two
+	 * events. Set by reminders, which a scheduled job would otherwise re-send on
+	 * every run; the unique index refuses the duplicate.
+	 */
+	@Column(name = "dedupe_key", length = 200)
+	private String dedupeKey;
+
 	@Column(name = "read_at")
 	private Instant readAt;
 

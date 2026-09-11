@@ -12,4 +12,9 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID> 
 	List<QuizAttempt> findByLearnerIdAndCourseIdAndModuleIdOrderByAttemptNumberAsc(
 			UUID learnerId, UUID courseId, String moduleId
 	);
+
+	/** This learner's attempts across every course, newest first. */
+	List<QuizAttempt> findByLearnerIdOrderByCreatedAtDesc(
+			UUID learnerId, org.springframework.data.domain.Limit limit
+	);
 }

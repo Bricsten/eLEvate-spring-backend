@@ -8,5 +8,9 @@ public enum NotificationType {
 	ASSIGNMENT_GRADED,
 	COURSE_COMPLETED,
 	CERTIFICATE_ISSUED,
-	ACCESS_REVOKED
+	ACCESS_REVOKED,
+	/** Due soon and not finished. */
+	DUE_SOON,
+	/** Past its due date and not finished. */
+	OVERDUE
 }

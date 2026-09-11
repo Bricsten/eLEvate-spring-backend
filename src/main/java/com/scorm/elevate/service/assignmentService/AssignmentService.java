@@ -96,6 +96,19 @@ public class AssignmentService {
 					.learnerId(learnerId)
 					.status(AssignmentSubmissionStatus.ASSIGNED)
 					.build());
+
+			// Being marked told the learner; being given the work did not. Homework
+			// appeared in the list and stayed there until somebody looked, which is
+			// the half of the exchange that decides whether it is done on time.
+			notificationService.notify(
+					learnerId,
+					com.scorm.elevate.enums.NotificationType.ASSIGNMENT_ASSIGNED,
+					"New assignment: " + saved.getTitle(),
+					saved.getDueDate() == null
+							? "No due date has been set."
+							: "It is due " + saved.getDueDate() + ".",
+					"/learner?section=assignments"
+			);
 		}
 
 		return toAdminDto(saved, false);

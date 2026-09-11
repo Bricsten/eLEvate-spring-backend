@@ -336,6 +336,12 @@ public class SecurityConfig {
 															 .requestMatchers(HttpMethod.POST,   "/api/" + apiVersion + "/feedback")
 							                                 .hasAnyRole("ADMIN", "STUDENT")
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/learner/certificates").hasAnyRole("STUDENT", "ADMIN", "SUPER_ADMIN", "TEACHER")
+							                                 // A learner's own notes, what they are part-way through, and their
+							                                 // learning record. Each answers for the signed-in user and takes no
+							                                 // id, so there is nothing to address but yourself.
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/learner/notes").authenticated()
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/learner/continue").authenticated()
+							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/learner/activity").authenticated()
 							                                 
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/feedback")
 							                                 .hasAnyRole("ADMIN", "STUDENT")

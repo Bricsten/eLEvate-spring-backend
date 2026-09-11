@@ -260,7 +260,10 @@ public class CourseAssignmentService {
 
 		CourseAssignment assignment = courseAssignmentRepository.findById(assignmentId)
 				.orElseThrow(() -> new NotFoundException("Course assignment not found with id: " + assignmentId));
-		assignment.setAccessRevoked(Boolean.TRUE.equals(request.accessRevoked()));
+
+		boolean wasRevoked = Boolean.TRUE.equals(assignment.getAccessRevoked());
+		boolean nowRevoked = Boolean.TRUE.equals(request.accessRevoked());
+		assignment.setAccessRevoked(nowRevoked);
 
 		// Null means "leave it alone": revoking access should not quietly withdraw
 		// a download permission that was granted separately.
@@ -276,6 +279,27 @@ public class CourseAssignmentService {
 				.orElseThrow(() -> new NotFoundException("Assigner not found with id: " + assignment.getAssignedById()));
 
 		CourseAssignment saved = courseAssignmentRepository.save(assignment);
+
+		// Only on the change, so re-saving an already-revoked assignment does not
+		// tell the learner again. Losing a course you were part-way through used to
+		// be discovered as an error message in the player, with nothing to say who
+		// had done it or that it was deliberate.
+		if (nowRevoked != wasRevoked) {
+			notificationService.notify(
+					learner.getId(),
+					nowRevoked
+							? com.scorm.elevate.enums.NotificationType.ACCESS_REVOKED
+							: com.scorm.elevate.enums.NotificationType.COURSE_ASSIGNED,
+					nowRevoked
+							? "Access withdrawn: " + course.getTitle()
+							: "Access restored: " + course.getTitle(),
+					nowRevoked
+							? "An administrator has withdrawn your access to this course. Your progress is kept. Ask them if you think this is a mistake."
+							: "You can carry on where you left off.",
+					nowRevoked ? null : "/course/" + course.getId()
+			);
+		}
+
 		return toDto(saved, course, learner, assigner);
 	}
 

@@ -9,6 +9,7 @@ import com.scorm.elevate.repository.notificationRepository.NotificationRepositor
 import com.scorm.elevate.repository.userRepository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -62,6 +63,50 @@ public class NotificationService {
 					.build());
 		} catch (RuntimeException failure) {
 			log.error("Could not record a {} notification for {}: {}", type, userId, failure.getMessage());
+		}
+	}
+
+	/**
+	 * Records something that must be said at most once.
+	 *
+	 * <p>Reminders are the case: a job that runs hourly would otherwise re-send
+	 * the same "due in three days" every hour until it was due. The key names
+	 * what is being said -- who, about what, in which window -- and a unique
+	 * index refuses the second attempt, so two instances of the job racing on
+	 * the same row cannot both win.
+	 *
+	 * <p>Returns whether it was recorded, so a caller can count what it actually
+	 * sent rather than what it tried to.
+	 */
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	public boolean notifyOnce(
+			UUID userId,
+			NotificationType type,
+			String title,
+			String body,
+			String link,
+			String dedupeKey
+	) {
+		if (userId == null || dedupeKey == null || dedupeKey.isBlank()) {
+			return false;
+		}
+
+		try {
+			notificationRepository.save(Notification.builder()
+					.userId(userId)
+					.type(type)
+					.title(title)
+					.body(body)
+					.link(link)
+					.dedupeKey(dedupeKey)
+					.build());
+			return true;
+		} catch (DataIntegrityViolationException alreadySaid) {
+			// The expected outcome on every run after the first.
+			return false;
+		} catch (RuntimeException failure) {
+			log.error("Could not record a {} notification for {}: {}", type, userId, failure.getMessage());
+			return false;
 		}
 	}
 

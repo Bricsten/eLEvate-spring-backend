@@ -12,4 +12,7 @@ public interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
 
 	/** A course's assignments in the order the author arranged them. */
 	List<Assignment> findByCourseIdOrderByOrderIndexAscCreatedAtAsc(UUID courseId);
+
+	/** Assignments with a due date inside a window, for the reminder job. */
+	List<Assignment> findByDueDateBetween(java.time.LocalDate from, java.time.LocalDate to);
 }

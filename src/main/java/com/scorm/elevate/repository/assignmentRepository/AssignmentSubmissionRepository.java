@@ -18,4 +18,10 @@ public interface AssignmentSubmissionRepository extends JpaRepository<Assignment
 	long countByAssignmentId(UUID assignmentId);
 
 	long countByAssignmentIdAndStatus(UUID assignmentId, com.scorm.elevate.enums.AssignmentSubmissionStatus status);
+
+	/** Everything not yet handed in for a set of assignments, for the reminder job. */
+	List<AssignmentSubmission> findByAssignmentIdInAndStatus(
+			java.util.Collection<UUID> assignmentIds,
+			com.scorm.elevate.enums.AssignmentSubmissionStatus status
+	);
 }

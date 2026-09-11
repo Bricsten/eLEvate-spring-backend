@@ -14,4 +14,9 @@ public interface LessonProgressRepository extends JpaRepository<LessonProgress, 
 	Optional<LessonProgress> findByLearnerIdAndLessonId(UUID learnerId, UUID lessonId);
 
 	long countByLearnerIdAndCourseId(UUID learnerId, UUID courseId);
+
+	/** This learner's completed lessons across every course, newest first. */
+	List<LessonProgress> findByLearnerIdOrderByCompletedAtDesc(
+			UUID learnerId, org.springframework.data.domain.Limit limit
+	);
 }

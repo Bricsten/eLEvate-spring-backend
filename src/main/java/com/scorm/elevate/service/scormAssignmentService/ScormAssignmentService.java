@@ -43,6 +43,7 @@ public class ScormAssignmentService {
 	private final UserRepository userRepository;
 	private final ProfileRepository profileRepository;
 	private final CertificateService certificateService;
+	private final com.scorm.elevate.service.notificationService.NotificationService notificationService;
 
 	@Transactional
 	public List<ScormAssignmentResponseDto> assignScorm(AssignScormRequestDto request) {
@@ -82,6 +83,22 @@ public class ScormAssignmentService {
 			}
 
 			ScormAssignment saved = scormAssignmentRepository.save(assignment);
+
+			// The request carried a notifyLearners flag that nothing read, so being
+			// given a package was silent: it appeared in the list if the learner
+			// happened to look. Courses were fixed; packages were left behind.
+			if (!Boolean.FALSE.equals(request.notifyLearners())) {
+				notificationService.notify(
+						learner.getId(),
+						com.scorm.elevate.enums.NotificationType.PACKAGE_ASSIGNED,
+						"New package: " + scormContent.getTitle(),
+						request.dueDate() == null
+								? "It has been added to your learning."
+								: "It is due " + request.dueDate() + ".",
+						"/player/" + scormContent.getId()
+				);
+			}
+
 			results.add(toDto(saved, scormContent, learner, assigner));
 		}
 
@@ -244,7 +261,10 @@ public class ScormAssignmentService {
 
 		ScormAssignment assignment = scormAssignmentRepository.findById(assignmentId)
 				.orElseThrow(() -> new NotFoundException("SCORM assignment not found with id: " + assignmentId));
-		assignment.setAccessRevoked(Boolean.TRUE.equals(request.accessRevoked()));
+
+		boolean wasRevoked = Boolean.TRUE.equals(assignment.getAccessRevoked());
+		boolean nowRevoked = Boolean.TRUE.equals(request.accessRevoked());
+		assignment.setAccessRevoked(nowRevoked);
 
 		if (request.canDownload() != null) {
 			assignment.setCanDownload(request.canDownload());
@@ -258,6 +278,25 @@ public class ScormAssignmentService {
 				: null;
 
 		ScormAssignment saved = scormAssignmentRepository.save(assignment);
+
+		// Only on the change: re-saving an already-revoked assignment should not
+		// tell the learner a second time.
+		if (nowRevoked != wasRevoked) {
+			notificationService.notify(
+					learner.getId(),
+					nowRevoked
+							? com.scorm.elevate.enums.NotificationType.ACCESS_REVOKED
+							: com.scorm.elevate.enums.NotificationType.PACKAGE_ASSIGNED,
+					nowRevoked
+							? "Access withdrawn: " + scormContent.getTitle()
+							: "Access restored: " + scormContent.getTitle(),
+					nowRevoked
+							? "An administrator has withdrawn your access to this package. Your progress is kept. Ask them if you think this is a mistake."
+							: "You can carry on where you left off.",
+					nowRevoked ? null : "/player/" + scormContent.getId()
+			);
+		}
+
 		return toDto(saved, scormContent, learner, assigner);
 	}
 

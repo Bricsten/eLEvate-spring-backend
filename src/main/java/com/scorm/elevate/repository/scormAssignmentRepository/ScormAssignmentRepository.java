@@ -13,4 +13,11 @@ public interface ScormAssignmentRepository extends JpaRepository<ScormAssignment
 	List<ScormAssignment> findByLearnerIdAndCanDownloadTrueAndAccessRevokedFalseOrderByCreatedAtDesc(UUID learnerId);
 	List<ScormAssignment> findAllByOrderByCreatedAtDesc();
 	List<ScormAssignment> findByScormContentIdOrderByCreatedAtDesc(UUID scormContentId);
+
+	/** Unfinished packages due inside a window, for the reminder job. */
+	List<ScormAssignment> findByAccessRevokedFalseAndStatusNotAndDueDateBetween(
+			com.scorm.elevate.enums.CourseAssignmentStatus status,
+			java.time.LocalDate from,
+			java.time.LocalDate to
+	);
 }
