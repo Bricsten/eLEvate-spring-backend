@@ -1,6 +1,7 @@
 package com.scorm.elevate.controller.certificateController;
 import com.scorm.elevate.config.customSuccessResponseMessage.CustomSuccessResponseMessage;
 import com.scorm.elevate.dtos.certificate.CertificateResponseDto;
+import com.scorm.elevate.dtos.certificate.RevokeCertificateRequestDto;
 import com.scorm.elevate.dtos.certificate.CertificateTemplateResponseDto;
 import com.scorm.elevate.dtos.certificate.CreateCertificateRequestDto;
 import com.scorm.elevate.dtos.certificate.UpdateCertificateRequestDto;
@@ -100,6 +101,35 @@ public class CertificateController {
                         HttpStatus.OK.value(),
                         certificateService.updateCertificate(id, request))
         );
+    }
+
+    @PatchMapping("/{id}/revoke")
+    @Operation(
+            summary = "Withdraw a certificate",
+            description = """
+                    Marks it revoked without destroying the record, so the public
+                    verification URL reports the number as revoked with the reason.
+                    Deleting it instead makes the number read as unknown, which is
+                    indistinguishable from a typo and leaves no proof it existed.
+                    """
+    )
+    public ResponseEntity<CustomSuccessResponseMessage<CertificateResponseDto>> revokeCertificate(
+            @PathVariable UUID id,
+            @Valid @RequestBody RevokeCertificateRequestDto request
+    ) {
+        return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+                "Certificate revoked", HttpStatus.OK.value(), certificateService.revoke(id, request.reason())
+        ));
+    }
+
+    @PatchMapping("/{id}/restore")
+    @Operation(summary = "Restore a revoked certificate", description = "For one withdrawn in error.")
+    public ResponseEntity<CustomSuccessResponseMessage<CertificateResponseDto>> restoreCertificate(
+            @PathVariable UUID id
+    ) {
+        return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+                "Certificate restored", HttpStatus.OK.value(), certificateService.restore(id)
+        ));
     }
 
     @DeleteMapping("/{id}")

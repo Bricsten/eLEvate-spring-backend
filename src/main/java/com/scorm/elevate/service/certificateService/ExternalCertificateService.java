@@ -104,9 +104,26 @@ public class ExternalCertificateService {
     @Transactional(readOnly = true)
     public CertificateVerifyDto verify(String certificateNumber) {
         return certificateRepository.findByCertificateNumber(certificateNumber)
-                .map(cert -> new CertificateVerifyDto(true, cert.getCertificateNumber(),
-                        cert.getRecipientName(), cert.getCourseName(), cert.getIssueDate()))
-                .orElse(new CertificateVerifyDto(false, certificateNumber, null, null, null));
+                .map(cert -> {
+                    boolean revoked = cert.getRevokedAt() != null;
+
+                    // A revoked certificate still verifies as a real number, and says
+                    // so. Deleting it instead made the number report as unknown --
+                    // indistinguishable from a typo, and no proof it ever existed.
+                    return new CertificateVerifyDto(
+                            !revoked,
+                            cert.getCertificateNumber(),
+                            cert.getRecipientName(),
+                            cert.getCourseName(),
+                            cert.getIssueDate(),
+                            revoked,
+                            cert.getRevokedAt(),
+                            revoked ? cert.getRevocationReason() : null
+                    );
+                })
+                .orElse(new CertificateVerifyDto(
+                        false, certificateNumber, null, null, null, false, null, null
+                ));
     }
 
     private ScormRegistration authorizeRegistration(UUID registrationId, String token) {

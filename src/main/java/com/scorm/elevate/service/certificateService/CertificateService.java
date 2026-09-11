@@ -41,6 +41,63 @@ public class CertificateService {
     private final UserRepository userRepository;
     private final CertificateMapper certificateMapper;
 
+    /**
+     * Withdraws a certificate without destroying the record.
+     *
+     * <p>The only way to undo one was to delete it, which makes the public
+     * verification URL report the number as unknown -- indistinguishable from a
+     * typo, and no proof the certificate ever existed. It matters now more than
+     * it did: quizzes were marked in the browser until today and the score taken
+     * on trust, so certificates already issued may rest on marks nobody earned.
+     */
+    @Transactional
+    public CertificateResponseDto revoke(UUID id, String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new BadRequestException(
+                    "Give a reason. It is shown to anyone who checks this certificate."
+            );
+        }
+
+        Certificate certificate = certificateRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Certificate not found with id: " + id));
+
+        if (certificate.getRevokedAt() == null) {
+            certificate.setRevokedAt(java.time.Instant.now());
+            certificate.setRevokedById(currentUserId());
+            certificate.setRevocationReason(reason.trim());
+            certificateRepository.save(certificate);
+            log.info("Certificate {} revoked", certificate.getCertificateNumber());
+        }
+
+        return certificateMapper.toResponseDto(certificate);
+    }
+
+    /** Puts a certificate back, for one withdrawn in error. */
+    @Transactional
+    public CertificateResponseDto restore(UUID id) {
+        Certificate certificate = certificateRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Certificate not found with id: " + id));
+
+        certificate.setRevokedAt(null);
+        certificate.setRevokedById(null);
+        certificate.setRevocationReason(null);
+        certificateRepository.save(certificate);
+
+        log.info("Certificate {} restored", certificate.getCertificateNumber());
+        return certificateMapper.toResponseDto(certificate);
+    }
+
+    private UUID currentUserId() {
+        var authentication = org.springframework.security.core.context.SecurityContextHolder
+                                     .getContext().getAuthentication();
+        if (authentication == null || authentication.getName() == null) {
+            return null;
+        }
+        return userRepository.findByEmail(authentication.getName())
+                       .map(com.scorm.elevate.entity.user.User::getId)
+                       .orElse(null);
+    }
+
     @Transactional(readOnly = true)
     public List<CertificateTemplateResponseDto> listTemplates() {
         return certificateTemplateRepository.findAllByOrderByDisplayNameAsc()

@@ -35,6 +35,23 @@ public class Certificate {
     @Column(name = "certificate_number", nullable = false, unique = true)
     private String certificateNumber;
 
+    /**
+     * When this certificate was withdrawn, null while it stands.
+     *
+     * <p>Withdrawing one used to mean deleting the row, which left the public
+     * verification URL reporting the number as unknown -- indistinguishable from
+     * a typo, and no proof the certificate ever existed.
+     */
+    @Column(name = "revoked_at")
+    private Instant revokedAt;
+
+    @Column(name = "revoked_by_id")
+    private UUID revokedById;
+
+    /** Shown on the verification page, so the holder is not left guessing. */
+    @Column(name = "revocation_reason", columnDefinition = "TEXT")
+    private String revocationReason;
+
     @Column(name = "recipient_name", nullable = false)
     private String recipientName;
 
