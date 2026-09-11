@@ -7,6 +7,11 @@ import java.util.UUID;
 public record CertificateResponseDto(
         UUID id,
         String certificateNumber,
+
+        /** Set when the certificate has been withdrawn; null while it stands. */
+        Instant revokedAt,
+        String revocationReason,
+
         String recipientName,
         String courseName,
         Long completionDurationMinutes,
