@@ -573,6 +573,7 @@ public class CourseService {
 					lesson.setContentHtml(sourceLesson.getContentHtml());
 					lesson.setMediaUrl(sourceLesson.getMediaUrl());
 					lesson.setMediaType(sourceLesson.getMediaType());
+					lesson.setCaptionsUrl(sourceLesson.getCaptionsUrl());
 					lesson.setDurationMinutes(sourceLesson.getDurationMinutes());
 					lesson.setOrderIndex(sourceLesson.getOrderIndex());
 
@@ -722,6 +723,7 @@ public class CourseService {
 								.contentHtml(dto.contentHtml())
 								.mediaUrl(dto.mediaUrl())
 								.mediaType(dto.mediaType())
+								.captionsUrl(dto.captionsUrl())
 								.durationMinutes(dto.durationMinutes())
 								.orderIndex(i)
 								.build();
@@ -831,6 +833,9 @@ public class CourseService {
 					lesson.contentHtml(),
 					resignMediaUrl(lesson.mediaUrl(), true),
 					lesson.mediaType(),
+					// Signed like the video it belongs to: a caption file stored in the
+					// same private bucket is unreadable without one.
+					resignMediaUrl(lesson.captionsUrl(), false),
 					lesson.durationMinutes(),
 					lesson.orderIndex(),
 					lesson.blocks() == null ? null : lesson.blocks().stream()

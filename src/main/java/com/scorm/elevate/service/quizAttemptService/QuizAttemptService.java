@@ -234,7 +234,15 @@ public class QuizAttemptService {
 				used, allowed, remaining, passed, locked, lastScore, passingScore,
 				// Once they have passed or run out of tries there is nothing left to
 				// protect, and seeing the right answer is how they learn from it.
-				lastAttemptResults(attempts, passed || locked)
+				lastAttemptResults(attempts, passed || locked),
+				attempts.stream()
+						.map(attempt -> new com.scorm.elevate.dtos.quizAttempt.QuizAttemptHistoryEntryDto(
+								attempt.getAttemptNumber() == null ? 0 : attempt.getAttemptNumber(),
+								attempt.getScore(),
+								Boolean.TRUE.equals(attempt.getPassed()),
+								attempt.getCreatedAt()
+						))
+						.toList()
 		);
 	}
 

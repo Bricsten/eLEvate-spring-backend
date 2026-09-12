@@ -10,6 +10,9 @@ public record FeedBackResponseDTO(
 		String email,
 		String courseId,
 		String courseTitle,
+		String lessonId,
+		String lessonTitle,
+		String category,
 		String message,
 		Instant createdAt,
 		Instant updatedAt

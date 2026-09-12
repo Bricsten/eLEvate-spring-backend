@@ -170,4 +170,39 @@ public class AssignmentController {
 		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
 				"Assignment submitted successfully", 200, assignmentService.submit(submissionId, request)));
 	}
+
+	@Operation(
+			summary = "Save a learner's work in progress without handing it in",
+			description = """
+					An answer lived in the browser until the moment it was submitted, so
+					closing the tab or following a link lost it. A draft may be empty or
+					half-finished; only submitting requires something to have been said.
+					"""
+	)
+	@PreAuthorize("isAuthenticated()")
+	@PatchMapping("/submissions/{submissionId}/draft")
+	public ResponseEntity<CustomSuccessResponseMessage<LearnerAssignmentResponseDto>> saveDraft(
+			@PathVariable UUID submissionId,
+			@RequestBody SubmitAssignmentRequestDto request
+	) {
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"Draft saved", 200, assignmentService.saveDraft(submissionId, request)));
+	}
+
+	@Operation(
+			summary = "Take a submission back so it can be corrected",
+			description = """
+					Submitting was immediate and final: the wrong file attached could not
+					be undone by the person who did it. Refused once marked, and the work
+					itself is kept.
+					"""
+	)
+	@PreAuthorize("isAuthenticated()")
+	@PatchMapping("/submissions/{submissionId}/withdraw")
+	public ResponseEntity<CustomSuccessResponseMessage<LearnerAssignmentResponseDto>> withdraw(
+			@PathVariable UUID submissionId
+	) {
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"Submission withdrawn", 200, assignmentService.withdraw(submissionId)));
+	}
 }

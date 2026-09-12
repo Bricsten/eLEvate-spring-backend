@@ -245,6 +245,13 @@ public class AssignmentService {
 		AssignmentSubmission submission = submissionRepository.findByIdAndLearnerId(submissionId, learner.getId())
 				.orElseThrow(() -> new NotFoundException("Assignment submission not found"));
 
+		// Marked work is finished business. Nothing stopped a second submit from
+		// overwriting the answer and resetting the status, which discarded the
+		// mark and the marker's feedback with no record that it had happened.
+		if (submission.getStatus() == AssignmentSubmissionStatus.GRADED) {
+			throw new BadRequestException("This assignment has already been marked and cannot be submitted again.");
+		}
+
 		boolean hasText = dto.answerText() != null && !dto.answerText().isBlank();
 		boolean hasFiles = dto.attachments() != null && !dto.attachments().isEmpty();
 		if (!hasText && !hasFiles) {
@@ -255,6 +262,75 @@ public class AssignmentService {
 		submission.setAttachmentsJson(serializeAttachments(dto.attachments()));
 		submission.setStatus(AssignmentSubmissionStatus.SUBMITTED);
 		submission.setSubmittedAt(Instant.now());
+		AssignmentSubmission updated = submissionRepository.save(submission);
+
+		Assignment assignment = assignmentRepository.findById(submission.getAssignmentId())
+				.orElseThrow(() -> new NotFoundException("Assignment not found"));
+		return toLearnerDto(assignment, updated);
+	}
+
+	/**
+	 * Keeps what the learner has written so far without handing it in.
+	 *
+	 * <p>An answer lived in the browser until the moment it was submitted, so
+	 * closing the tab, following a link or a crash lost it -- and an assignment
+	 * answer is the longest thing a learner ever types here. There was no way to
+	 * start one, go and read the material, and come back to it.
+	 *
+	 * <p>Deliberately permissive about content: a draft is allowed to be empty or
+	 * half-finished, which is what makes it a draft. Only submitting requires
+	 * something to have been said.
+	 */
+	@Transactional
+	public LearnerAssignmentResponseDto saveDraft(UUID submissionId, SubmitAssignmentRequestDto dto) {
+		User learner = getCurrentUser();
+		AssignmentSubmission submission = submissionRepository.findByIdAndLearnerId(submissionId, learner.getId())
+				.orElseThrow(() -> new NotFoundException("Assignment submission not found"));
+
+		// Once handed in, the text on file is the submission itself; a stray
+		// autosave must not be able to rewrite it.
+		if (submission.getStatus() != AssignmentSubmissionStatus.ASSIGNED) {
+			throw new BadRequestException("This assignment has already been handed in, so it can no longer be edited.");
+		}
+
+		submission.setAnswerText(dto.answerText());
+		submission.setAttachmentsJson(serializeAttachments(dto.attachments()));
+		AssignmentSubmission updated = submissionRepository.save(submission);
+
+		Assignment assignment = assignmentRepository.findById(submission.getAssignmentId())
+				.orElseThrow(() -> new NotFoundException("Assignment not found"));
+		return toLearnerDto(assignment, updated);
+	}
+
+	/**
+	 * Takes a submission back so it can be corrected.
+	 *
+	 * <p>Submitting was one click, immediate and final: the wrong file attached,
+	 * or a half-finished answer sent by accident, could not be undone by the
+	 * person who did it. The only remedy was to ask an administrator, who had no
+	 * button for it either.
+	 *
+	 * <p>Refused once marked. Reopening work a teacher has already read and
+	 * scored would invalidate the mark, which is not the learner's to do.
+	 */
+	@Transactional
+	public LearnerAssignmentResponseDto withdraw(UUID submissionId) {
+		User learner = getCurrentUser();
+		AssignmentSubmission submission = submissionRepository.findByIdAndLearnerId(submissionId, learner.getId())
+				.orElseThrow(() -> new NotFoundException("Assignment submission not found"));
+
+		if (submission.getStatus() == AssignmentSubmissionStatus.GRADED) {
+			throw new BadRequestException("This has already been marked, so it cannot be taken back.");
+		}
+
+		if (submission.getStatus() != AssignmentSubmissionStatus.SUBMITTED) {
+			throw new BadRequestException("This has not been handed in.");
+		}
+
+		// The work itself is kept: taking it back is to correct it, not to
+		// discard it, and retyping the answer is not part of the intent.
+		submission.setStatus(AssignmentSubmissionStatus.ASSIGNED);
+		submission.setSubmittedAt(null);
 		AssignmentSubmission updated = submissionRepository.save(submission);
 
 		Assignment assignment = assignmentRepository.findById(submission.getAssignmentId())

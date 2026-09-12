@@ -23,6 +23,10 @@ public record CourseLessonDto(
 		String contentHtml,
 		String mediaUrl,
 		String mediaType,
+
+		/** A WebVTT caption track for the video, when the author has one. */
+		String captionsUrl,
+
 		Integer durationMinutes,
 		Integer orderIndex,
 

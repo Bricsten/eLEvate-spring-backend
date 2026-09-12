@@ -48,6 +48,16 @@ public class CourseLesson {
 	@Column(name = "media_type", length = 64)
 	private String mediaType;
 
+	/**
+	 * A WebVTT caption track for the lesson video.
+	 *
+	 * <p>The player rendered an empty <track kind="captions"> element, so the
+	 * browser offered a captions control that turned nothing on -- the
+	 * accommodation was advertised and did not exist.
+	 */
+	@Column(name = "captions_url", length = 1000)
+	private String captionsUrl;
+
 	@Column(name = "duration_minutes")
 	private Integer durationMinutes;
 

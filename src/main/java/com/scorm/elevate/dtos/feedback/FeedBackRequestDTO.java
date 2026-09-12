@@ -15,6 +15,14 @@ public record FeedBackRequestDTO(
 		String courseId,
 
 		String courseTitle,
+
+		/** Set when the report was made from inside a lesson. */
+		String lessonId,
+
+		String lessonTitle,
+
+		/** BROKEN_MEDIA, CONTENT_ERROR, QUIZ_PROBLEM or OTHER. */
+		String category,
 		
 		@NotBlank(message = "Message is required")
 		String message

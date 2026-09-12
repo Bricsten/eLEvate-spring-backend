@@ -19,5 +19,13 @@ public record QuizAttemptStateDto(
 		 * breakdown appeared once in a dialog and was gone, so a learner who failed
 		 * could not see what to revisit.
 		 */
-		List<QuizQuestionResultDto> lastAttemptResults
+		List<QuizQuestionResultDto> lastAttemptResults,
+
+		/**
+		 * Every attempt so far, oldest first.
+		 *
+		 * <p>All of them were recorded and only the last was ever returned, so a
+		 * learner had no way to see whether they were improving.
+		 */
+		List<QuizAttemptHistoryEntryDto> history
 ) {}
