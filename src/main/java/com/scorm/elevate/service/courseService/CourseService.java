@@ -57,7 +57,9 @@ public class CourseService {
 				QuestionMapper questionMapper,
 				MinioConfig minioConfig,
 				LocalStorageService localStorageService,
-				@Qualifier("fileUploadExecutor") Executor fileUploadExecutor
+				@Qualifier("fileUploadExecutor") Executor fileUploadExecutor,
+				com.scorm.elevate.repository.courseAssignmentRepository.CourseAssignmentRepository courseAssignmentRepository,
+				com.scorm.elevate.service.auditService.AuditService auditService
 		) {
 			this.courseRepository    = courseRepository;
 			this.userRepository      = userRepository;
@@ -68,6 +70,8 @@ public class CourseService {
 			this.minioConfig          = minioConfig;
 			this.localStorageService = localStorageService;
 			this.fileUploadExecutor  = fileUploadExecutor;
+			this.courseAssignmentRepository = courseAssignmentRepository;
+			this.auditService        = auditService;
 		}
 
 	@Transactional
