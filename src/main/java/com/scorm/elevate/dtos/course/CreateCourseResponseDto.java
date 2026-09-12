@@ -25,6 +25,9 @@ public record CreateCourseResponseDto(
 		Instant dueDate,
 		CompletionRuleType completionRule,
 		ContentVisibilityType visibility,
+
+		/** Whether this course's material may be taken off the platform. */
+		Boolean allowDownload,
 		String uploadVideo,
 		String uploadQuiz,
 		BigDecimal price,

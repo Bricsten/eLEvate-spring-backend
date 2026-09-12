@@ -88,6 +88,11 @@ public class CourseService {
 			if (course.getVisibility() == null) {
 				course.setVisibility(ContentVisibilityType.PRIVATE);
 			}
+
+			// Off unless the author asks for it. Leaving this to the column default
+			// would still be off, but saying so here means a course created through
+			// any path starts closed rather than depending on the schema.
+			course.setAllowDownload(Boolean.TRUE.equals(dto.allowDownload()));
 			
 			boolean hasVideo = uploadVideo != null && !uploadVideo.isEmpty();
 			boolean hasQuiz  = uploadQuiz != null && !uploadQuiz.isEmpty();
@@ -296,6 +301,7 @@ public class CourseService {
 			if (dto.dueDate()           != null) course.setDueDate(dto.dueDate());
 			if (dto.completionRule()    != null) course.setCompletionRule(dto.completionRule());
 			if (dto.visibility()        != null) course.setVisibility(dto.visibility());
+			if (dto.allowDownload()     != null) course.setAllowDownload(dto.allowDownload());
 
 			// When the editor re-sends the module list, fully replace the existing modules so
 			// updated media (multiple videos/PDFs), quizzes, and questions are persisted.
@@ -538,6 +544,9 @@ public class CourseService {
 			// Never inherited: a copy that arrived public would put an unreviewed
 			// course in front of learners the moment it was created.
 			copy.setVisibility(ContentVisibilityType.PRIVATE);
+			// Nor this, for the same reason: whether material may leave the platform
+			// is a decision about the course that was reviewed, not its copy.
+			copy.setAllowDownload(Boolean.FALSE);
 			// A due date belongs to the run of a course, not to its shape.
 			copy.setDueDate(null);
 
@@ -786,6 +795,7 @@ public class CourseService {
 					dto.dueDate(),
 					dto.completionRule(),
 					dto.visibility(),
+					dto.allowDownload(),
 					videoUrl,
 					quizUrl,
 					dto.price(),

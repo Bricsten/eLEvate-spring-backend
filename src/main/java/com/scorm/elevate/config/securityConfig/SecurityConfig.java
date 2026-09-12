@@ -209,6 +209,9 @@ public class SecurityConfig {
 							                                 // The course pack bundles a course's material, so it is for people
 							                                 // on the course rather than the anonymous catalogue.
 							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/courses/*/pack").authenticated()
+							                                 // Answers for the signed-in learner, so it must not fall through to
+							                                 // the public course reads below.
+							                                 .requestMatchers(HttpMethod.GET, "/api/" + apiVersion + "/courses/*/download-permission").authenticated()
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/**").permitAll()
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/search").permitAll()
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/courses/count").hasAnyRole("ADMIN", "SUPER_ADMIN")

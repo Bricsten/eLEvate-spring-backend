@@ -417,4 +417,23 @@ public class CourseController {
 					.header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
 					.body(pack);
 		}
+
+		@Operation(
+				summary = "Whether the signed-in user may download this course",
+				description = """
+						Asked by the player so a download control is only offered when it
+						would work. The same rule refuses the pack endpoint, so the button and
+						the answer cannot drift apart. Downloading is off unless the course
+						allows it, or the learner has been granted an offline copy.
+						"""
+		)
+		@GetMapping("/{courseId}/download-permission")
+		@PreAuthorize("isAuthenticated()")
+		public ResponseEntity<CustomSuccessResponseMessage<com.scorm.elevate.dtos.coursePack.DownloadPermissionDto>> downloadPermission(
+				@PathVariable UUID courseId
+		) {
+			return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+					"Download permission fetched successfully", 200, coursePackService.downloadPermission(courseId)
+			));
+		}
 }

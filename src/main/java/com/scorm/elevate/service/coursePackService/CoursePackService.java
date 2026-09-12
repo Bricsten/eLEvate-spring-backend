@@ -1,6 +1,7 @@
 package com.scorm.elevate.service.coursePackService;
 
 import com.scorm.elevate.config.minioConfig.MinioConfig;
+import com.scorm.elevate.dtos.coursePack.DownloadPermissionDto;
 import com.scorm.elevate.entity.course.Course;
 import com.scorm.elevate.entity.courseLesson.CourseLesson;
 import com.scorm.elevate.entity.module.Module;
@@ -52,43 +53,70 @@ public class CoursePackService {
 	private static final long MAX_PACK_BYTES = 500L * 1024 * 1024;
 
 	/**
-	 * Authorises a download of this course's material.
+	 * Whether the signed-in user may take this course's material away.
 	 *
-	 * <p>The endpoint required only that the caller was signed in, so any learner
-	 * could pull down any course whether or not it had been shared with them --
-	 * and a learner who finished a course kept a Download button that handed them
-	 * the whole thing to keep. SCORM packages already worked the other way round,
-	 * granting download per assignment; courses now match.
+	 * <p>One rule, asked for by the interface and enforced by the download
+	 * endpoint, so the button and the answer cannot drift apart. Downloading used
+	 * to be off only for the whole-course pack: the lesson player offered a
+	 * Download button beside every lesson with no check at all, so any learner on
+	 * any course could take a copy of any video or document in it.
+	 *
+	 * <p>Off unless the course allows it. The per-enrolment flag remains a way to
+	 * give one learner an offline copy of a course that is otherwise closed --
+	 * either grant is enough, and by default neither is set.
 	 */
 	@Transactional(readOnly = true)
-	public void assertCurrentUserCanDownload(UUID courseId) {
+	public DownloadPermissionDto downloadPermission(UUID courseId) {
 		var authentication = SecurityContextHolder.getContext().getAuthentication();
 		if (authentication == null || authentication.getName() == null) {
-			throw new ForbiddenException("Sign in to download this course.");
+			return new DownloadPermissionDto(false, "Sign in to download this course.");
 		}
 
-		User user = userRepository.findByEmail(authentication.getName())
-				            .orElseThrow(() -> new ForbiddenException("Sign in to download this course."));
+		User user = userRepository.findByEmail(authentication.getName()).orElse(null);
+		if (user == null) {
+			return new DownloadPermissionDto(false, "Sign in to download this course.");
+		}
 
+		// The people who publish the material can always take it away again.
 		if (user.getRole() == UserRole.ADMIN
 				    || user.getRole() == UserRole.SUPER_ADMIN
 				    || user.getRole() == UserRole.TEACHER) {
-			return;
+			return new DownloadPermissionDto(true, null);
+		}
+
+		Course course = courseRepository.findById(courseId).orElse(null);
+		if (course == null) {
+			return new DownloadPermissionDto(false, "This course no longer exists.");
 		}
 
 		CourseAssignment enrolment = courseAssignmentRepository
 				                             .findByCourseIdAndLearnerId(courseId, user.getId())
-				                             .orElseThrow(() -> new ForbiddenException(
-						                             "This course has not been shared with you for download."));
+				                             .orElse(null);
 
-		if (Boolean.TRUE.equals(enrolment.getAccessRevoked())) {
-			throw new ForbiddenException("Your access to this course has been withdrawn.");
+		if (enrolment == null) {
+			return new DownloadPermissionDto(false, "This course has not been shared with you.");
 		}
 
-		if (!Boolean.TRUE.equals(enrolment.getCanDownload())) {
-			throw new ForbiddenException(
-					"Downloading this course has not been enabled for you. Ask your instructor if you need an offline copy."
-			);
+		if (Boolean.TRUE.equals(enrolment.getAccessRevoked())) {
+			return new DownloadPermissionDto(false, "Your access to this course has been withdrawn.");
+		}
+
+		boolean allowed = Boolean.TRUE.equals(course.getAllowDownload())
+				                  || Boolean.TRUE.equals(enrolment.getCanDownload());
+
+		return allowed
+				       ? new DownloadPermissionDto(true, null)
+				       : new DownloadPermissionDto(
+				               false,
+				               "This course cannot be downloaded. Ask your instructor if you need an offline copy."
+				       );
+	}
+
+	/** Refuses the download when {@link #downloadPermission} says no. */
+	public void assertCurrentUserCanDownload(UUID courseId) {
+		DownloadPermissionDto permission = downloadPermission(courseId);
+		if (!permission.allowed()) {
+			throw new ForbiddenException(permission.reason());
 		}
 	}
 

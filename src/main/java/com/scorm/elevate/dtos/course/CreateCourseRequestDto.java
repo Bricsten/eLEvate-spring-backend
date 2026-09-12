@@ -51,6 +51,13 @@ public record CreateCourseRequestDto(
 		CompletionRuleType completionRule,
 
 		ContentVisibilityType visibility,
+
+		/**
+		 * Whether this course's material may be taken off the platform.
+		 *
+		 * <p>Null means leave it as it is, which for a new course is off.
+		 */
+		Boolean allowDownload,
 		
 		@NotNull(message = "Price must be provided")
 		BigDecimal price,

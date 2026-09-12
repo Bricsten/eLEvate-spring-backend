@@ -78,6 +78,20 @@ public class Course {
 		@Column(nullable = false)
 		@Builder.Default
 		private ContentVisibilityType visibility = ContentVisibilityType.PRIVATE;
+
+		/**
+		 * Whether this course's material may be taken off the platform.
+		 *
+		 * <p>Off unless somebody says otherwise. The lesson player used to offer a
+		 * Download button on every lesson with no check at all, so every course was
+		 * downloadable by everyone whether or not that was ever intended.
+		 *
+		 * <p>A course is where this belongs: its licensing, confidentiality or
+		 * examination rules are what decide the answer, not the individual learner.
+		 */
+		@Builder.Default
+		@Column(name = "allow_download", nullable = false)
+		private Boolean allowDownload = Boolean.FALSE;
 		
 		@Column(nullable = false, precision = 10, scale = 2)
 		@Builder.Default
