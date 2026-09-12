@@ -12,6 +12,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -34,6 +36,7 @@ public class AdminConsoleController {
 
 	private final AdminConsoleService adminConsoleService;
 	private final AuditService auditService;
+	private final com.scorm.elevate.service.announcementService.AnnouncementService announcementService;
 
 	@Operation(
 			summary = "Everything waiting to be marked",
@@ -90,6 +93,52 @@ public class AdminConsoleController {
 
 		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
 				"Audit entries fetched successfully", 200, entries
+		));
+	}
+
+	@Operation(
+			summary = "Who is on a course, and how far they have got",
+			description = """
+					Nothing could answer this. Learners could be put onto a course and
+					never listed from it, so "is anybody actually doing this?" had to be
+					pieced together from the enrolment screen by hand.
+					"""
+	)
+	@GetMapping("/courses/{courseId}/roster")
+	@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+	public ResponseEntity<CustomSuccessResponseMessage<List<com.scorm.elevate.dtos.adminConsole.CourseRosterEntryDto>>> courseRoster(
+			@PathVariable UUID courseId
+	) {
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"Roster fetched successfully", 200, adminConsoleService.courseRoster(courseId)
+		));
+	}
+
+	@Operation(
+			summary = "Say something to learners",
+			description = """
+					Every notification this platform sent was the software reacting to
+					something. Nobody could simply say a thing -- that a deadline had
+					moved, that a video was being replaced -- so an administrator with
+					something to tell two hundred learners had to leave the platform.
+					"""
+	)
+	@PostMapping("/announcements")
+	@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+	public ResponseEntity<CustomSuccessResponseMessage<com.scorm.elevate.dtos.announcement.AnnouncementDto>> sendAnnouncement(
+			@jakarta.validation.Valid @RequestBody com.scorm.elevate.dtos.announcement.SendAnnouncementRequestDto request
+	) {
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"Announcement sent", 200, announcementService.send(request)
+		));
+	}
+
+	@Operation(summary = "What has been announced lately")
+	@GetMapping("/announcements")
+	@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+	public ResponseEntity<CustomSuccessResponseMessage<List<com.scorm.elevate.dtos.announcement.AnnouncementDto>>> announcements() {
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"Announcements fetched successfully", 200, announcementService.recent()
 		));
 	}
 }

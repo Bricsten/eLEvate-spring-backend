@@ -12,5 +12,7 @@ public enum NotificationType {
 	/** Due soon and not finished. */
 	DUE_SOON,
 	/** Past its due date and not finished. */
-	OVERDUE
+	OVERDUE,
+	/** Something a person chose to say, rather than the software reacting. */
+	ANNOUNCEMENT
 }

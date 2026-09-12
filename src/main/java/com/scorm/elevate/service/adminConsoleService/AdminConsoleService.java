@@ -1,5 +1,6 @@
 package com.scorm.elevate.service.adminConsoleService;
 
+import com.scorm.elevate.dtos.adminConsole.CourseRosterEntryDto;
 import com.scorm.elevate.dtos.adminConsole.LearnerOverviewDto;
 import com.scorm.elevate.dtos.adminConsole.PendingSubmissionDto;
 import com.scorm.elevate.entity.assignment.Assignment;
@@ -144,6 +145,53 @@ public class AdminConsoleService {
 				(int) submissionRepository.countByLearnerIdAndStatus(learnerId, AssignmentSubmissionStatus.ASSIGNED),
 				learner.getLastLoginAt()
 		);
+	}
+
+	/**
+	 * Who is on a course, and how far each of them has got.
+	 *
+	 * <p>Nothing could answer this. Learners could be put onto a course and never
+	 * listed from it, so "is anybody actually doing this?" and "who is behind?"
+	 * had to be pieced together from the enrolment screen by hand.
+	 *
+	 * <p>Includes learners whose access has been withdrawn, marked as such: they
+	 * are part of the history of the course, and leaving them out makes a roster
+	 * that quietly disagrees with the enrolment count.
+	 */
+	@Transactional(readOnly = true)
+	public List<CourseRosterEntryDto> courseRoster(UUID courseId) {
+		List<CourseAssignment> enrolments =
+				courseAssignmentRepository.findByCourseIdOrderByCreatedAtDesc(courseId);
+
+		if (enrolments.isEmpty()) {
+			return List.of();
+		}
+
+		Map<UUID, User> learners = new HashMap<>();
+		userRepository
+				.findAllById(enrolments.stream().map(CourseAssignment::getLearnerId).distinct().toList())
+				.forEach(user -> learners.put(user.getId(), user));
+
+		List<CourseRosterEntryDto> roster = new ArrayList<>();
+		for (CourseAssignment enrolment : enrolments) {
+			User learner = learners.get(enrolment.getLearnerId());
+			if (learner == null) {
+				continue;
+			}
+
+			roster.add(new CourseRosterEntryDto(
+					learner.getId(),
+					displayName(learner),
+					learner.getEmail(),
+					enrolment.getStatus() == null ? "ASSIGNED" : enrolment.getStatus().name(),
+					enrolment.getProgress() == null ? 0 : enrolment.getProgress(),
+					Boolean.TRUE.equals(enrolment.getAccessRevoked()),
+					enrolment.getDueDate(),
+					enrolment.getCreatedAt()
+			));
+		}
+
+		return roster;
 	}
 
 	private String displayName(User user) {
