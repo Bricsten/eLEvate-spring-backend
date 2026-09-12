@@ -307,7 +307,19 @@ public class CourseService {
 			if (dto.dueDate()           != null) course.setDueDate(dto.dueDate());
 			if (dto.completionRule()    != null) course.setCompletionRule(dto.completionRule());
 			if (dto.visibility()        != null) course.setVisibility(dto.visibility());
-			if (dto.allowDownload()     != null) course.setAllowDownload(dto.allowDownload());
+			if (dto.allowDownload() != null
+					    && !dto.allowDownload().equals(course.getAllowDownload())) {
+				// Opening a course's material to be taken off the platform is a
+				// licensing decision, and it was recorded nowhere.
+				auditService.record(
+						com.scorm.elevate.service.auditService.AuditService.COURSE_DOWNLOAD_CHANGED,
+						"COURSE",
+						course.getId(),
+						course.getTitle(),
+						Boolean.TRUE.equals(dto.allowDownload()) ? "Downloads allowed" : "Downloads turned off"
+				);
+				course.setAllowDownload(dto.allowDownload());
+			}
 
 			// When the editor re-sends the module list, fully replace the existing modules so
 			// updated media (multiple videos/PDFs), quizzes, and questions are persisted.

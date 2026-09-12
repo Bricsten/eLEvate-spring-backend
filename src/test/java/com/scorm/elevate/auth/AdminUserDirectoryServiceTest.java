@@ -56,7 +56,13 @@ class AdminUserDirectoryServiceTest {
 		jwtConfig = mock(JWTConfig.class);
 		emailTemplateConfig = mock(EmailTemplateConfig.class);
 
-		service = new AdminUserDirectoryService(userRepository, jwtConfig, emailTemplateConfig);
+		// Mocked: these tests are about the directory's own rules -- the last
+		// super admin, acting on your own account -- not the audit entry that
+		// deleting somebody writes.
+		service = new AdminUserDirectoryService(
+				userRepository, jwtConfig, emailTemplateConfig,
+				mock(com.scorm.elevate.service.auditService.AuditService.class)
+		);
 		ReflectionTestUtils.setField(service, "invitationExpiryMinutes", 15L);
 		ReflectionTestUtils.setField(service, "invitationBaseUrl", "https://elevate.test");
 

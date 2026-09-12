@@ -59,6 +59,7 @@ public class UserService {
 		private final PasswordPolicyService passwordPolicyService;
 		private final BackgroundJobService backgroundJobService;
 		private final ObjectMapper objectMapper;
+		private final com.scorm.elevate.service.auditService.AuditService auditService;
 
 
 public UserService(
@@ -74,7 +75,8 @@ public UserService(
 				PasswordPolicyService passwordPolicyService,
 				BackgroundJobService backgroundJobService,
 				ObjectMapper objectMapper,
-				@Qualifier("fileUploadExecutor") Executor fileUploadExecutor
+				@Qualifier("fileUploadExecutor") Executor fileUploadExecutor,
+				com.scorm.elevate.service.auditService.AuditService auditService
 		) {
 			this.userRepository      = userRepository;
 			this.passwordEncoder     = passwordEncoder;
@@ -89,6 +91,7 @@ public UserService(
 			this.passwordPolicyService  = passwordPolicyService;
 			this.backgroundJobService   = backgroundJobService;
 			this.objectMapper           = objectMapper;
+			this.auditService           = auditService;
 		}
 		
 		/**
@@ -780,6 +783,17 @@ public UserService(
 
 			user.setRole(role);
 			userRepository.save(user);
+
+			// Promoting somebody to administrator is the single most consequential
+			// thing anyone can do here, and it was recorded nowhere.
+			auditService.record(
+					com.scorm.elevate.service.auditService.AuditService.USER_ROLE_CHANGED,
+					"USER",
+					user.getId(),
+					user.getEmail(),
+					current + " to " + role
+			);
+
 			log.info("Role for {} changed from {} to {}", user.getEmail(), current, role);
 		}
 

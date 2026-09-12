@@ -40,6 +40,7 @@ public class AdminUserDirectoryService {
 	private final UserRepository userRepository;
 	private final JWTConfig jwtConfig;
 	private final EmailTemplateConfig emailConfigTemplate;
+	private final com.scorm.elevate.service.auditService.AuditService auditService;
 
 	@Value("${app.invitation.expiry-minutes:15}")
 	private long invitationExpiryMinutes;
@@ -176,6 +177,16 @@ public class AdminUserDirectoryService {
 					"This is the only super admin. Promote someone else before deleting this account."
 			);
 		}
+
+		// Recorded before the row goes: afterwards there is nothing left to name,
+		// and "whose account was this?" is the whole question.
+		auditService.record(
+				com.scorm.elevate.service.auditService.AuditService.USER_DELETED,
+				"USER",
+				user.getId(),
+				user.getEmail(),
+				user.getRole() == null ? null : user.getRole().name()
+		);
 
 		userRepository.delete(user);
 		log.info("Account {} deleted", user.getEmail());

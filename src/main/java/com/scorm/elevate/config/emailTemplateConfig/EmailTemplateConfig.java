@@ -38,8 +38,18 @@ public class EmailTemplateConfig {
 	@Value("${app.frontend.base-url:http://localhost:3000}")
 	private String frontendBaseUrl;
 
-	public EmailTemplateConfig(@Value("${resend.api-key}") String resendApiKey) {
+	private final org.springframework.beans.factory.ObjectProvider<com.scorm.elevate.service.auditService.AuditService> auditServiceProvider;
+
+	public EmailTemplateConfig(
+			@Value("${resend.api-key}") String resendApiKey,
+			/* Looked up lazily rather than injected. This bean is built early and
+			   the audit service reaches the database, so taking it as a hard
+			   dependency would drag persistence into the startup order for the
+			   sake of a failure path that usually never runs. */
+			org.springframework.beans.factory.ObjectProvider<com.scorm.elevate.service.auditService.AuditService> auditServiceProvider
+	) {
 		this.resend = new Resend(resendApiKey);
+		this.auditServiceProvider = auditServiceProvider;
 	}
 
 	/**
@@ -166,6 +176,22 @@ public class EmailTemplateConfig {
 		}
 
 		log.error("Failed to send {} to {} from {}: {}", logContext, toEmail, from, detail);
+
+		// Recorded where somebody will see it. A set-password email that never
+		// arrived was known only to whoever thought to read the container logs,
+		// so the learner waiting for it looked to everyone else like a learner
+		// who had simply not signed in.
+		com.scorm.elevate.service.auditService.AuditService auditService = auditServiceProvider.getIfAvailable();
+		if (auditService != null) {
+			auditService.record(
+					com.scorm.elevate.service.auditService.AuditService.EMAIL_FAILED,
+					"EMAIL",
+					null,
+					toEmail,
+					logContext + ": " + detail
+			);
+		}
+
 		return new BadRequestException("Could not send the " + logContext + " to " + toEmail + ": " + explanation, e);
 	}
 

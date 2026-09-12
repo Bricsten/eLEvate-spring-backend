@@ -44,6 +44,7 @@ public class ScormAssignmentService {
 	private final ProfileRepository profileRepository;
 	private final CertificateService certificateService;
 	private final com.scorm.elevate.service.notificationService.NotificationService notificationService;
+	private final com.scorm.elevate.service.auditService.AuditService auditService;
 
 	@Transactional
 	public List<ScormAssignmentResponseDto> assignScorm(AssignScormRequestDto request) {
@@ -282,6 +283,18 @@ public class ScormAssignmentService {
 		// Only on the change: re-saving an already-revoked assignment should not
 		// tell the learner a second time.
 		if (nowRevoked != wasRevoked) {
+			// The course equivalent is recorded; this one was not, so who withdrew
+			// a learner's package depended on which kind of thing it was.
+			auditService.record(
+					nowRevoked
+							? com.scorm.elevate.service.auditService.AuditService.PACKAGE_ACCESS_REVOKED
+							: com.scorm.elevate.service.auditService.AuditService.PACKAGE_ACCESS_RESTORED,
+					"SCORM_ASSIGNMENT",
+					saved.getId(),
+					learner.getEmail() + " on " + scormContent.getTitle(),
+					null
+			);
+
 			notificationService.notify(
 					learner.getId(),
 					nowRevoked

@@ -40,6 +40,7 @@ public class CertificateService {
     private final ProfileRepository profileRepository;
     private final UserRepository userRepository;
     private final CertificateMapper certificateMapper;
+    private final com.scorm.elevate.service.auditService.AuditService auditService;
 
     /**
      * Withdraws a certificate without destroying the record.
@@ -66,6 +67,17 @@ public class CertificateService {
             certificate.setRevokedById(currentUserId());
             certificate.setRevocationReason(reason.trim());
             certificateRepository.save(certificate);
+
+            // Withdrawing somebody's proof of achievement, with the reason that
+            // will be shown to anyone who checks it.
+            auditService.record(
+                    com.scorm.elevate.service.auditService.AuditService.CERTIFICATE_REVOKED,
+                    "CERTIFICATE",
+                    certificate.getId(),
+                    certificate.getCertificateNumber() + " — " + certificate.getRecipientName(),
+                    reason.trim()
+            );
+
             log.info("Certificate {} revoked", certificate.getCertificateNumber());
         }
 
