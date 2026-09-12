@@ -62,4 +62,27 @@ public class NotificationController {
 				"All marked as read", 200, Map.of("updated", notificationService.markAllRead())
 		));
 	}
+
+	@Operation(
+			summary = "What I want emailed to me",
+			description = "Everything on until the learner says otherwise."
+	)
+	@GetMapping("/preferences")
+	@PreAuthorize("isAuthenticated()")
+	public ResponseEntity<CustomSuccessResponseMessage<com.scorm.elevate.dtos.notification.NotificationPreferenceDto>> preferences() {
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"Preferences fetched successfully", 200, notificationService.myPreferences()
+		));
+	}
+
+	@Operation(summary = "Change what I want emailed to me")
+	@PutMapping("/preferences")
+	@PreAuthorize("isAuthenticated()")
+	public ResponseEntity<CustomSuccessResponseMessage<com.scorm.elevate.dtos.notification.NotificationPreferenceDto>> updatePreferences(
+			@RequestBody com.scorm.elevate.dtos.notification.NotificationPreferenceDto request
+	) {
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"Preferences saved", 200, notificationService.updateMyPreferences(request)
+		));
+	}
 }

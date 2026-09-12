@@ -281,6 +281,58 @@ public class EmailTemplateConfig {
 		sendEmail(toEmail, "You're invited to join Elevate", buildInvitationHtml(inviteUrl), "invitation email");
 	}
 
+	/**
+	 * The one message shape every notification uses.
+	 *
+	 * <p>Until now the only mail this platform sent was about signing in, so a
+	 * reminder that work was due on Friday reached exactly the people who were
+	 * already logging in to see it, and nobody else.
+	 *
+	 * <p>Deliberately plain: a title, the sentence the in-app notification
+	 * carries, and a link back to the thing itself. A notification is a nudge to
+	 * return, not a replacement for the platform, and mail that restates
+	 * everything trains people to stop opening it.
+	 */
+	public void sendNotificationEmail(
+			String toEmail,
+			String recipientName,
+			String title,
+			String body,
+			String link
+	) {
+		sendEmail(
+				toEmail,
+				title,
+				buildNotificationHtml(recipientName, title, body, link),
+				"notification email"
+		);
+	}
+
+	private String buildNotificationHtml(String recipientName, String title, String body, String link) {
+		String greeting = recipientName == null || recipientName.isBlank() ? "Hello" : "Hello " + recipientName;
+		String actionUrl = link == null || link.isBlank()
+				? "https://www.elevateym.org/learner"
+				: "https://www.elevateym.org" + (link.startsWith("/") ? link : "/" + link);
+
+		return """
+				<!DOCTYPE html>
+				<html lang="en">
+				<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0"/></head>
+				<body style="margin:0;padding:24px;background:#f8fafc;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
+				  <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;">
+				    <tr><td style="padding:28px;">
+				      <p style="margin:0 0 16px;font-size:14px;color:#475569;">%s,</p>
+				      <h1 style="margin:0 0 12px;font-size:20px;line-height:1.3;">%s</h1>
+				      <p style="margin:0 0 24px;font-size:15px;line-height:1.5;color:#334155;">%s</p>
+				      <a href="%s" style="display:inline-block;background:#0f172a;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:999px;font-size:14px;font-weight:bold;">Open eLEvate</a>
+				      <p style="margin:24px 0 0;font-size:12px;color:#94a3b8;">You can turn these emails off under Security in your learner settings.</p>
+				    </td></tr>
+				  </table>
+				</body>
+				</html>
+				""".formatted(greeting, title, body == null ? "" : body, actionUrl);
+	}
+
 	public void sendMagicLinkEmail(String toEmail, String studentName, String token) {
 		String magicLinkUrl = "https://www.elevateym.org/api/v1/auth/magic-link/verify?token=" + token;
 		sendEmail(toEmail, "✨ Your Magic Link Login – Elevate",

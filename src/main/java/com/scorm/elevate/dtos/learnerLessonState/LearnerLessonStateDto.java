@@ -9,5 +9,6 @@ public record LearnerLessonStateDto(
 		String note,
 		boolean bookmarked,
 		int lastPositionSeconds,
+		int lastPage,
 		Instant lastSeenAt
 ) {}

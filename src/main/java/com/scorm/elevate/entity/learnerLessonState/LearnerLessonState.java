@@ -57,6 +57,19 @@ public class LearnerLessonState {
 	@Column(name = "last_position_seconds", nullable = false)
 	private Integer lastPositionSeconds = 0;
 
+	/**
+	 * The page a learner reached in a PDF lesson.
+	 *
+	 * <p>The place in a video was saved every few seconds and restored; the
+	 * equivalent for a document was never stored at all, so a two hundred page
+	 * handbook reopened at page one every time.
+	 *
+	 * <p>Zero means never opened, so page one is not mistaken for a real place.
+	 */
+	@Builder.Default
+	@Column(name = "last_page", nullable = false)
+	private Integer lastPage = 0;
+
 	@Column(name = "last_seen_at", nullable = false)
 	private Instant lastSeenAt;
 

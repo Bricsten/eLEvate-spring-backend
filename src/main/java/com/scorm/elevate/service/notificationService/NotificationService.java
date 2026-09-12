@@ -39,6 +39,8 @@ public class NotificationService {
 
 	private final NotificationRepository notificationRepository;
 	private final UserRepository userRepository;
+	private final NotificationEmailSender notificationEmailSender;
+	private final com.scorm.elevate.repository.notificationPreferenceRepository.UserNotificationPreferenceRepository preferenceRepository;
 
 	/**
 	 * Records something worth telling a person.
@@ -63,7 +65,10 @@ public class NotificationService {
 					.build());
 		} catch (RuntimeException failure) {
 			log.error("Could not record a {} notification for {}: {}", type, userId, failure.getMessage());
+			return;
 		}
+
+		notificationEmailSender.send(userId, type, title, body, link);
 	}
 
 	/**
@@ -92,7 +97,10 @@ public class NotificationService {
 		}
 
 		try {
-			notificationRepository.save(Notification.builder()
+			// saveAndFlush, not save: the unique index is what makes a reminder
+			// send once, and a deferred flush would surface the duplicate at commit
+			// -- after the email had already gone out, once per run.
+			notificationRepository.saveAndFlush(Notification.builder()
 					.userId(userId)
 					.type(type)
 					.title(title)
@@ -100,6 +108,8 @@ public class NotificationService {
 					.link(link)
 					.dedupeKey(dedupeKey)
 					.build());
+
+			notificationEmailSender.send(userId, type, title, body, link);
 			return true;
 		} catch (DataIntegrityViolationException alreadySaid) {
 			// The expected outcome on every run after the first.
@@ -108,6 +118,50 @@ public class NotificationService {
 			log.error("Could not record a {} notification for {}: {}", type, userId, failure.getMessage());
 			return false;
 		}
+	}
+
+	/**
+	 * What this learner wants emailed to them.
+	 *
+	 * <p>Everything on for anyone who has never opened the setting: being told
+	 * about your own work is the expected default, and silence is the
+	 * surprising one.
+	 */
+	@Transactional(readOnly = true)
+	public com.scorm.elevate.dtos.notification.NotificationPreferenceDto myPreferences() {
+		return preferences(currentUser().getId());
+	}
+
+	private com.scorm.elevate.dtos.notification.NotificationPreferenceDto preferences(UUID userId) {
+		return preferenceRepository.findById(userId)
+				       .map(preference -> new com.scorm.elevate.dtos.notification.NotificationPreferenceDto(
+						       Boolean.TRUE.equals(preference.getEmailNewWork()),
+						       Boolean.TRUE.equals(preference.getEmailReminders()),
+						       Boolean.TRUE.equals(preference.getEmailResults())
+				       ))
+				       .orElse(new com.scorm.elevate.dtos.notification.NotificationPreferenceDto(true, true, true));
+	}
+
+	/** Saves the learner's own choices. Creates the row the first time. */
+	@Transactional
+	public com.scorm.elevate.dtos.notification.NotificationPreferenceDto updateMyPreferences(
+			com.scorm.elevate.dtos.notification.NotificationPreferenceDto request
+	) {
+		UUID userId = currentUser().getId();
+
+		com.scorm.elevate.entity.notificationPreference.UserNotificationPreference preference =
+				preferenceRepository.findById(userId)
+						.orElseGet(() -> com.scorm.elevate.entity.notificationPreference.UserNotificationPreference
+								.builder()
+								.userId(userId)
+								.build());
+
+		preference.setEmailNewWork(request.emailNewWork());
+		preference.setEmailReminders(request.emailReminders());
+		preference.setEmailResults(request.emailResults());
+		preferenceRepository.save(preference);
+
+		return preferences(userId);
 	}
 
 	/** The same thing told to several people, one row each. */

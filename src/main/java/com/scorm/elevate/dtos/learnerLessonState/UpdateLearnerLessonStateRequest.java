@@ -17,5 +17,9 @@ public record UpdateLearnerLessonStateRequest(
 		Boolean bookmarked,
 
 		@PositiveOrZero(message = "A position cannot be negative")
-		Integer lastPositionSeconds
+		Integer lastPositionSeconds,
+
+		/** The page reached in a PDF lesson. */
+		@PositiveOrZero(message = "A page cannot be negative")
+		Integer lastPage
 ) {}

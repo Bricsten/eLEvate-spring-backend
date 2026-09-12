@@ -99,6 +99,12 @@ public class LearnerLessonStateService {
 					request.lastPositionSeconds()
 			));
 		}
+		if (request.lastPage() != null) {
+			// Unlike a video position this is set directly: a reader legitimately
+			// turns back to re-read, and the page they are on is the page to return
+			// them to, not the furthest they ever reached.
+			state.setLastPage(request.lastPage());
+		}
 		state.setLastSeenAt(Instant.now());
 
 		try {
@@ -195,6 +201,7 @@ public class LearnerLessonStateService {
 				state.getNote(),
 				Boolean.TRUE.equals(state.getBookmarked()),
 				state.getLastPositionSeconds() == null ? 0 : state.getLastPositionSeconds(),
+				state.getLastPage() == null ? 0 : state.getLastPage(),
 				state.getLastSeenAt()
 		);
 	}
