@@ -108,9 +108,12 @@ class QuizAttemptServiceTest {
 		CourseRepository courses = mock(CourseRepository.class);
 		when(courses.findById(COURSE_ID)).thenReturn(Optional.of(course));
 
+		// Mocked: these tests are about marking and the attempt allowance, and the
+		// audit trail is a side effect of resetting attempts, which they do not do.
 		service = new QuizAttemptService(
 				attemptRepository, courses, new com.fasterxml.jackson.databind.ObjectMapper(),
-				userRepository, settings, lessonProgress
+				userRepository, settings, lessonProgress,
+				mock(com.scorm.elevate.service.auditService.AuditService.class)
 		);
 
 		SecurityContextHolder.getContext().setAuthentication(
