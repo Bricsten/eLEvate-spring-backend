@@ -126,7 +126,7 @@ class LearnerLessonStateServiceTest {
 		existing(0, "Ask about asset mapping");
 
 		LearnerLessonStateDto result = service.update(
-				COURSE_ID, LESSON_ONE, new UpdateLearnerLessonStateRequest(null, null, 42)
+				COURSE_ID, LESSON_ONE, new UpdateLearnerLessonStateRequest(null, null, 42, null)
 		);
 
 		assertThat(result.note()).isEqualTo("Ask about asset mapping");
@@ -138,7 +138,7 @@ class LearnerLessonStateServiceTest {
 		existing(120, null);
 
 		LearnerLessonStateDto result = service.update(
-				COURSE_ID, LESSON_ONE, new UpdateLearnerLessonStateRequest("My note", null, null)
+				COURSE_ID, LESSON_ONE, new UpdateLearnerLessonStateRequest("My note", null, null, null)
 		);
 
 		assertThat(result.lastPositionSeconds()).isEqualTo(120);
@@ -152,7 +152,7 @@ class LearnerLessonStateServiceTest {
 		existing(300, null);
 
 		LearnerLessonStateDto result = service.update(
-				COURSE_ID, LESSON_ONE, new UpdateLearnerLessonStateRequest(null, null, 5)
+				COURSE_ID, LESSON_ONE, new UpdateLearnerLessonStateRequest(null, null, 5, null)
 		);
 
 		assertThat(result.lastPositionSeconds()).isEqualTo(300);
@@ -164,7 +164,7 @@ class LearnerLessonStateServiceTest {
 		existing(0, "old note");
 
 		LearnerLessonStateDto result = service.update(
-				COURSE_ID, LESSON_ONE, new UpdateLearnerLessonStateRequest("", null, null)
+				COURSE_ID, LESSON_ONE, new UpdateLearnerLessonStateRequest("", null, null, null)
 		);
 
 		assertThat(result.note()).isEmpty();
@@ -173,7 +173,7 @@ class LearnerLessonStateServiceTest {
 	@Test
 	void aLessonFromAnotherCourseIsRefused() {
 		assertThatThrownBy(() -> service.update(
-				COURSE_ID, UUID.randomUUID(), new UpdateLearnerLessonStateRequest(null, null, 10)
+				COURSE_ID, UUID.randomUUID(), new UpdateLearnerLessonStateRequest(null, null, 10, null)
 		)).isInstanceOf(BadRequestException.class);
 	}
 
