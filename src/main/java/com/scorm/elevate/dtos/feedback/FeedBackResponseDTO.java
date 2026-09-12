@@ -14,6 +14,9 @@ public record FeedBackResponseDTO(
 		String lessonTitle,
 		String category,
 		String message,
+		String status,
+		String resolution,
+		Instant resolvedAt,
 		Instant createdAt,
 		Instant updatedAt
 

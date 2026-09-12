@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -117,5 +118,26 @@ public class FeedBackController {
 								   CacheControl.maxAge ( 5, TimeUnit.MINUTES ).cachePublic ()
 					       )
 					       .body ( feedBackService.countAllFeedbacks() );
+		}
+
+		@Operation(
+				summary = "Mark a report dealt with",
+				description = "Deleting was the only action available, which loses the report and tells nobody anything."
+		)
+		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+		@PatchMapping("/{id}/resolve")
+		public ResponseEntity<com.scorm.elevate.dtos.feedback.FeedBackResponseDTO> resolve(
+				@PathVariable UUID id,
+				@RequestBody(required = false) java.util.Map<String, String> body
+		) {
+			String resolution = body == null ? null : body.get("resolution");
+			return ResponseEntity.ok(feedBackService.resolveFeedback(id, resolution));
+		}
+
+		@Operation(summary = "Put a report back in the queue")
+		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+		@PatchMapping("/{id}/reopen")
+		public ResponseEntity<com.scorm.elevate.dtos.feedback.FeedBackResponseDTO> reopen(@PathVariable UUID id) {
+			return ResponseEntity.ok(feedBackService.reopenFeedback(id));
 		}
 }

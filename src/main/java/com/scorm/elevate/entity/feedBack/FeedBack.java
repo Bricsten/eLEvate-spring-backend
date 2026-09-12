@@ -44,6 +44,28 @@ public class FeedBack {
 
 	@Column(columnDefinition = "TEXT")
 	private String message;
+
+	/**
+	 * OPEN or RESOLVED.
+	 *
+	 * <p>The only thing that could be done with a report was to delete it, which
+	 * loses the report and tells the reporter nothing. Now that reports carry the
+	 * lesson they came from there are more of them, and no way to work through
+	 * them.
+	 */
+	@Builder.Default
+	@Column(name = "status", nullable = false, length = 16)
+	private String status = "OPEN";
+
+	/** What was done about it, shown back to whoever reads the report next. */
+	@Column(name = "resolution", columnDefinition = "TEXT")
+	private String resolution;
+
+	@Column(name = "resolved_at")
+	private Instant resolvedAt;
+
+	@Column(name = "resolved_by_id")
+	private UUID resolvedById;
 	
 	private Instant createdAt;
 	

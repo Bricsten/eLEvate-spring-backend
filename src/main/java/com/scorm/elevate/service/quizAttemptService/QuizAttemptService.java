@@ -49,6 +49,44 @@ public class QuizAttemptService {
 	private final UserRepository userRepository;
 	private final PlatformSettingService platformSettingService;
 	private final LessonProgressService lessonProgressService;
+	private final com.scorm.elevate.service.auditService.AuditService auditService;
+
+	/**
+	 * Gives one learner their attempts back on one quiz.
+	 *
+	 * <p>There was no way to do this. A learner who spent their allowance was
+	 * locked out of the quiz permanently, and because a course cannot complete
+	 * without passing its quizzes, out of finishing the course at all -- while
+	 * the player told them in as many words to ask an administrator to reopen it.
+	 * The administrator had no way to.
+	 *
+	 * <p>Deletes the attempts rather than raising the allowance: the allowance is
+	 * a platform setting shared by every quiz, and the learner should get the
+	 * same number of tries as everybody else rather than a private exception that
+	 * nothing later explains.
+	 *
+	 * <p>Recorded, because giving somebody another go at an assessment is exactly
+	 * the kind of decision that should have a name attached to it.
+	 */
+	@Transactional
+	public void resetAttempts(UUID learnerId, UUID courseId, String moduleId) {
+		User learner = userRepository.findById(learnerId)
+				               .orElseThrow(() -> new NotFoundException("Learner not found: " + learnerId));
+
+		long cleared = quizAttemptRepository
+				               .deleteByLearnerIdAndCourseIdAndModuleId(learnerId, courseId, moduleId);
+
+		auditService.record(
+				com.scorm.elevate.service.auditService.AuditService.QUIZ_ATTEMPTS_RESET,
+				"QUIZ",
+				courseId,
+				learner.getEmail(),
+				"Cleared " + cleared + " attempt(s) on module " + moduleId
+		);
+
+		log.info("Reset {} quiz attempt(s) for learner {} on course {} module {}",
+				cleared, learner.getEmail(), courseId, moduleId);
+	}
 
 	@Transactional(readOnly = true)
 	public QuizAttemptStateDto getState(UUID courseId, String moduleId) {

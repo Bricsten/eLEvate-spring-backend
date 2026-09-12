@@ -342,6 +342,9 @@ public class SecurityConfig {
 							                                 // A learner's own notes, what they are part-way through, and their
 							                                 // learning record. Each answers for the signed-in user and takes no
 							                                 // id, so there is nothing to address but yourself.
+							                                 // Staff-only console: these answer across every learner and course,
+							                                 // which is exactly what a learner must not be able to do.
+							                                 .requestMatchers("/api/" + apiVersion + "/admin/console/**").hasAnyRole("ADMIN", "SUPER_ADMIN", "TEACHER")
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/learner/notes").authenticated()
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/learner/continue").authenticated()
 							                                 .requestMatchers(HttpMethod.GET,    "/api/" + apiVersion + "/learner/activity").authenticated()

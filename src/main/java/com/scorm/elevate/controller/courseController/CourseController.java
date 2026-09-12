@@ -311,9 +311,13 @@ public class CourseController {
 		@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
 		@DeleteMapping("/{id}")
 		public ResponseEntity<CustomSuccessResponseMessage<Void>> deleteCourse(
-				@PathVariable UUID id
+				@PathVariable UUID id,
+				/* Refused while learners are enrolled unless the caller says they mean
+				   it, so a course with fifty people part-way through cannot be deleted
+				   as quietly as an empty draft. */
+				@RequestParam(defaultValue = "false") boolean force
 		) {
-			courseService.deleteCourse(id);
+			courseService.deleteCourse(id, force);
 			return ResponseEntity.ok(
 					new CustomSuccessResponseMessage<>("Course deleted successfully", 204, null)
 			);

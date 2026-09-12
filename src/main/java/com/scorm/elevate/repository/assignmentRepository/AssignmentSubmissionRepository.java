@@ -24,4 +24,11 @@ public interface AssignmentSubmissionRepository extends JpaRepository<Assignment
 			java.util.Collection<UUID> assignmentIds,
 			com.scorm.elevate.enums.AssignmentSubmissionStatus status
 	);
+
+	/** Everything waiting to be marked, newest first, across all assignments. */
+	List<AssignmentSubmission> findByStatusOrderBySubmittedAtDesc(
+			com.scorm.elevate.enums.AssignmentSubmissionStatus status
+	);
+
+	long countByLearnerIdAndStatus(UUID learnerId, com.scorm.elevate.enums.AssignmentSubmissionStatus status);
 }

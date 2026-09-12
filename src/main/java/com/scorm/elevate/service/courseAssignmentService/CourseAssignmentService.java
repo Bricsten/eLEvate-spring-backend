@@ -42,6 +42,7 @@ public class CourseAssignmentService {
 	private final CourseRepository courseRepository;
 	private final UserRepository userRepository;
 	private final com.scorm.elevate.service.notificationService.NotificationService notificationService;
+	private final com.scorm.elevate.service.auditService.AuditService auditService;
 	private final ProfileRepository profileRepository;
 	private final CertificateService certificateService;
 
@@ -285,6 +286,18 @@ public class CourseAssignmentService {
 		// be discovered as an error message in the player, with nothing to say who
 		// had done it or that it was deliberate.
 		if (nowRevoked != wasRevoked) {
+			// Who withdrew this, and when. The question a learner asks first had no
+			// answer anywhere in the platform.
+			auditService.record(
+					nowRevoked
+							? com.scorm.elevate.service.auditService.AuditService.COURSE_ACCESS_REVOKED
+							: com.scorm.elevate.service.auditService.AuditService.COURSE_ACCESS_RESTORED,
+					"COURSE_ASSIGNMENT",
+					saved.getId(),
+					learner.getEmail() + " on " + course.getTitle(),
+					null
+			);
+
 			notificationService.notify(
 					learner.getId(),
 					nowRevoked

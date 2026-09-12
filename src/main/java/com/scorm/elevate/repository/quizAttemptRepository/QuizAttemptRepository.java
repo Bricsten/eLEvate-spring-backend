@@ -17,4 +17,7 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID> 
 	List<QuizAttempt> findByLearnerIdOrderByCreatedAtDesc(
 			UUID learnerId, org.springframework.data.domain.Limit limit
 	);
+
+	/** Clears one learner's attempts on one quiz, so an administrator can reopen it. */
+	long deleteByLearnerIdAndCourseIdAndModuleId(UUID learnerId, UUID courseId, String moduleId);
 }

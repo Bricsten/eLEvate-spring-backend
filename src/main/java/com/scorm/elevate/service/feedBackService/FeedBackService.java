@@ -78,6 +78,40 @@ public class FeedBackService {
 	}
 	
 
+	/**
+	 * Marks a report dealt with, and says what was done.
+	 *
+	 * <p>The only action available on a report was to delete it, which loses the
+	 * report and tells nobody anything. Keeping it with a resolution means the
+	 * next person to hit the same broken video can see it has already been
+	 * raised and what came of it.
+	 */
+	@Transactional
+	public FeedBackResponseDTO resolveFeedback(UUID id, String resolution) {
+		com.scorm.elevate.entity.feedBack.FeedBack feedback = feedBackRepository.findById(id)
+				.orElseThrow(() -> new com.scorm.elevate.exception.notFoundException.NotFoundException(
+						"Feedback not found with id: " + id));
+
+		feedback.setStatus("RESOLVED");
+		feedback.setResolution(resolution);
+		feedback.setResolvedAt(java.time.Instant.now());
+
+		return feedBackMapper.toResponseDTO(feedBackRepository.save(feedback));
+	}
+
+	/** Puts a report back in the queue, for something closed too early. */
+	@Transactional
+	public FeedBackResponseDTO reopenFeedback(UUID id) {
+		com.scorm.elevate.entity.feedBack.FeedBack feedback = feedBackRepository.findById(id)
+				.orElseThrow(() -> new com.scorm.elevate.exception.notFoundException.NotFoundException(
+						"Feedback not found with id: " + id));
+
+		feedback.setStatus("OPEN");
+		feedback.setResolvedAt(null);
+
+		return feedBackMapper.toResponseDTO(feedBackRepository.save(feedback));
+	}
+
 	@Transactional
 	public void deleteFeedback(UUID id) {
 		

@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -45,5 +46,27 @@ public class QuizAttemptController {
 				"Quiz attempt recorded successfully",
 				HttpStatus.OK.value(),
 				quizAttemptService.recordAttempt(request)));
+	}
+
+	@Operation(
+			summary = "Give a learner their attempts back on one quiz",
+			description = """
+					There was no way to do this. A learner who spent their allowance was
+					locked out of the quiz, and so out of completing the course, while the
+					player told them to ask an administrator to reopen it -- who had no way
+					to. Recorded in the audit log, since giving somebody another go at an
+					assessment should have a name attached to it.
+					"""
+	)
+	@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN', 'TEACHER')")
+	@DeleteMapping("/learners/{learnerId}")
+	public ResponseEntity<CustomSuccessResponseMessage<Void>> resetAttempts(
+			@PathVariable UUID learnerId,
+			@RequestParam UUID courseId,
+			@RequestParam String moduleId
+	) {
+		quizAttemptService.resetAttempts(learnerId, courseId, moduleId);
+		return ResponseEntity.ok(new CustomSuccessResponseMessage<>(
+				"Quiz attempts reset", HttpStatus.OK.value(), null));
 	}
 }

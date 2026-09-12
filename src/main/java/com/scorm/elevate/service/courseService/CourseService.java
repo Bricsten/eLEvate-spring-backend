@@ -45,6 +45,8 @@ public class CourseService {
 		private final MinioConfig minioConfig;
 		private final LocalStorageService localStorageService;
 		private final Executor            fileUploadExecutor;
+		private final com.scorm.elevate.repository.courseAssignmentRepository.CourseAssignmentRepository courseAssignmentRepository;
+		private final com.scorm.elevate.service.auditService.AuditService auditService;
 		
 		public CourseService(
 				CourseRepository courseRepository,
@@ -371,10 +373,42 @@ public class CourseService {
 		// ─────────────────────────────────────────────
 		// 6. DELETE
 		// ─────────────────────────────────────────────
+		/**
+		 * Deletes a course and everything stored with it.
+		 *
+		 * <p>Nothing stood between an administrator and this. A course with fifty
+		 * learners part-way through it deleted exactly as quietly as an empty
+		 * draft, taking every enrolment and every record of progress with it, and
+		 * the only way to find out that had happened was for the learners to
+		 * report that a course had vanished.
+		 *
+		 * <p>Refused while anyone is enrolled unless the caller says explicitly
+		 * that they mean it. The count is in the message, because "23 learners are
+		 * enrolled" is the fact that changes the decision.
+		 */
 		@Transactional
-		public void deleteCourse(UUID id) {
+		public void deleteCourse(UUID id, boolean force) {
 			log.info("Deleting course with id: {}", id);
 			Course course = findOrThrow(id);
+
+			long enrolled = courseAssignmentRepository.findByCourseIdOrderByCreatedAtDesc(id).stream()
+					                .filter(assignment -> !Boolean.TRUE.equals(assignment.getAccessRevoked()))
+					                .count();
+
+			if (enrolled > 0 && !force) {
+				throw new BadRequestException(
+						enrolled + " learner(s) are enrolled on this course. Deleting it removes their enrolment "
+								+ "and everything they have done on it. Confirm to continue."
+				);
+			}
+
+			auditService.record(
+					com.scorm.elevate.service.auditService.AuditService.COURSE_DELETED,
+					"COURSE",
+					id,
+					course.getTitle(),
+					enrolled + " enrolment(s) removed with it"
+			);
 			
 			String videoCloudUrl  = course.getUploadVideo();
 			String quizCloudUrl   = course.getUploadQuiz();
